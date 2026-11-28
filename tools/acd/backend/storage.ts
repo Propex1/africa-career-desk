@@ -47,6 +47,20 @@ function validateQuery(query: OpportunityQuery) {
   }
 }
 
+export function queryPublishedJobs(
+  jobs: readonly Opportunity[],
+  { filters, search, sort, asOfDate }: Omit<OpportunityQuery, "limit" | "cursor">,
+): Opportunity[] {
+  const visible = jobs.filter(job => visibleOnBoard(job, asOfDate));
+  const filtered = filterJobsForBoard(visible, filters, search);
+  if (sort === "recent") return newestJobs(filtered);
+  if (sort === "deadline") {
+    filtered.sort((left, right) =>
+      (publicationDay(left.deadlineDate) ?? Infinity) - (publicationDay(right.deadlineDate) ?? Infinity));
+  }
+  return filtered;
+}
+
 /** Read the operator-selected snapshot using the restricted database reader. */
 export function postgresOpportunityReader(pool: Pool, cursorSecret: Buffer): OpportunityReader {
   if (cursorSecret.length < 32) throw new Error("Expected a cursor signing key of at least 32 bytes");
@@ -79,13 +93,7 @@ export function postgresOpportunityReader(pool: Pool, cursorSecret: Buffer): Opp
       const sign = (offset: string) => createHmac("sha256", cursorSecret).update(`${queryHash}:${offset}`).digest("hex");
       const offset = cursor === undefined ? 0 : cursorOffset(cursor, sign);
       const models = new Map(rows.filter(row => row.payload !== null).map(row => [row.payload.id, publicReadModel(row)]));
-      const visible = [...models.values()].map(model => model.opportunity).filter(job => visibleOnBoard(job, asOfDate));
-      const filtered = filterJobsForBoard(visible, filters, search);
-      const sorted = sort === "recent" ? newestJobs(filtered) : filtered;
-      if (sort === "deadline") {
-        sorted.sort((left, right) =>
-          (publicationDay(left.deadlineDate) ?? Infinity) - (publicationDay(right.deadlineDate) ?? Infinity));
-      }
+      const sorted = queryPublishedJobs([...models.values()].map(model => model.opportunity), query);
       const next = offset + limit;
       return {
         contractVersion: ACD_V2_CONTRACT_VERSION,
