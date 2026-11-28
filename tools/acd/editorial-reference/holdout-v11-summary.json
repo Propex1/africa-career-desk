@@ -1,0 +1,329 @@
+{
+  "datasetVersion": "editorial-holdout/1.0.0",
+  "datasetDigest": "694a13ca6be14113e066c2cc18622bcd1cd3701a9e5f00c47386c9262ed3d9f2",
+  "sourceRef": "58a95fa5212a25fd0719a62c33b11c9e7978153e",
+  "classifier": "eligibility/1.1.0-candidate",
+  "classifierBase": "63864a4f4a118cabdf0c2effa9e463e245db41ad",
+  "confirmed": {
+    "cases": 0,
+    "accuracy": null
+  },
+  "provisional": {
+    "cases": 86,
+    "agreement": {
+      "scope": 55,
+      "areaId": 26,
+      "subcategoryId": 25,
+      "jobFunction": 21
+    },
+    "allFieldsAgreement": 10,
+    "eligibilityTransitions": {
+      "in-scope -> in-scope": 37,
+      "in-scope -> needs-review": 21,
+      "in-scope -> outside-future-scope": 1,
+      "needs-review -> in-scope": 5,
+      "needs-review -> needs-review": 17,
+      "outside-future-scope -> needs-review": 4,
+      "outside-future-scope -> outside-future-scope": 1
+    },
+    "candidateScope": {
+      "in-scope": 42,
+      "needs-review": 42,
+      "outside-future-scope": 2
+    },
+    "analystScope": {
+      "in-scope": 59,
+      "needs-review": 22,
+      "outside-future-scope": 5
+    },
+    "candidateUnresolved": 82,
+    "analystUnresolved": 23,
+    "diagnoses": {
+      "eligibility-review-bypassed": 5,
+      "eligible-vacancy-held-for-review": 21,
+      "mapping-abstention-where-mapping-proposed": 59,
+      "outside-scope-vacancy-held-for-review": 4,
+      "suspected-areaId-error": 1,
+      "suspected-false-exclusion": 1,
+      "suspected-jobFunction-error": 2,
+      "suspected-subcategoryId-error": 2
+    }
+  },
+  "evidenceGaps": {
+    "cases": 4,
+    "agreement": {
+      "scope": 4,
+      "areaId": 4,
+      "subcategoryId": 4,
+      "jobFunction": 4
+    },
+    "allFieldsAgreement": 4,
+    "eligibilityTransitions": {
+      "needs-review -> needs-review": 4
+    },
+    "candidateScope": {
+      "needs-review": 4
+    },
+    "analystScope": {
+      "needs-review": 4
+    },
+    "candidateUnresolved": 4,
+    "analystUnresolved": 4,
+    "diagnoses": {}
+  },
+  "pairedOriginalLanguage": [
+    {
+      "id": "DRAFT-472a9bebe060",
+      "language": "fr",
+      "entirePosting": false,
+      "sourceRevision": "548e69dc6f442ba5f17919431d435ba7feef19c5e03b42566e453f24a8a8bf9c",
+      "candidate": {
+        "scope": "needs-review",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "The documented duties do not yet establish specialist finance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "eligibility-editorial-review-required",
+            "classification-unresolved",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      },
+      "changedAxes": [],
+      "editorialInput": {
+        "scope": "needs-review",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "The documented duties do not yet establish specialist finance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "eligibility-editorial-review-required",
+            "classification-unresolved",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      }
+    },
+    {
+      "id": "DRAFT-51760136ae78",
+      "language": "fr",
+      "entirePosting": false,
+      "sourceRevision": "a54ceceb23bf87404b0369058262ea08fb796c5db29cd0889aaa8a7e2f618bba",
+      "candidate": {
+        "scope": "needs-review",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "The documented duties do not yet establish specialist finance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "eligibility-editorial-review-required",
+            "classification-unresolved",
+            "recorded-closed",
+            "historically-removed-needs-new-review",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      },
+      "changedAxes": [
+        "scope"
+      ],
+      "editorialInput": {
+        "scope": "in-scope",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "Documented duties establish substantive finance or specialist investment support and Africa relevance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [
+            2
+          ],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "classification-unresolved",
+            "recorded-closed",
+            "historically-removed-needs-new-review",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      }
+    },
+    {
+      "id": "DRAFT-e186e2df5fcd",
+      "language": "fr",
+      "entirePosting": false,
+      "sourceRevision": "48f0f2712dcae8855669abbcd28e1dad5aa1fb85f341fc32f5ab15c9476bdaf0",
+      "candidate": {
+        "scope": "needs-review",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "The documented duties do not yet establish specialist finance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "eligibility-editorial-review-required",
+            "classification-unresolved",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      },
+      "changedAxes": [],
+      "editorialInput": {
+        "scope": "needs-review",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "The documented duties do not yet establish specialist finance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "eligibility-editorial-review-required",
+            "classification-unresolved",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      }
+    },
+    {
+      "id": "DRAFT-f58827920969",
+      "language": "pt",
+      "entirePosting": false,
+      "sourceRevision": "1f3ca2c3f9c1379e57c3a2d3a28fc8d14a64d21a4e6151b749f6c4d5b8500057",
+      "candidate": {
+        "scope": "needs-review",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "The documented duties do not yet establish specialist finance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "eligibility-editorial-review-required",
+            "classification-unresolved",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      },
+      "changedAxes": [
+        "scope"
+      ],
+      "editorialInput": {
+        "scope": "in-scope",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reasons": [
+          "Documented duties establish substantive finance or specialist investment support and Africa relevance."
+        ],
+        "evidence": {
+          "eligibilityDutyNumbers": [
+            2
+          ],
+          "classificationDutyNumbers": [],
+          "competingSubcategoryIds": []
+        },
+        "africaRelevance": "evidenced",
+        "publicationReadiness": {
+          "decision": "not-ready",
+          "blockers": [
+            "classification-unresolved",
+            "current-source-and-application-verification-not-performed",
+            "new-publication-approval-not-granted"
+          ],
+          "freshVerificationPerformed": false,
+          "publicationAction": "none"
+        }
+      }
+    }
+  ],
+  "overlapWarnings": [
+    {
+      "id": "ACD-0100",
+      "otherId": "ACD-0108",
+      "sameSourceUrl": true
+    }
+  ]
+}
