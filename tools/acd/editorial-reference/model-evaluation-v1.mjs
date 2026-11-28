@@ -78,6 +78,14 @@ const rateInNano = (inputTokens, outputTokens, config) =>
   Math.ceil(1000 * (inputTokens * config.inputUsdPerMillion + outputTokens * config.outputUsdPerMillion));
 const tokenCeiling = serialized => Buffer.byteLength(serialized, "utf8") + 2_048;
 
+export function prepareEvaluationAttempt(request, body, config) {
+  const serialized = JSON.stringify(body);
+  const inputTokenCeiling = tokenCeiling(serialized);
+  if (inputTokenCeiling > 60_000) throw new Error(`Request exceeds the evaluation size limit: ${request.input.id}`);
+  return { request, serialized, requestDigest: digest(body), inputTokenCeiling,
+    reserveNanoUsd: rateInNano(inputTokenCeiling, config.maxOutputTokens, config) };
+}
+
 export function createPlan(holdout, configInput, { ids = [], native = false } = {}) {
   const config = validateConfig(configInput);
   if (new Set(ids).size !== ids.length) throw new Error("Duplicate requested case IDs");
@@ -90,12 +98,7 @@ export function createPlan(holdout, configInput, { ids = [], native = false } = 
   }) : holdout.cases.filter(row => !native || row.originalLanguage)).slice(0, config.maxCases);
   const cases = planned.map(row => {
     const request = holdoutInput(row, native);
-    const body = makeProviderBody(request, config);
-    const serialized = JSON.stringify(body);
-    const inputTokenCeiling = tokenCeiling(serialized);
-    if (inputTokenCeiling > 60_000) throw new Error(`Request exceeds the evaluation size limit: ${request.input.id}`);
-    return { request, serialized, requestDigest: digest(body), inputTokenCeiling,
-      reserveNanoUsd: rateInNano(inputTokenCeiling, config.maxOutputTokens, config) };
+    return prepareEvaluationAttempt(request, makeProviderBody(request, config), config);
   });
   if (!cases.length) throw new Error("No cases selected");
   const maxSpendNanoUsd = Math.floor(config.budgetUsd * nanoPerUsd);
@@ -115,7 +118,7 @@ function checkedNumber(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
-function readResponse(value, config, item, createdAt) {
+function readResponse(value, config, item, createdAt, decodeProposal) {
   if (typeof value?.id !== "string" || value.model !== config.model) throw new Error("Provider model did not match the pinned snapshot");
   const provider = { responseId: value.id, model: value.model, status: value.status };
   const inputTokens = value.usage?.input_tokens;
@@ -133,6 +136,7 @@ function readResponse(value, config, item, createdAt) {
   if (output.length !== 1 || typeof output[0].text !== "string") return { outcome: "invalid-output", provider, accounting };
   try {
     const wire = JSON.parse(output[0].text);
+    if (decodeProposal) return { ...decodeProposal(item.request, wire, { model: provider.model, createdAt }), provider, accounting };
     const keys = ["opportunityId", "sourceRevision", "scope", "scopeReason", "scopeDutyNumbers", "uncertainty", "classification"];
     const choice = wire?.classification;
     if (!allowedKeys(wire, keys) || !allowedKeys(choice, ["kind", "areaId", "subcategoryId", "jobFunction", "reason", "dutyNumbers"]) ||
@@ -163,7 +167,7 @@ function readResponse(value, config, item, createdAt) {
 }
 
 /** Only the opted-in execution path supplies a key and fetch. Reservations are never reused. */
-export async function runModelEvaluation(plan, { apiKey, fetchImpl, journal, sleep = delay, now = () => new Date().toISOString() }) {
+export async function runModelEvaluation(plan, { apiKey, fetchImpl, journal, sleep = delay, now = () => new Date().toISOString(), decodeProposal }) {
   if (typeof apiKey !== "string" || !apiKey.trim() || typeof fetchImpl !== "function" || typeof journal !== "function")
     throw new Error("Explicit credentials, transport and journal are required");
   const { config, manifest } = plan;
@@ -198,7 +202,7 @@ export async function runModelEvaluation(plan, { apiKey, fetchImpl, journal, sle
           await response.body?.cancel();
           if ([400, 401, 403, 404, 422].includes(response.status)) stop = "provider-configuration-error";
         } else {
-          result = readResponse(await response.json(), config, item, now());
+          result = readResponse(await response.json(), config, item, now(), decodeProposal);
           reportedNanoUsd += result.accounting?.estimatedNanoUsd ?? 0;
           if (result.stop) stop = result.outcome;
         }
