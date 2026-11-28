@@ -51,6 +51,16 @@ test("restored Phase 2 catalogue, audit data and privileges", async t => {
   const proposer = await restrictedLogin(restored, "acd_phase1_proposer", undefined, restoreUrl);
   logins.push(proposer);
   const expected = await source.query("SELECT * FROM acd.public_jobs ORDER BY ordinal");
+  if (expected.rowCount) {
+    await assert.rejects(restored.query("DELETE FROM acd.active_snapshot"), { code: "55000" });
+    const { rows: [legacy] } = await restored.query<{ id: string }>(`
+      SELECT b.id FROM acd.board_snapshots b LEFT JOIN acd.snapshot_syncs s ON s.snapshot_id = b.id
+      WHERE s.snapshot_id IS NULL LIMIT 1
+    `);
+    if (legacy) await assert.rejects(restored.query(
+      "UPDATE acd.active_snapshot SET snapshot_id = $1", [legacy.id],
+    ), { code: /^(23503|55000)$/ });
+  }
   assert.deepEqual((await reader.pool.query("SELECT * FROM acd.public_jobs ORDER BY ordinal")).rows, expected.rows);
   await assert.rejects(reader.pool.query("SELECT payload FROM acd.opportunity_revisions"), { code: "42501" });
   await assert.rejects(reader.pool.query("SELECT * FROM acd.shadow_public_jobs"), { code: "42501" });

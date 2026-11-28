@@ -56,16 +56,20 @@ export async function syncSnapshot(
       const { rows: [ledger] } = await client.query<{ parent_snapshot_id: string | null; decisions: SyncDecisions }>(
         "SELECT parent_snapshot_id, decisions FROM acd.snapshot_syncs WHERE snapshot_id = $1", [existing.id],
       );
-      if (!ledger || ledger.parent_snapshot_id !== parentId || canonicalJson(ledger.decisions) !== canonicalJson(decisions)) {
-        throw new Error("Snapshot already staged or imported with different lineage or decisions");
+      if (ledger) {
+        if (ledger.parent_snapshot_id !== parentId || canonicalJson(ledger.decisions) !== canonicalJson(decisions)) {
+          throw new Error("Snapshot already staged with different lineage or decisions");
+        }
+        return existing;
       }
-      return existing;
+      if (parentId) throw new Error("A legacy import can only be staged as the initial snapshot");
     }
 
-    const { rows: [parent] } = await client.query<{ projection_date: string }>(
-      "SELECT projection_date::text FROM acd.board_snapshots WHERE id = $1", [parentId],
-    );
-    if (parentId && !parent) throw new Error("Unknown parent snapshot");
+    const { rows: [parent] } = await client.query<{ projection_date: string }>(`
+      SELECT to_char(b.projection_date, 'YYYY-MM-DD') AS projection_date
+      FROM acd.board_snapshots b JOIN acd.snapshot_syncs s ON s.snapshot_id = b.id WHERE b.id = $1
+    `, [parentId]);
+    if (parentId && !parent) throw new Error("Unknown or unstaged parent snapshot");
     if (parent && candidate.projectionDate < parent.projection_date) throw new Error("Source projection predates the predecessor");
     if (!parentId && (await client.query("SELECT 1 FROM acd.active_snapshot")).rowCount) {
       throw new Error("Supply the selected snapshot as a predecessor");
@@ -165,7 +169,9 @@ export async function syncSnapshot(
     const boardChanges = BOARD_SECTIONS.filter(section => canonicalJson(candidate.boards[section]) !== canonicalJson(
       previousBoards.filter(row => row.section === section).map(row => row.opportunity_id),
     ));
-    const snapshot = await writeSnapshot(client, prepared, parentId ? { parentId, ordinals: unchanged } : undefined);
+    // Stage the exact Phase 1 import in place. Reconciliation must still verify
+    // its actual rows against the source before the ID can be selected again.
+    const snapshot = existing ?? await writeSnapshot(client, prepared, parentId ? { parentId, ordinals: unchanged } : undefined);
     await client.query(`
       INSERT INTO acd.snapshot_syncs (snapshot_id, parent_snapshot_id, decisions, changes)
       VALUES ($1, $2, $3::jsonb, $4::jsonb)

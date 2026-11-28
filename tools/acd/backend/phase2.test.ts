@@ -11,7 +11,7 @@ import { migrate } from "./database.ts";
 import { captureRepositorySnapshot, localPool } from "./local.ts";
 import { reconcileSnapshot } from "./reconcile.ts";
 import { classificationInput, classificationRevision } from "./revisions.ts";
-import { selectActiveSnapshot, type SourceSnapshot } from "./snapshot.ts";
+import { importSnapshot, selectActiveSnapshot, type SourceSnapshot } from "./snapshot.ts";
 import { postgresOpportunityReader, postgresProposalStore } from "./storage.ts";
 import { syncSnapshot } from "./sync.ts";
 import { restrictedLogin, type RestrictedRole } from "./test-db.ts";
@@ -31,8 +31,6 @@ test("Phase 2 shadow syncing across successive publishing cycles", async t => {
     logins.push(connection);
     return connection.pool;
   };
-  await migrate(admin);
-  await admin.query("DELETE FROM acd.active_snapshot"); // The test database is disposable.
   const actor = randomUUID();
   const readerPool = await login("acd_phase1_reader");
   const historyPool = await login("acd_phase1_history_reader");
@@ -41,7 +39,17 @@ test("Phase 2 shadow syncing across successive publishing cycles", async t => {
   const proposalStore = postgresProposalStore(proposalPool);
   const context = { audience: "public" } as const;
   const commit = () => randomBytes(20).toString("hex");
-  const source = { ...await captureRepositorySnapshot(), sourceCommit: commit() };
+  const source = await captureRepositorySnapshot();
+  const beforeUpgrade = await importSnapshot(admin, source);
+  await selectActiveSnapshot(admin, beforeUpgrade.id);
+  const proposalCount = async () =>
+    (await admin.query<{ count: string }>("SELECT count(*) FROM acd.classification_proposals")).rows[0].count;
+  const savedCount = await proposalCount();
+  assert.equal((await readerPool.query("SELECT snapshot_id FROM acd.public_snapshot")).rows[0].snapshot_id, beforeUpgrade.id);
+  await migrate(admin, "004_shadow_sync.sql");
+  await migrate(admin);
+  assert.equal(await proposalCount(), savedCount);
+  assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.schema_migrations")).rows[0].count, 5);
   const filters = EMPTY_JOB_BOARD_FILTERS;
   const query = { asOfDate: source.projectionDate, filters, search: "", sort: "curated", limit: 12 } as const;
   const byId = new Map(source.records.map(job => [job.id, job]));
@@ -53,7 +61,22 @@ test("Phase 2 shadow syncing across successive publishing cycles", async t => {
     scopeReason: "Test only", createdAt: `${source.projectionDate}T12:00:00Z`, producer: { actorId: actor },
   });
 
+  const expectGate = { code: /^(23503|55000)$/ };
+  await t.test("upgrading clears a legacy selection and rejects raw and Phase 1 activation attempts", async () => {
+    await assert.rejects(reader.list(query, context), /No active snapshot/);
+    assert.equal((await admin.query("SELECT * FROM acd.active_snapshot")).rowCount, 0);
+    await assert.rejects(selectActiveSnapshot(admin, beforeUpgrade.id), expectGate);
+    await assert.rejects(admin.query("INSERT INTO acd.active_snapshot (snapshot_id) VALUES ($1)", [beforeUpgrade.id]), expectGate);
+    const legacyReport = await reconcileSnapshot(admin, beforeUpgrade.id, source);
+    assert.equal(legacyReport.ok, false);
+    assert.deepEqual(legacyReport.discrepancies.map(x => x.scope), ["staging"]);
+    assert.equal((await historyPool.query("SELECT count(*)::int AS count FROM acd.opportunity_revisions WHERE snapshot_id = $1",
+      [beforeUpgrade.id])).rows[0].count, source.records.length);
+  });
+
+  const unstaged = await importSnapshot(admin, { ...source, sourceCommit: commit() });
   const root = await syncSnapshot(admin, source, null);
+  assert.deepEqual(root, beforeUpgrade, "Staging the trusted legacy capture preserves its snapshot ID");
   await t.test("a staged catalogue is invisible until an explicitly selected passing report", async () => {
     await assert.rejects(reader.list(query, context), /No active snapshot/);
     await assert.rejects(selectActiveSnapshot(admin, root.id), { code: "55000" });
@@ -65,6 +88,25 @@ test("Phase 2 shadow syncing across successive publishing cycles", async t => {
     assert.equal(report.checks.boards.matched, 3);
     assert.equal(report.checks.redirects.matched, Object.keys(source.redirects).length);
     assert.ok(report.checks.queries.matched >= 6);
+    await selectActiveSnapshot(admin, root.id);
+    assert.equal((await reader.list(query, context)).snapshotRevision, root.id);
+    await assert.rejects(selectActiveSnapshot(admin, unstaged.id), expectGate);
+    await assert.rejects(admin.query("UPDATE acd.active_snapshot SET snapshot_id = $1", [unstaged.id]), expectGate);
+    await assert.rejects(admin.query("DELETE FROM acd.active_snapshot"), { code: "55000" });
+    await assert.rejects(admin.query("TRUNCATE acd.active_snapshot"), { code: "55000" });
+    await assert.rejects(readerPool.query("SELECT * FROM acd.reconciled_snapshots"), { code: "42501" });
+    assert.equal((await reader.list(query, context)).snapshotRevision, root.id);
+  });
+
+  await t.test("a failed current report closes public reads, new proposals and reselection", async () => {
+    await admin.query(`
+      UPDATE acd.snapshot_syncs SET reconciliation = jsonb_set(reconciliation, '{ok}', 'false')
+      WHERE snapshot_id = $1
+    `, [root.id]);
+    await assert.rejects(reader.list(query, context), /No active snapshot/);
+    await assert.rejects(proposalStore.saveProposal(makeProposal(edit), "no-passing-report"), { code: "55000" });
+    await assert.rejects(selectActiveSnapshot(admin, root.id), { code: "55000" });
+    assert.equal((await reconcileSnapshot(admin, root.id, source)).ok, true);
     await selectActiveSnapshot(admin, root.id);
     assert.equal((await reader.list(query, context)).snapshotRevision, root.id);
   });
@@ -171,6 +213,10 @@ test("Phase 2 shadow syncing across successive publishing cycles", async t => {
     assert.equal((await reconcileSnapshot(admin, competitor.id, alternative)).ok, true);
     await selectActiveSnapshot(admin, second.id);
     await assert.rejects(selectActiveSnapshot(admin, competitor.id), { code: "55000" });
+    await assert.rejects(admin.query(
+      "UPDATE acd.snapshot_syncs SET parent_snapshot_id = $1 WHERE snapshot_id = $2", [second.id, competitor.id],
+    ), { code: "55000" });
+    await assert.rejects(admin.query("DELETE FROM acd.snapshot_syncs WHERE snapshot_id = $1", [competitor.id]), { code: "55000" });
     await assert.rejects(selectActiveSnapshot(admin, root.id), { code: "55000" });
     await assert.rejects(reader.list({ ...query, cursor: before.nextCursor! }, context), /stale cursor/);
   });

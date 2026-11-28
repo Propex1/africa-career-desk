@@ -15,12 +15,11 @@ docker exec acd-phase1-pg pg_isready -h localhost -d acd_phase1
 docker port acd-phase1-pg 5432
 ```
 
-Once PostgreSQL accepts connections, substitute the reported host port. The test suite runs migrations, creates temporary restricted logins and selects synthetic snapshots in this database.
+Once PostgreSQL accepts connections, substitute the reported host port. Start with a fresh database for each test run. The suite first exercises the Phase 1 schema, then upgrades that same database and tests Phase 2 with temporary restricted logins and synthetic snapshots.
 
 ```bash
 ACD_PHASE1_PORT=32768 # Replace with the reported port.
 export ACD_PHASE1_DATABASE_URL="postgresql://postgres:acd-local-test@127.0.0.1:${ACD_PHASE1_PORT}/acd_phase1"
-npm run acd:backend:import
 npm run acd:backend:test
 docker stop acd-phase1-pg
 ```
@@ -33,13 +32,13 @@ For the source at `dc6e5f3a47ffcfe36a363924985046f87b4db17c`, captured on 2026-1
 
 ## Activate a snapshot and assign local access
 
-Import and activation are separate. Once you have reconciled an import and verified its printed snapshot ID, select that exact snapshot with the local operator connection.
+Stage a snapshot and reconcile it using the Phase 2 commands below. After reviewing its passing report, select that exact snapshot with the local operator connection.
 
 ```bash
 npm run acd:backend:import -- --select-public-snapshot "$ACD_PHASE1_SNAPSHOT_ID"
 ```
 
-Migration 003 leaves the initial selection empty on fresh installs and upgrades. Until the operator selects a snapshot, public reads and new proposal writes fail closed. An import retry never changes selection. Within a request, the Jobs reader gets the selected ID and rows in the same SQL statement. A cursor for a different selection fails. The public views require PostgreSQL's default `READ COMMITTED` isolation so public sessions cannot pin an older snapshot across statements. A read already in progress can finish under PostgreSQL's statement snapshot.
+Migration 005 clears any selection without a passing reconciliation. Imported rows and proposals are preserved. On an upgrade with a legacy selection, stage its exact original capture with predecessor `none` to retain the snapshot ID, reconcile it, then select it explicitly. A plain Phase 1 import remains available for history and cannot be selected without staging. Until there is a passing current selection, public reads and new proposal writes fail closed. An import retry never changes selection. Within a request, the Jobs reader gets the selected ID and rows in the same SQL statement. A cursor for a different selection fails. The public views require PostgreSQL's default `READ COMMITTED` isolation so public sessions cannot pin an older snapshot across statements. A read already in progress can finish under PostgreSQL's statement snapshot.
 
 Grant `acd_phase1_reader` to a dedicated read login. Grant `acd_phase1_history_reader` separately to a login authorised to query preserved history. The history role can read source and catalogue history, while the public role can read the selected Jobs projection and taxonomy registry. Neither has table writes. The current backend exposes no editorial-history HTTP endpoint.
 
@@ -90,7 +89,7 @@ A source record absent from its predecessor requires a `withdrawMissing` decisio
 }
 ```
 
-Imports are transactional and idempotent for the same capture, predecessor and decisions. Staged rows become immutable through normal SQL writes once the ledger entry is committed. The ledger retains the predecessor, operator, decisions, per-record change hashes, classification-input changes and board changes. Unchanged payloads are copied inside PostgreSQL; full snapshot rows are materialized to preserve Phase 1 readers and historical lookups. Reports contain machine-readable check counts, mismatched IDs or fields, and likely causes. Material discrepancies return a nonzero exit status. Database selection requires a matching passing report and the expected currently selected predecessor. Reconciliation and import do not select a snapshot.
+Imports are transactional and idempotent for the same capture, predecessor and decisions. Staged rows become immutable through normal SQL writes once the ledger entry is committed. The ledger retains the predecessor, operator, decisions, per-record change hashes, classification-input changes and board changes. Unchanged payloads are copied inside PostgreSQL; full snapshot rows are materialized to preserve Phase 1 readers and historical lookups. Reports contain machine-readable check counts, mismatched IDs or fields, and likely causes. Material discrepancies return a nonzero exit status. Database selection, including raw pointer writes, requires a matching passing report and the expected currently selected predecessor. The active pointer cannot be deleted or truncated to reset lineage. Reconciliation and import do not select a snapshot.
 
 The reconciler checks exact projected records, presence and values of optional fields, classification input, ordinals for all three board exports, redirects, Jobs detail visibility and representative Jobs search, filter and sort probes. These use existing board semantics. An expired display date can hide a Jobs list item while the source still includes its detail page; a verified closure or withdrawal excludes it from both. Programmes and Open Applications have exact storage and ordering comparison; the Phase 1 Jobs reader has no separate public adapter for those boards.
 
@@ -104,6 +103,6 @@ tools/acd/backend/recovery.sh restore acd-phase2-restore /tmp/acd-phase2.dump
 ACD_PHASE2_RESTORED_URL="$ACD_RESTORE_LOCAL_URL" npm run acd:backend:recovery-check
 ```
 
-The restore target must be a fresh cluster with no ACD schema or ACD group roles. The script uses a custom-format `pg_dump` archive, bootstraps the four non-login roles, then restores the schema and data in a single transaction with owners and grants. Use only a trusted archive. The check compares table digests, sequence state, historical revisions, proposals, publication states and selection/audit records. It also connects with distinct restricted logins to check effective grants and verify an authorised idempotent proposal retry after rebinding.
+The restore target must be a fresh cluster with no ACD schema or ACD group roles. The script uses a custom-format `pg_dump` archive, bootstraps the four non-login roles, then restores the schema and data in a single transaction with owners and grants. Use only a trusted archive. Apply current migrations before provisioning logins when recovering an older archive. The check compares table digests, sequence state, historical revisions, proposals, publication states and selection/audit records. It also connects with distinct restricted logins to check effective grants and verify an authorised idempotent proposal retry after rebinding.
 
 Login accounts and proposal-principal bindings are provisioned separately. Bindings are deliberately omitted because PostgreSQL role OIDs are cluster-local. Historical proposal attribution is preserved as stored. A restored proposer stays unbound until a local operator verifies its identity and registers a new binding. The rehearsal covers a logical restore on PostgreSQL 17. Point-in-time recovery, backup retention, production credentials, monitoring and measured recovery objectives require separate operational review.

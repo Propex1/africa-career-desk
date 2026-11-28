@@ -22,9 +22,12 @@ export async function transaction<T>(pool: Pool, work: (client: PoolClient) => P
   }
 }
 
-export async function migrate(pool: Pool): Promise<void> {
+export async function migrate(pool: Pool, through?: string): Promise<void> {
   const directory = new URL("./migrations/", import.meta.url);
-  const names = (await readdir(directory)).filter(name => /^\d{3}_[a-z_]+\.sql$/.test(name)).sort();
+  const available = (await readdir(directory)).filter(name => /^\d{3}_[a-z_]+\.sql$/.test(name)).sort();
+  const last = through ? available.indexOf(through) : available.length - 1;
+  if (last < 0) throw new Error("Unknown migration target");
+  const names = available.slice(0, last + 1);
   await transaction(pool, async client => {
     await client.query("SELECT pg_advisory_xact_lock(1120301)");
     await client.query(`

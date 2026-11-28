@@ -26,10 +26,11 @@ test("Phase 1 against disposable PostgreSQL", async t => {
       await admin.end();
     }
   });
-  await Promise.all([migrate(admin), migrate(admin)]);
+  // Exercise the Phase 1 interface before the next suite upgrades this database.
+  await Promise.all([migrate(admin, "003_access_boundaries.sql"), migrate(admin, "003_access_boundaries.sql")]);
   const { rows: migrations } = await admin.query("SELECT name FROM acd.schema_migrations ORDER BY name");
   assert.deepEqual(migrations.map(row => row.name), [
-    "001_snapshot.sql", "002_proposals.sql", "003_access_boundaries.sql", "004_shadow_sync.sql",
+    "001_snapshot.sql", "002_proposals.sql", "003_access_boundaries.sql",
   ]);
 
   const actorId = randomUUID();
@@ -101,7 +102,6 @@ test("Phase 1 against disposable PostgreSQL", async t => {
   assert.ok(hidden);
 
   await t.test("public query parity, protected context, filtering and snapshot-bound page cursors", async () => {
-    await admin.query("DELETE FROM acd.active_snapshot");
     await assert.rejects(reader.list(query, context), /No active snapshot/);
     await assert.rejects(reader.getById(job.id, context), /No active snapshot/);
     await selectActiveSnapshot(admin, imported.id);

@@ -11,6 +11,7 @@ import { BOARD_SECTIONS, prepareSnapshot, type SourceSnapshot } from "./snapshot
 import { queryPublishedJobs } from "./storage.ts";
 
 const causes = {
+  staging: "Snapshot has no staging ledger entry; stage the exact source before reconciling",
   provenance: "Snapshot was built from another source commit, date, or payload",
   records: "Catalogue row is missing, unexpected, or was transformed during import",
   recordOrder: "Snapshot record ordinals differ from the source projection",
@@ -40,8 +41,11 @@ export async function reconcileSnapshot(pool: Pool, snapshotId: string, source: 
   return transaction(pool, async client => {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     const { rows: [snapshot] } = await client.query<{
-      source_commit: string; projection_date: string; payload_hash: string;
-    }>("SELECT source_commit, projection_date::text, payload_hash FROM acd.board_snapshots WHERE id = $1", [snapshotId]);
+      source_commit: string; projection_date: string; payload_hash: string; staged: boolean;
+    }>(`
+      SELECT b.source_commit, to_char(b.projection_date, 'YYYY-MM-DD') AS projection_date, b.payload_hash, s.snapshot_id IS NOT NULL AS staged
+      FROM acd.board_snapshots b LEFT JOIN acd.snapshot_syncs s ON s.snapshot_id = b.id WHERE b.id = $1
+    `, [snapshotId]);
     const checks = Object.fromEntries(Object.keys(causes).map(scope => [scope, { matched: 0, mismatched: 0 }])) as ReconciliationReport["checks"];
     const report: ReconciliationReport = {
       version: 1, snapshotId, sourceCommit: expected.sourceCommit, projectionDate: expected.projectionDate,
@@ -56,6 +60,7 @@ export async function reconcileSnapshot(pool: Pool, snapshotId: string, source: 
       report.ok = false;
       report.discrepancies.push({ scope, key, fields, likelyCause: causes[scope] });
     };
+    compare("staging", "ledger", true, snapshot?.staged);
     compare("provenance", "source_commit", expected.sourceCommit, snapshot?.source_commit);
     compare("provenance", "projection_date", expected.projectionDate, snapshot?.projection_date);
     compare("provenance", "payload_hash", prepared.hash, snapshot?.payload_hash);
@@ -126,7 +131,10 @@ export async function reconcileSnapshot(pool: Pool, snapshotId: string, source: 
 
     // A comparison against a different checkout must not overwrite the original
     // reconciliation. When provenance matches, any discrepancy revokes eligibility.
-    if (checks.provenance.mismatched === 0) {
+    if (snapshot?.staged && checks.provenance.mismatched === 0) {
+      // Match the lock order of selection and serialize a report change with
+      // proposals that hold a shared lock on the selected pointer.
+      await client.query("SELECT snapshot_id FROM acd.active_snapshot WHERE singleton FOR UPDATE");
       await client.query(`
         UPDATE acd.snapshot_syncs SET reconciliation = $2::jsonb, reconciled_at = now()
         WHERE snapshot_id = $1
