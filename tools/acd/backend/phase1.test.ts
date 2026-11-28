@@ -11,48 +11,10 @@ import { filterJobsForBoard } from "../../../src/lib/job-filters.ts";
 import { visibleOnBoard } from "../../../src/lib/job-freshness.ts";
 import { migrate } from "./database.ts";
 import { captureRepositorySnapshot, localPool } from "./local.ts";
+import { restrictedLogin, type RestrictedRole } from "./test-db.ts";
 import { classificationInput, classificationRevision } from "./revisions.ts";
 import { importSnapshot, selectActiveSnapshot } from "./snapshot.ts";
 import { postgresOpportunityReader, postgresProposalStore } from "./storage.ts";
-
-type RestrictedRole = "acd_phase1_reader" | "acd_phase1_proposer" | "acd_phase1_history_reader";
-
-async function restrictedLogin(admin: Pool, role: RestrictedRole, actorId?: string) {
-  const username = `phase1_test_${randomBytes(12).toString("hex")}`;
-  const password = randomBytes(24).toString("hex");
-  const url = new URL(process.env.ACD_PHASE1_DATABASE_URL!);
-  url.username = username;
-  url.password = password;
-  const formatRole = async (format: string, args: string[]) => {
-    const params = args.map((_, i) => `$${i + 2}::text`).join(", ");
-    const { rows: [row] } = await admin.query<{ statement: string }>(
-      `SELECT format($1::text, ${params}) AS statement`, [format, ...args],
-    );
-    await admin.query(row.statement);
-  };
-  await formatRole("CREATE ROLE %I LOGIN PASSWORD %L IN ROLE %I", [username, password, role]);
-  const pool = localPool(url.toString());
-  try {
-    if (actorId) {
-      await admin.query("INSERT INTO acd.proposal_principals SELECT oid, $2 FROM pg_roles WHERE rolname = $1", [username, actorId]);
-    }
-    const { rows: [identity] } = await pool.query(
-      "SELECT session_user AS login, current_user AS role, rolsuper FROM pg_roles WHERE rolname = session_user",
-    );
-    assert.deepEqual(identity, { login: username, role: username, rolsuper: false });
-  } catch (error) {
-    await pool.end();
-    throw error;
-  }
-  return {
-    pool,
-    async close() {
-      await pool.end();
-      await admin.query("DELETE FROM acd.proposal_principals WHERE login_oid = (SELECT oid FROM pg_roles WHERE rolname = $1)", [username]);
-      await formatRole("DROP ROLE %I", [username]);
-    },
-  };
-}
 
 test("Phase 1 against disposable PostgreSQL", async t => {
   const admin = localPool();
@@ -67,7 +29,7 @@ test("Phase 1 against disposable PostgreSQL", async t => {
   await Promise.all([migrate(admin), migrate(admin)]);
   const { rows: migrations } = await admin.query("SELECT name FROM acd.schema_migrations ORDER BY name");
   assert.deepEqual(migrations.map(row => row.name), [
-    "001_snapshot.sql", "002_proposals.sql", "003_access_boundaries.sql",
+    "001_snapshot.sql", "002_proposals.sql", "003_access_boundaries.sql", "004_shadow_sync.sql",
   ]);
 
   const actorId = randomUUID();
