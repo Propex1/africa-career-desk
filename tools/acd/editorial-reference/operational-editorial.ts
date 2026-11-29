@@ -74,7 +74,10 @@ async function writeExclusive(path: string, value: unknown) {
 
 const config = { model: PHASE3_MODEL, maxOutputTokens: 4096 };
 
-/** Server-only. The caller supplies the authenticated backend and authorises the provider. */
+/**
+ * Local filesystem rehearsal retained for the Phase 4 integration checks.
+ * Deployment uses Agent B's PostgreSQL-backed classifyEditorialCase instead.
+ */
 export function operationalEditorial(deps: Dependencies) {
   return {
     async propose(id: string, expectedEvidenceRevision: string) {
