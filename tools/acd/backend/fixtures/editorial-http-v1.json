@@ -1,0 +1,42 @@
+{
+  "version": "acd-editorial-http/1",
+  "queueResponse": {
+    "version": "acd-editorial-http/1",
+    "items": [
+      {
+        "id": "discovery:66726eab-6b3d-4408-8a52-4d08745abda2",
+        "kind": "discovery",
+        "title": "Investment Legal Counsel",
+        "company": "Example employer",
+        "review_status": "awaiting-review",
+        "publication_readiness": "requires-editorial-review",
+        "conflicting": true,
+        "legal_required": true,
+        "proposal_count": 2
+      }
+    ],
+    "nextAfter": null
+  },
+  "reviewRequest": {
+    "caseId": "discovery:66726eab-6b3d-4408-8a52-4d08745abda2",
+    "proposalId": "07cc79d9-549f-4f65-86c9-8b1ce04810d3",
+    "sourceRevision": "classification-v1:fixture",
+    "evidenceRevision": "fixture-evidence",
+    "recordRevision": "fixture-record",
+    "proposalSetRevision": "fixture-proposal-set",
+    "previousDecisionId": null,
+    "action": "accept",
+    "eligibility": "in-scope",
+    "legalReviewAcknowledged": true,
+    "reason": "Reviewed the underlying transaction work and the retained citation."
+  },
+  "reviewResponse": {
+    "version": "acd-editorial-http/1",
+    "decisionId": "95e4a75a-fc5a-4d08-b9ff-54e609743044",
+    "disposition": "created"
+  },
+  "staleResponse": {
+    "version": "acd-editorial-http/1",
+    "error": "refresh-case"
+  }
+}

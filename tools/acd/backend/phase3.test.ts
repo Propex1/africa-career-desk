@@ -48,7 +48,7 @@ function command(current: NonNullable<EditorialCase["current"]>, proposalId: str
 
 test("Phase 3 authenticated editorial lifecycle", async t => {
   const admin = localPool();
-  await migrate(admin);
+  await migrate(admin, "007_shadow_operations.sql");
   const logins: Awaited<ReturnType<typeof restrictedLogin>>[] = [];
   t.after(async () => {
     try { for (const login of logins) await login.close(); } finally { await admin.end(); }
