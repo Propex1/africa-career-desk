@@ -1,0 +1,623 @@
+{
+  "version": "acd-editorial-phase3-adjudication/1",
+  "archiveRef": "58a95fa5212a25fd0719a62c33b11c9e7978153e",
+  "cases": [
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "572514e2509b6344f0bd4ff3d7b1cce91c8d93433c6e17f2c4acdad87ddc3a32",
+      "input": {
+        "id": "ACD-0123",
+        "title": "Operations Officer - Sustainable Infrastructure Advisory",
+        "company": "International Finance Corporation (IFC)",
+        "country": "Senegal",
+        "locationDisplay": "Dakar, Senegal",
+        "summary": "Infrastructure-advisory role originating and delivering sustainable infrastructure engagements and investment opportunities in West Africa.",
+        "responsibilities": [
+          "Lead or contribute to sustainability risk and opportunity assessments for infrastructure clients",
+          "Design and develop proposals and project pitches for IFC advisory engagements",
+          "Work closely with investment, ESG, legal and other teams to develop tailored sustainability solutions",
+          "Prepare project legal agreements and concept notes based on agreed client terms",
+          "Lead project implementation including work plans, budgets, field missions and quality assurance",
+          "Manage service providers and consultants to ensure delivery standards and compliance",
+          "Build and maintain relationships with key stakeholders including government, private sector and development partners",
+          "Develop community engagement and stakeholder management strategies",
+          "Lead development of knowledge materials, good practices and peer review contributions",
+          "Participate in relevant development forums and industry events"
+        ],
+        "sourceUrl": "https://worldbankgroup.csod.com/ux/ats/careersite/1/home/requisition/37743?c=worldbankgroup",
+        "boardSection": "Jobs",
+        "aboutRole": "IFC's Sustainable Infrastructure Advisory (SIA) team delivers sustainability-related services on climate, digital inclusion and social inclusion to IFC investment clients, helping build stakeholder buy-in and resilient infrastructure across energy, mining, transport and waste management sectors. The Operations Officer will support the growth of IFC's infrastructure investment business in West Africa, working across the full project lifecycle from business development through to portfolio management.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "employer-excerpts",
+      "input": {
+        "id": "EXT-AGL-10288",
+        "title": "Logistics Operations Technical Director",
+        "company": "Africa Global Logistics",
+        "country": "Angola",
+        "locationDisplay": "Luanda, Angola",
+        "sourceUrl": "https://acareerbyagl.talent-soft.com/job/emploi-logistics-operations-technical-director-h-f_10288.aspx?LCID=1033",
+        "boardSection": "Jobs",
+        "summary": "",
+        "aboutRole": "",
+        "responsibilities": [
+          "Define the maintenance policy for cargo-handling equipment and associated tooling, including lifting and wheeled equipment.",
+          "Manage the budget properly and keep expenditure under control."
+        ],
+        "requirements": []
+      }
+    },
+    {
+      "language": "pt",
+      "sourceKind": "employer-excerpts",
+      "input": {
+        "id": "DRAFT-9fe8bfbbe223",
+        "title": "Gestor de Mercado de Capitais - Standard Invest",
+        "company": "Standard Invest",
+        "country": "Angola",
+        "locationDisplay": "Luanda, Angola",
+        "sourceUrl": "https://jobs.smartrecruiters.com/StandardBankGroup/744000155948090-gestor-de-mercado-de-capitais-standard-invest",
+        "boardSection": "Jobs",
+        "summary": "",
+        "aboutRole": "",
+        "responsibilities": [
+          "Avaliar demonstrações financeiras, fluxos de caixa, calendários de dividendos e outros dados relevantes.",
+          "Recomendar produtos e serviços adequados aos objectivos, necessidades e perfil dos clientes."
+        ],
+        "requirements": []
+      },
+      "archiveRevision": "2b58244988ed0a5ff9f8da99a02a37822f221d3a1d8c97e3b359b23199b5d8cb"
+    },
+    {
+      "language": "fr",
+      "sourceKind": "employer-excerpts",
+      "input": {
+        "id": "EXT-AFD-10825",
+        "title": "Chargé.e d’affaires institutions financières – Trade Finance",
+        "company": "Proparco",
+        "sourceUrl": "https://afd.csod.com/ux/ats/careersite/5/home/requisition/10825?c=afd",
+        "boardSection": "Jobs",
+        "aboutRole": "",
+        "requirements": [],
+        "summary": "en particulier en Afrique",
+        "responsibilities": [
+          "participent à tous les aspects de l’instruction et du suivi du portefeuille",
+          "appuient l’activité d’origination de projets des Bureaux régionaux"
+        ]
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "cbf96b20b7b0aa2e3c865bf9227fd7a5de696d2df76dc519c3a1e5f2b82ea4ba",
+      "input": {
+        "id": "ACD-0083",
+        "title": "Private Equity Intern, Africa50 Infrastructure Acceleration Fund",
+        "company": "Africa50",
+        "country": "Morocco",
+        "locationDisplay": "Casablanca, Morocco",
+        "summary": "Private equity internship with Africa50 Infrastructure Acceleration Fund supporting African infrastructure investment through industry research, financial modelling, transaction and due diligence support, and portfolio monitoring.",
+        "responsibilities": [
+          "Conduct industry, market and company research",
+          "Support the development and audit of financial models for infrastructure investments and portfolio companies",
+          "Assist in the execution of Africa50's investment transactions",
+          "Prepare investment memos and presentation materials for internal and external audiences",
+          "Support due diligence processes",
+          "Monitor portfolio company performance",
+          "Support the investment team in non-core investment activities including marketing and corporate initiatives"
+        ],
+        "sourceUrl": "https://www.africa50.com/working-with-us/career/private-equity-intern-africa50-infrastructure-acceleration-fund/",
+        "boardSection": "Jobs",
+        "aboutRole": "Africa50 is a pan-African infrastructure investment platform that closes the infrastructure gap through private investment in African infrastructure projects. The Infrastructure Acceleration Fund internship offers candidates the opportunity to be part of the growth story of a dynamic and growing pan-African organisation. The role focuses on private equity investment fundamentals and financial modelling skills in an entrepreneurial setting, running from September 2026 to February 2027.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "40d27ae33ff44055fb7eca2a9ae7767730e9a1c9c307b0bbea9afcc5b4ed7c64",
+      "input": {
+        "id": "ACD-0128",
+        "title": "Investment Analyst, Sub-Saharan Africa",
+        "company": "Symbiotics",
+        "country": "Sub-Saharan Africa",
+        "locationDisplay": "Cape Town, South Africa / Dakar, Senegal / Nairobi, Kenya",
+        "summary": "Impact-investment role analysing financial institutions and credit opportunities across Sub-Saharan Africa, with regional travel.",
+        "responsibilities": [],
+        "sourceUrl": "https://careers.symbioticsgroup.com/vacancies/apply_process/?id=e6e85be2-1858-444d-ae1e-4ea3bd27553e",
+        "boardSection": "Jobs",
+        "aboutRole": "",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "7ed2e094dbf260ba5c349f212a9b1bf9a555a7b84322d423e0a7b8db369102a5",
+      "input": {
+        "id": "ACD-0144",
+        "title": "Financial Modelling Specialist",
+        "company": "Development Bank of Southern Africa (DBSA)",
+        "country": "South Africa",
+        "locationDisplay": "Midrand, South Africa",
+        "summary": "Specialist role building and reviewing financial models for infrastructure and project-finance transactions, feasibility work, structuring and investment decision materials.",
+        "responsibilities": [
+          "Build, update, and maintain complex, dynamic financial models for infrastructure and project finance transactions, including scenario, sensitivity, and stress testing",
+          "Lead the financial modelling component of Bankable Feasibility Studies (BFS), ensuring alignment with project technical, environmental, social, regulatory, and commercial requirements",
+          "Provide models that support preparation of feasibility assessments, concept studies, pre-feasibility studies, and bankable feasibility studies",
+          "Review, validate, and challenge technical and operational assumptions used within financial models",
+          "Assess financial performance indicators and recommend funding structures aligned with development impact and financial sustainability",
+          "Support preparation of technical and investment documentation for internal decision-making committees and external stakeholders",
+          "Present financial modelling outputs, results, and recommendations to executives, project sponsors, investors, and partners",
+          "Participate in negotiations and discussions with sponsors, advisors, lenders, and government entities",
+          "Prepare investment committee submissions, memos, and model commentary for review by multidisciplinary project teams"
+        ],
+        "sourceUrl": "https://dbsa.erecruit.co/candidateapp/Jobs/Categories/Investment_Banking/1dff2c81bf764abeae185352d029cc57",
+        "boardSection": "Jobs",
+        "aboutRole": "The Financial Modelling Specialist at DBSA is responsible for building robust financial models and providing advanced data analysis to support infrastructure project development, feasibility assessments, and bankable feasibility studies, validating technical and commercial assumptions, and structuring optimal financing solutions. DBSA (Development Bank of Southern Africa) is a development finance institution mandated to accelerate sustainable socioeconomic development and infrastructure delivery across Southern Africa and the broader continent.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "4ef2bf88dec4807ccb90954899f0f3f54e2228a2aae1cf60f3538c6008c5743f",
+      "input": {
+        "id": "DRAFT-209aa39d9313",
+        "title": "Monitoring Specialist",
+        "company": "Development Bank of Southern Africa (DBSA)",
+        "country": "South Africa",
+        "locationDisplay": "Midrand, South Africa",
+        "summary": "Measure and monitor the development results of DBSA’s infrastructure investments, programmes and projects. Based in Midrand, the specialist develops indicators and monitoring systems, supports investment appraisals through socio-economic analysis and economic modelling, and turns project evidence into reporting and recommendations for management, governance bodies and development partners.",
+        "responsibilities": [
+          "Design and improve development-results indicators, targets, monitoring frameworks and information systems.",
+          "Coordinate measurement and reporting across investments and programmes and recommend corrective interventions.",
+          "Conduct socio-economic analysis and economic impact assessments to support project appraisal and investment decisions.",
+          "Validate project documentation, data quality and compliance with development-results standards.",
+          "Coordinate Development Results Working Group agendas, decisions and follow-up actions.",
+          "Train project teams and prepare management, Board and external development-results reports."
+        ],
+        "sourceUrl": "https://dbsa.erecruit.co/candidateapp/Jobs/View/DBS261102-2",
+        "boardSection": "Jobs",
+        "aboutRole": "The role supports implementation of DBSA’s Development Results Reporting Framework across appraisal, approval, implementation and reporting. It combines economic impact assessment with data quality, monitoring methodologies and capacity building for project teams. Responsibilities also include coordination of the Development Results Working Group, review of project documentation and contribution to annual and integrated reporting. The focus is evidence-based development outcomes rather than routine project administration.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "fr",
+      "sourceKind": "employer-excerpts",
+      "input": {
+        "id": "EXT-CFG-8690439",
+        "title": "UX/ UI Designer",
+        "company": "CFG Bank",
+        "country": "Morocco",
+        "locationDisplay": "Casablanca, Morocco",
+        "sourceUrl": "https://carrieres.cfgbank.com/jobs/8690439-ux-ui-designer",
+        "boardSection": "Jobs",
+        "summary": "",
+        "aboutRole": "",
+        "responsibilities": [
+          "Créer des gabarits fonctionnels (workflows, wireframes, etc.) afin de prévisualiser le produit.",
+          "Effectuer des tests d’utilisabilité afin d’évaluer l’expérience en termes de navigation et d’ergonomie."
+        ],
+        "requirements": []
+      }
+    },
+    {
+      "language": "pt",
+      "sourceKind": "employer-excerpts",
+      "input": {
+        "id": "EXT-SBG-744000134949293",
+        "title": "Técnico de Trade Finance",
+        "company": "Standard Bank Group",
+        "country": "Angola",
+        "locationDisplay": "Angola",
+        "sourceUrl": "https://jobs.smartrecruiters.com/StandardBankGroup/744000134949293-tecnico-de-mercado-de-capitais",
+        "boardSection": "Jobs",
+        "summary": "",
+        "aboutRole": "",
+        "responsibilities": [
+          "Verificar as instruções recebidas de clientes e/ou bancos",
+          "para orientar as verificações de documentação e viabilidade, bem como a aprovação"
+        ],
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "013656ef7e7b6ae56bf68151d00857b7a99bbd830adf10da07b985023fbf232c",
+      "alternateArchiveRevision": "1f55d05770c911aab3bbaf4b0e7bcff85ca49f880a381168a51ea8d11d5827b0",
+      "input": {
+        "id": "ACD-0204",
+        "title": "Senior Associate / Associate Principal — Power & Infrastructure",
+        "company": "CrossBoundary Advisory",
+        "locationDisplay": "London or Nairobi preferred; Dubai or Mumbai also considered",
+        "summary": "Join CrossBoundary Advisory’s Power & Infrastructure team to lead project-finance, infrastructure M&A and equity-raising mandates. The role provides transaction-execution leadership and supervision of Analysts and Associates, with a developing-market mandate and significant relevance to African renewable energy.",
+        "responsibilities": [
+          "Lead project-finance transactions, infrastructure acquisitions and equity raises, coordinating multidisciplinary teams.",
+          "Review financial and valuation models, project risks, offtake and operating agreements, and investment committee memoranda.",
+          "Advise on PPP feasibility, concession structures and regulatory frameworks for bankable projects.",
+          "Engage governments, DFIs, lenders and sponsors on financing, guarantees and transaction execution.",
+          "Mentor Analysts and Associates and contribute to business development and sector strategy."
+        ],
+        "sourceUrl": "https://crossboundary.applytojob.com/apply/XF8MGrTZmV/senior-associate-associate-principal-power-infrastructure",
+        "boardSection": "Jobs",
+        "aboutRole": "The position covers buy-side and sell-side engagements from early project assessment through financial close. It combines sophisticated modelling and commercial due diligence with client management, origination and strategic advice. Public-sector assignments include assessing PPP feasibility, value for money and risk allocation, while private-sector work examines asset economics, financing options and bankability. The successful candidate works with the practice’s leadership on new mandates and team development. London or Nairobi are preferred bases; Dubai and Mumbai are secondary options. Extensive travel is expected for this client-facing role.\nRetained alternate vacancy header lists bases as: London, Nairobi, Dubai or Mumbai.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "c81e92acd8ed415bace51bd92d602f4b0356b0f98ffb994800ea774756ccc1f7",
+      "input": {
+        "id": "DRAFT-542bfcbb7027",
+        "title": "Senior Fixed Income Dealer (D3)",
+        "company": "Nedbank",
+        "country": "Namibia",
+        "locationDisplay": "Windhoek, Namibia",
+        "summary": "Manage fixed-income trading activity and institutional client relationships for Nedbank in Windhoek. Reporting to the Head of Treasury, the Senior Fixed Income Dealer oversees bond and Treasury-bill exposures, executes sales-trading opportunities and grows market participation while managing credit, market and operational risks within approved limits and regulatory standards.",
+        "responsibilities": [
+          "Manage the bank’s bond and Treasury-bill exposures within approved limits while optimising returns.",
+          "Generate sales-trading revenue and grow fixed-income market share through institutional client activity and execution.",
+          "Manage operational and market risks in line with internal controls, regulations, governance requirements and the ACI Code of Conduct.",
+          "Develop relationships with institutional clients, counterparties and internal teams and identify new clients and trading opportunities.",
+          "Provide timely market reports, track revenue and turnover, and escalate incidents affecting profit, loss or reputation.",
+          "Improve trading-desk processes and systems, share market knowledge and contribute recommendations to foreign-exchange sales strategy."
+        ],
+        "sourceUrl": "https://jobs.nedbank.co.za/job/Windhoek-Senior-Fixed-Income-Dealer-%28D3%29/1455052333",
+        "boardSection": "Jobs",
+        "aboutRole": "The role acts as an intermediary between traders and institutional customers, with performance linked to revenue, trading turnover, client activity and new business. It combines market reporting and relationship development with control discipline, incident escalation and improvements to desk processes and systems. The advert also includes contributions to foreign-exchange sales strategy, knowledge sharing and collaboration with internal stakeholders, counterparties and support functions.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "85abbce0ed1828f3d695dc321d8b5c8cc156cedecc8b10399f4e50ad82242059",
+      "input": {
+        "id": "ACD-0209",
+        "title": "Principal I, Policy",
+        "company": "European Bank for Reconstruction and Development (EBRD)",
+        "country": "Morocco",
+        "locationDisplay": "Casablanca, Morocco",
+        "summary": "Lead donor-funded gender, human-capital and inclusion work connected to EBRD investments in Morocco and Tunisia.",
+        "responsibilities": [
+          "Design and manage gender, skills and inclusion technical-cooperation projects.",
+          "Lead policy dialogue with governments, regulators, clients and development partners.",
+          "Manage consultants, delivery, donor reporting and evidence of impact."
+        ],
+        "sourceUrl": "https://jobs.ebrd.com/job/Casablanca-Principal-I,-Policy/1434038033/",
+        "boardSection": "Jobs",
+        "aboutRole": "EBRD is seeking a policy professional to design and deliver donor-funded technical-cooperation projects and policy dialogue in Morocco and Tunisia. The role works with banking colleagues to strengthen social outcomes alongside EBRD investments. It sits within the Regional Policy and Strategy team, where gender equality, skills and economic inclusion are connected directly to investment operations. The postholder will coordinate with country offices, banking teams and regional policy colleagues across the SEMED region.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "39fbc835f7a45dcfd61379c796aea88742584baa60ea8ec4eaa7179ab3f1629e",
+      "input": {
+        "id": "DRAFT-6a41d156c5d6",
+        "title": "Strategy Enablement Manager, Global Markets Africa Regions",
+        "company": "Standard Bank Corporate & Investment Banking",
+        "country": "South Africa",
+        "locationDisplay": "Johannesburg, South Africa",
+        "summary": "Turn Global Markets Africa Regions’ strategic priorities into coordinated delivery across African markets. Based in Johannesburg, this Standard Bank role combines commercial analysis, programme management and executive reporting, helping country and business leaders improve performance and act on clear evidence.",
+        "responsibilities": [
+          "Translate regional strategy into integrated execution plans, measurable outcomes and governance routines across countries and business lines.",
+          "Analyse market, client, competitor, regulatory and macroeconomic developments to identify opportunities and risks.",
+          "Assess market share, revenues and business performance and prepare recommendations for management action.",
+          "Produce strategy papers, dashboards and executive presentations that explain options, evidence and trade-offs clearly.",
+          "Coordinate strategic programmes and track decisions, dependencies, risks and benefits, escalating material delivery gaps.",
+          "Improve management information and responsible use of analytics and AI, align senior stakeholders and coach junior contributors."
+        ],
+        "sourceUrl": "https://www.standardbank.com/sbg/standard-bank-group/careers/apply/jobs/view-all-jobs/job-detail?jobID=744000154665590",
+        "boardSection": "Jobs",
+        "aboutRole": "Working within the mandate of the Strategy Enablement Lead and executive management, you translate approved direction into plans, milestones and governance routines. The role connects countries, products and client segments, assessing opportunities, affordability and execution capacity. It provides decision support and stakeholder coordination while final executive decisions remain with the relevant business and country leaders.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "3adf30ad9a86ea6e3e5aa2e41045742453a39f434e7d0e8d485f40c245350509",
+      "input": {
+        "id": "DRAFT-774d2c2aa25e",
+        "title": "General Manager, M&A and Business Development",
+        "company": "MTN Group",
+        "country": "South Africa",
+        "locationDisplay": "Roodepoort, South Africa",
+        "summary": "Lead M&A execution, structural separation and new-market expansion for MTN Group. Based in Roodepoort, this senior corporate-development role turns approved growth strategies into completed transactions, combining capital-structure advice, cross-functional coordination and investment-governance responsibilities across operating markets.",
+        "responsibilities": [
+          "Lead transactions from execution planning and due diligence through negotiation preparation and closure.",
+          "Coordinate financial modelling, valuation inputs and capital-structure advice with corporate finance.",
+          "Manage carve-outs, restructuring plans, transitional services and standalone operating readiness.",
+          "Translate new-market entry strategies into implementation plans, partner onboarding and regulatory approvals.",
+          "Prepare investment cases and Board papers, track transaction risks and build the team’s execution capability."
+        ],
+        "sourceUrl": "https://ehle.fa.em2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1/job/7855",
+        "boardSection": "Jobs",
+        "aboutRole": "The role sits within Group Mergers, Acquisitions and Business Development and supports MTN’s connectivity, fintech and infrastructure ambitions. It coordinates Finance, Legal, Tax, Risk, Strategy and operating companies, with responsibility for transaction milestones, carve-out readiness and clear investment submissions to the Board and executive leadership.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "2ce13d26fe5b8c7f2c9ec7698ab1f20c5b34168ff1a1cdeb37bfcc0c6bb4a8ea",
+      "input": {
+        "id": "DRAFT-78a762e8c9cb",
+        "title": "Senior Country Risk Officer",
+        "company": "Development Bank of Southern Africa (DBSA)",
+        "country": "South Africa",
+        "locationDisplay": "Midrand, South Africa",
+        "summary": "Assess sovereign and country risks supporting DBSA’s cross-border infrastructure lending and investment portfolio. The role combines macroeconomic and political analysis, country ratings, loss-given-default modelling, debt-sustainability assessment and portfolio surveillance, providing risk intelligence that informs transaction approvals, exposure limits, capital allocation and strategic investment decisions across Africa.",
+        "responsibilities": [
+          "Produce sovereign and country risk profiles, ratings and loss-given-default assessments.",
+          "Analyse debt sustainability, sovereign lending capacity and macroeconomic, political and regulatory developments.",
+          "Monitor country limits, concentration risks, watch lists and early-warning signals across the portfolio.",
+          "Develop country risk models and scorecards and conduct stress tests and scenario analysis.",
+          "Provide transaction-level country-risk due diligence and recommend mitigants and structuring considerations.",
+          "Maintain policies and methodologies and prepare thematic reports, dashboards and governance briefings."
+        ],
+        "sourceUrl": "https://dbsa.erecruit.co/candidateapp/Jobs/View/DBS261101-1",
+        "boardSection": "Jobs",
+        "aboutRole": "The Senior Country Risk Officer works across business transactions and programmes, supporting investment and risk teams with independent country opinions and mitigation recommendations. Responsibilities span country-risk policy and methodology, sovereign exposure monitoring, stress testing and forward-looking thematic research. The role also prepares briefings for Executive Management and Board committees, participates in relevant credit processes and maintains intelligence networks with regulators, clients and development-finance counterparts.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "e1de7b265a3757c76f15f9111b7d0f5a45ed16c10ed307856ec52266287e4b56",
+      "input": {
+        "id": "ACD-0279",
+        "title": "Senior Manager: Enterprise Development Programme — Tirisano Construction Fund",
+        "company": "Industrial Development Corporation of South Africa (IDC) / Tirisano Construction Fund",
+        "country": "South Africa",
+        "locationDisplay": "Gauteng, South Africa",
+        "summary": "Lead Tirisano’s enterprise-development funding and loan portfolios, combining contractor support with credit discipline, recovery work and trustee reporting.",
+        "responsibilities": [
+          "Lead programme priorities and funding rounds, coordinating assessments, approvals, contracting and disbursement readiness.",
+          "Oversee contractor performance and direct specialist support to address development needs and project risks.",
+          "Maintain portfolio and cash-flow oversight, analyse arrears and manage restructuring, recovery and legal work.",
+          "Prepare management and trustee reporting and maintain financial controls, compliance and auditable records."
+        ],
+        "sourceUrl": "https://careers.idc.co.za/details.html?jobId=16988&jobTitle=Senior+Manager%3A+Enterprise+Development+Programme+%28EDP%29+-+Tirisano+Construction+Fund",
+        "boardSection": "Jobs",
+        "aboutRole": "The Senior Manager oversees the Tirisano Construction Fund’s Enterprise Development Programme across new, active and legacy portfolios. Working in a small team, the role combines senior governance and strategy with hands-on funding assessment, disbursement controls, loan monitoring and management of distressed exposures.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "e2c05be42a8ee9c80d3d79a2a9a8deb6abf79e90f5a57379b48406502d319417",
+      "input": {
+        "id": "ACD-0251",
+        "title": "Management Consulting Analyst",
+        "company": "Industrial Development Corporation of South Africa",
+        "country": "South Africa",
+        "locationDisplay": "Sandton, South Africa",
+        "summary": "Diagnose operational and financial challenges at IDC business partners and coordinate advisory interventions that improve business performance.",
+        "responsibilities": [
+          "Assess business partners’ financial and operational performance and identify improvement priorities.",
+          "Develop intervention plans and coordinate advisers, budgets and delivery milestones.",
+          "Track outcomes, report progress and support practical value-creation measures for business partners."
+        ],
+        "sourceUrl": "https://careers.idc.co.za/details.html?jobId=16908&jobTitle=Management+Consulting+Analyst",
+        "boardSection": "Jobs",
+        "aboutRole": "The analyst supports business partners through management-consulting and enterprise-development work linked to IDC’s investment activity. The role brings together business analysis, implementation planning and oversight of specialist service providers to improve the sustainability of supported businesses.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "fr",
+      "sourceKind": "employer-excerpts",
+      "input": {
+        "id": "EXT-CFG-8645721",
+        "title": "Chargé(e) de Recrutement - Retail",
+        "company": "CFG Bank",
+        "country": "Morocco",
+        "locationDisplay": "Casablanca, Morocco",
+        "sourceUrl": "https://carrieres.cfgbank.com/jobs/8645721-charge-e-de-recrutement-retail",
+        "boardSection": "Jobs",
+        "summary": "",
+        "aboutRole": "",
+        "responsibilities": [
+          "Accompagner les managers dans la définition et l’anticipation de leurs besoins en recrutement.",
+          "Mener les préqualifications et les entretiens RH en présentiel et à distance."
+        ],
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "f7d7cc3e4ea04e6f80e2a959d5ff6b3d1e599bf5cc468e223e3c343cd8ae0b80",
+      "input": {
+        "id": "DRAFT-38f9483d5fb6",
+        "title": "Associate, Advisory",
+        "company": "Standard Bank Corporate & Investment Banking",
+        "country": "Nigeria",
+        "locationDisplay": "Lagos, Nigeria",
+        "summary": "Support advisory transactions at Stanbic IBTC Capital in Lagos, from origination and valuation through structuring and execution. The Associate combines financial analysis, client materials and transaction coordination, contributing to bespoke corporate-finance solutions within Standard Bank Group’s Corporate & Investment Banking business.",
+        "responsibilities": [
+          "Build and review financial models, valuations and research to support transaction recommendations and client advice.",
+          "Prepare pitchbooks, roadshow presentations, offering materials, term sheets and other transaction documentation.",
+          "Coordinate origination, structuring and execution workstreams, maintaining timelines and quality across deliverables.",
+          "Assess and document risk and regulatory considerations, assisting due diligence and obtaining relevant internal approvals.",
+          "Develop client relationships and participate in engagements, presenting technical work and insights when required.",
+          "Track transaction and team performance, contribute management reports and guide junior colleagues on assigned work."
+        ],
+        "sourceUrl": "https://www.standardbank.com/sbg/standard-bank-group/careers/apply/jobs/view-all-jobs/job-detail?jobID=744000153832039",
+        "boardSection": "Jobs",
+        "aboutRole": "You take responsibility for several deal workstreams under the guidance of senior colleagues, coordinating internal teams, clients and external advisers. The role includes building models, preparing proposals and maintaining execution timetables, while helping transactions meet legal, risk and regulatory requirements. It also involves client engagement, market research and on-the-job guidance for less experienced team members.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "1eed7fbabce60de9747160e43b7141774184c00ae0e17c920999763847101ec6",
+      "input": {
+        "id": "DRAFT-120473318960",
+        "title": "Project Development Specialist (ICT)",
+        "company": "Development Bank of Southern Africa (DBSA)",
+        "country": "South Africa",
+        "locationDisplay": "Midrand, South Africa",
+        "summary": "Originate and prepare ICT infrastructure programmes for DBSA in Midrand. The specialist builds a pipeline of financeable projects by assessing sector opportunities, developing programme structures and supporting funding, procurement and governance arrangements across selected African markets.",
+        "responsibilities": [
+          "Identify ICT infrastructure gaps, market opportunities and sponsors.",
+          "Assess technical, commercial, environmental and regulatory feasibility.",
+          "Help structure programmes and standardise funding, governance and procurement approaches.",
+          "Develop pilots and prepare proposals for committee approval.",
+          "Reduce project risks and create financing opportunities for DBSA."
+        ],
+        "sourceUrl": "https://dbsa.erecruit.co/candidateapp/Jobs/View/DBS261109-2",
+        "boardSection": "Jobs",
+        "aboutRole": "The position covers South Africa, SADC and selected other African markets. You work with sponsors and public stakeholders to identify viable ICT projects, test programme approaches and establish conditions for investment. Work progresses from market mapping and early feasibility through pilot projects and preparation for implementation.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "8da9632199bbead8f228344b51a931831d3abaee6a18c02d6fb81e0126ad6876",
+      "input": {
+        "id": "DRAFT-ab70fe1b5687",
+        "title": "Associate, Business Readiness, Green RISE Africa Accelerator Program",
+        "company": "Acumen",
+        "country": "Kenya / Nigeria",
+        "locationDisplay": "Nairobi, Kenya or Lagos, Nigeria",
+        "summary": "Support green enterprises in Nairobi or Lagos as they strengthen commercial strategy, business models and growth capabilities through Acumen’s Green RISE Africa accelerator. The Associate works with founders and specialist partners on go-to-market plans, financial management, targeted technical assistance and implementation of projects that create inclusive economic opportunities.",
+        "responsibilities": [
+          "Assess enterprise business-readiness gaps and growth opportunities; develop and track tailored action plans, milestones and support priorities.",
+          "Work with founders on business models, commercial strategy, customer understanding, distribution channels and go-to-market plans.",
+          "Help enterprises strengthen business planning, financial management, operational processes and organisational capabilities needed for sustainable growth.",
+          "Coordinate workshops, coaching, office hours and specialist advisory engagements; monitor the relevance and effectiveness of business-development support.",
+          "Support Impact Project plans, budgets, timelines and reporting; identify delivery risks and track job creation and opportunities for young women.",
+          "Analyse enterprise revenue, operating performance, employment and impact data; prepare progress updates and document lessons, success stories and improvement opportunities."
+        ],
+        "sourceUrl": "https://job-boards.greenhouse.io/acumen/jobs/8960114002",
+        "boardSection": "Jobs",
+        "aboutRole": "The Business Readiness Associate reports to the Ready to Scale Track Lead and collaborates with Acumen’s East and West African portfolio colleagues, learning-design staff and external business-development service partners. The programme supports green enterprises in climate-smart agriculture, renewable energy, circular economy and climate adaptation. The role translates learning and advisory support into practical business improvements, tracks readiness milestones and helps enterprises deliver Impact Projects and employment outcomes, particularly for young women.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "9bb85d903cfb49269612a9bfd38bb11922449535efa6f0f9d8bb1ee69157ec25",
+      "input": {
+        "id": "ACD-0135",
+        "title": "Finance Associate",
+        "company": "World Bank Group",
+        "country": "Egypt / Rwanda / Philippines / Saudi Arabia",
+        "locationDisplay": "Cairo, Egypt / Kigali, Rwanda / Manila, Philippines / Riyadh, Saudi Arabia",
+        "summary": "Country-office finance role covering payments, budgeting, cash management, financial reporting, internal controls, business advisory and process improvement across four duty stations.",
+        "responsibilities": [
+          "Process financial transactions including payables, payroll, travel advances and vendor payments",
+          "Prepare monthly expense forecasts, budget reports with variance analysis and bank reconciliations",
+          "Monitor purchase orders and manage vendor open items through administrative systems",
+          "Maintain internal controls over corporate cards, asset inventory and compliance matters",
+          "Provide financial and administrative guidance to the Country Manager and office staff",
+          "Support audit responses, documentation filing and process improvement initiatives"
+        ],
+        "sourceUrl": "https://worldbankgroup.csod.com/ux/ats/careersite/1/home/requisition/37799?c=worldbankgroup&country=ke_eg_sn",
+        "boardSection": "Jobs",
+        "aboutRole": "The World Bank Group is one of the largest multilateral sources of funding and knowledge for developing countries, with 189 member countries and offices in over 120 countries. Finance Associates serve in Country Office Accounting as specialists in accounting, analytics, controls and financial processes, enabling World Bank country offices to operate effectively and in line with organisational financial standards.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "e644a356c29bff6f030d9d14e8a7299e06b8de3ae4bb9cd0715a1fc5e86e8c30",
+      "input": {
+        "id": "DRAFT-455105805118",
+        "title": "Equity Research Analyst",
+        "company": "Nedbank Private Wealth",
+        "country": "South Africa",
+        "locationDisplay": "Cape Town, South Africa",
+        "summary": "Research South African and international listed equities for Nedbank Private Wealth in Cape Town. The analyst develops valuations and actionable investment views, contributing to portfolio decisions and house strategy while building capabilities that can support progression towards fund management.",
+        "responsibilities": [
+          "Analyse listed companies and build valuation models, research reports and clear investment recommendations.",
+          "Monitor results, industry developments, commodity cycles and macroeconomic trends to update investment views.",
+          "Assess opportunities using financial and scenario analysis, ESG considerations and their fit within client portfolios.",
+          "Present recommendations at investment meetings and contribute to house views, strategy and portfolio decisions.",
+          "Support portfolio managers with monitoring and risk assessment and maintain high-quality models, databases and watchlists.",
+          "Use data and AI tools to improve research, develop portfolio-construction skills and vote proxies under the firm’s framework."
+        ],
+        "sourceUrl": "https://jobs.nedbank.co.za/job/Cape-Town-Equity-Research-Analyst/1447352433",
+        "boardSection": "Jobs",
+        "aboutRole": "The role sits in the Private and Wealth Investment Management team at the V&A Waterfront campus. Coverage includes commodity-related companies and requires close attention to company results, economic trends and portfolio fit. You work with portfolio managers, company management and external researchers, while helping improve the research process through appropriate use of data and AI tools.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "ed5a5b98d43a012535959337153e2005fc5b860f3ca225bf6a99e5e5aa9c4a6e",
+      "input": {
+        "id": "ACD-0133",
+        "title": "Investment Analyst (x4)",
+        "company": "GuarantCo",
+        "country": "Kenya / Singapore",
+        "locationDisplay": "Nairobi, Kenya / Singapore",
+        "summary": "GuarantCo investment-team role supporting origination, due diligence, credit analysis, financial modelling, transaction execution and post-close portfolio monitoring across emerging and frontier markets.",
+        "responsibilities": [
+          "Support origination and execution of transactions, including early-stage New Business Committee approvals",
+          "Conduct due diligence and credit analysis, including financial modelling and stress-testing",
+          "Support deal structuring and review of commercial and legal transaction documentation",
+          "Draft and present new business proposals to Credit Committee",
+          "Lead client on-boarding, KYC analysis and coordination with Impact and HSES teams",
+          "Monitor the transaction portfolio post-close, tracking performance against covenants and objectives",
+          "Develop and manage relationships with clients and transaction counterparties",
+          "Write and present transaction monitoring reports to Portfolio Committee",
+          "Contribute to process improvement and share lessons learned across the investment team"
+        ],
+        "sourceUrl": "https://pidg.org/job/investment-analyst-x4/",
+        "boardSection": "Jobs",
+        "aboutRole": "GuarantCo is a member of the Private Infrastructure Development Group (PIDG), using guarantee solutions to help close the infrastructure funding gap in lower-income countries across Africa and Asia. Reporting to an Associate Director in the Investment team, the Investment Analyst supports origination, execution and portfolio management, working on transactions from identification through to financial close and post-close monitoring.",
+        "requirements": []
+      }
+    },
+    {
+      "language": "en",
+      "sourceKind": "repository-archive",
+      "archiveRevision": "ace0a1d8efe14b14b0d4a02cd4363939e98854f2e92d9335732f6233c0f930ed",
+      "input": {
+        "id": "ACD-0166",
+        "title": "Strategic Finance Analyst",
+        "company": "M-KOPA",
+        "country": "South Africa",
+        "locationDisplay": "Cape Town / Johannesburg, South Africa (Remote)",
+        "summary": "Strategic-finance role owning long-range planning, market-entry business cases, funding analyses and complex financial models used by M-KOPA's executive team and board across its African markets.",
+        "responsibilities": [
+          "Develop and maintain M-KOPA's long-range financial plan",
+          "Build base, stretch and market-specific upside and downside scenarios",
+          "Prepare assumption packs and supporting documentation for leadership and the Board",
+          "Build audit-ready models for new-market entry, unit economics and distribution costs",
+          "Analyse funding scenarios and other strategic-finance questions",
+          "Build and maintain complex three-statement financial models",
+          "Identify balance-sheet and cash-flow inconsistencies before executive review",
+          "Support monthly and quarterly budgeting and FP&A cycles",
+          "Produce budget-versus-actual analysis, performance commentary and reporting packs",
+          "Help migrate financial-planning processes into Anaplan",
+          "Structure incomplete business questions into clear analytical models"
+        ],
+        "sourceUrl": "https://jobs.ashbyhq.com/M-KOPA/4c1ec047-2a19-4563-bbb2-2eb617ab1b5a",
+        "boardSection": "Jobs",
+        "aboutRole": "The Strategic Finance Analyst will support the financial analysis behind M-KOPA's major growth and investment decisions across African markets. Working directly with the Head of Strategic Finance, the Analyst will own important elements of the company's long-range planning, market-entry business cases, funding analyses and executive-level financial models. The outputs of the role are used by M-KOPA's CEO, COO, leadership team and Board.",
+        "requirements": []
+      }
+    }
+  ]
+}
