@@ -47,7 +47,7 @@ test("Phase 2 shadow syncing across successive publishing cycles", async t => {
   const savedCount = await proposalCount();
   assert.equal((await readerPool.query("SELECT snapshot_id FROM acd.public_snapshot")).rows[0].snapshot_id, beforeUpgrade.id);
   await migrate(admin, "004_shadow_sync.sql");
-  await migrate(admin);
+  await migrate(admin, "005_require_reconciliation.sql");
   assert.equal(await proposalCount(), savedCount);
   assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.schema_migrations")).rows[0].count, 5);
   const filters = EMPTY_JOB_BOARD_FILTERS;
