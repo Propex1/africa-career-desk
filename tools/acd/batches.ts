@@ -18,7 +18,7 @@ export interface RegistryEmployer {
   linkedInCompanyUrl?: string;
   linkedInJobsUrl?: string;
   googleQueries: string[];
-  otherVerifiedSources: Array<{ id: string; type: "official_careers" | "official_ats" | "other_verified"; url: string; required: boolean; accessMethod: "web_page" }>;
+  otherVerifiedSources: Array<{ id: string; type: "official_careers" | "official_ats" | "other_verified"; url: string; required: boolean; accessMethod: "web_page"; lastVerified?: string }>;
   sourceStatus: string;
   manualReviewNotes: string;
   workbookId?: number;

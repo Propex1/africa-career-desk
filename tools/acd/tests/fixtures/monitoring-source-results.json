@@ -1,0 +1,40 @@
+[
+  {
+    "runId": "acd-fixture",
+    "employerId": "employer-fixture",
+    "sourceUrl": "https://api.ashbyhq.com/posting-api/job-board/acd-fixture",
+    "checkedAt": "2026-11-29T10:00:00.000Z",
+    "outcome": "success",
+    "issues": [],
+    "observations": [
+      {
+        "sourceVacancyKey": "6bc097e2-ee1c-4826-9095-c8c1b5fa62df",
+        "sourceUrl": "https://jobs.ashbyhq.com/acd-fixture/6bc097e2-ee1c-4826-9095-c8c1b5fa62df",
+        "fetchedAt": "2026-11-29T10:00:00.000Z",
+        "contentHash": "c550ce376a2c4199ecb2392e56ca3075dba0ca84aff0ec14582763d27921033b",
+        "sourceText": "Analyste en investissement\n\nAbidjan, Côte d’Ivoire\n\nAnalyser les flux de trésorerie et préparer les notes d’investissement.",
+        "existingOpportunityId": "ACD-FIXTURE-1"
+      }
+    ]
+  },
+  {
+    "runId": "acd-fixture",
+    "employerId": "employer-fixture",
+    "sourceUrl": "https://api.ashbyhq.com/posting-api/job-board/acd-fixture",
+    "checkedAt": "2026-11-29T10:00:00.000Z",
+    "outcome": "failed",
+    "issues": [
+      "rate_limited: HTTP 429"
+    ],
+    "observations": []
+  },
+  {
+    "runId": "acd-fixture",
+    "employerId": "employer-fixture",
+    "sourceUrl": "https://api.ashbyhq.com/posting-api/job-board/acd-fixture",
+    "checkedAt": "2026-11-29T10:00:00.000Z",
+    "outcome": "success",
+    "issues": [],
+    "observations": []
+  }
+]

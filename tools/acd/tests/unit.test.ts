@@ -34,8 +34,8 @@ test("normalizes URLs and cautious duplicate keys", () => {
 });
 
 test("included employers have stable explicit batches without reshuffling", () => {
-  assert.equal(employerRegistry.employers.length, 213);
-  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7]);
+  assert.equal(employerRegistry.employers.length, 274);
+  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7, 20, 16, 20, 5]);
   assert.equal(new Set(batches.flatMap((batch) => batch.employerIds)).size, employerRegistry.employers.length);
   assert.equal(BATCH_SIZE, 20);
   assert.deepEqual(batches.find((batch) => batch.id === "batch-08")?.employerIds.slice(0, 2), [
@@ -55,6 +55,20 @@ test("Batch 11 prepares manual ATS handoffs without enabling unattended discover
   const norfund = employerRegistry.employers.find((employer) => employer.workbookId === 52)!;
   assert.equal(norfund.otherVerifiedSources.find((source) => source.id === "norfund-careers")?.required, false);
   assert.ok(norfund.otherVerifiedSources.some((source) => source.url === norfund.careersUrl && source.required));
+});
+
+test("Phase 2 reuses catalogue IDs and keeps Enko's related entities under one research record", () => {
+  const expanded = employerRegistry.employers.slice(213);
+  assert.equal(expanded.length, 61);
+  assert.ok(expanded.some((employer) => employer.id === "employer-220-mtn-group"));
+  assert.ok(expanded.some((employer) => employer.id === "employer-278-aruwa-capital-management"));
+  const enko = expanded.filter((employer) => employer.displayName.startsWith("Enko Capital"));
+  assert.equal(enko.length, 1);
+  const task = prepareResearchBatch(process.cwd(), { batchId: "batch-14", dryRun: true }).task;
+  const watch = task.employers.find((employer) => employer.id === enko[0].id);
+  assert.ok(watch?.sources.some((source) => source.url === "https://enkocapital.ci/enko-capital/" && !source.required));
+  assert.ok(watch?.sources.every((source) => source.accessMethod !== "http_json"));
+  assert.ok(sources.every((source) => !expanded.some((employer) => employer.id === source.employerId) || !source.active));
 });
 
 test("Greenhouse pilot preserves posting IDs and distinguishes empty, partial and failed coverage", async (t) => {
@@ -165,7 +179,7 @@ test("Batch 9 includes the requested employers equally and prepares without star
     assert.equal(employer.priority, undefined);
     assert.equal(employer.workbookId, undefined);
     assert.equal(employer.workbookSource, undefined);
-    if (["employer-158-chapel-hill-denham", "employer-159-efg-hermes-efg-holding", "employer-161-standard-chartered-cib", "employer-165-tlg-capital"].includes(employer.id)) continue;
+    if (["employer-158-chapel-hill-denham", "employer-159-efg-hermes-efg-holding", "employer-161-standard-chartered-cib", "employer-165-tlg-capital", "employer-163-fsd-africa-fsd-africa-investments"].includes(employer.id)) continue;
     assert.equal(employer.sourceStatus, "Not researched");
     assert.deepEqual(employer.otherVerifiedSources, []);
   }
@@ -248,8 +262,8 @@ test("Batch 10 adds exactly eleven Egypt identities with no new collisions and p
   assert.equal(batch.employerIds.length, 23);
   assert.deepEqual(batch.employerIds.slice(12), added.map((employer) => employer.id));
   assert.doesNotThrow(validateBatches);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 213);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 213);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 274);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 274);
   const normalizeAlias = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   // Explicitly accepted baseline identities; Egypt must introduce no additional collision.
   const inherited = [
@@ -611,7 +625,7 @@ test("research batches overview is read-only and shows pilot metrics with honest
     const preserved = baseline.addVacancy(baselineRun, { sourceKey: "preserved", employerId: "pula", sourceId: "pula-bamboohr", title: "Preserved review", applicationRouteStatus: "available", sourceUrl: "https://example.test", sourceType: "fixture", evidence: "fixture", discoveredAt: "2026-08-29T12:00:00.000Z" }, { outcome: "borderline", section: "Job", confidence: 0.5, reasons: ["fixture"], missingFields: [], blocking: false });
     baseline.completeRun(baselineRun); baseline.decide(preserved, "deferred", {});
     const empty = baseline.researchBatchesOverview();
-    assert.equal(empty.totalEmployers, 213); assert.equal(empty.totalBatches, 11); assert.equal(empty.batches.length, batches.length);
+    assert.equal(empty.totalEmployers, 274); assert.equal(empty.totalBatches, 15); assert.equal(empty.batches.length, batches.length);
     const newBatch = empty.batches.find((batch) => batch.id === "batch-09");
     assert.ok(newBatch);
     assert.equal(newBatch.employerCount, 20); assert.equal(newBatch.firmsExpected, 20); assert.equal(newBatch.firmsChecked, 0);

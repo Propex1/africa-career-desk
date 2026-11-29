@@ -1,3 +1,4 @@
+import { collectPublicJobBoard } from "./public-job-boards.ts";
 import { normalizeLocation } from "./location.ts";
 import type { CollectedVacancy, Source, SourceResult } from "./types.ts";
 
@@ -119,8 +120,10 @@ export async function collectSource(source: Source): Promise<CollectionResult> {
   if (source.type.startsWith("linkedin")) return manual();
   if (source.type === "official_ats" && source.accessMethod === "http_json"
     && /^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/[\w-]+\/jobs(?:\?|$)/.test(source.url)) return collectGreenhouse(source);
+  const publicBoard = collectPublicJobBoard(source);
+  if (publicBoard) return publicBoard;
   if (source.id === "afreximbank-workable") return collectWorkable(source);
   if (source.id === "pula-bamboohr") return collectPula(source);
   if (source.id === "proparco-cornerstone") return { result: "unsupported", vacancies: [], manualReviewRequired: true, failureReason: "Cornerstone public search API has not been verified for unattended collection; manual official-ATS review required." };
-  return { result: "successful", vacancies: [], failureReason: "Official informational careers page checked; it is not a vacancy feed." };
+  return { result: "unsupported", vacancies: [], manualReviewRequired: true, failureReason: "This source requires manual review." };
 }
