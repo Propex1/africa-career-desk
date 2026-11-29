@@ -1,5 +1,7 @@
 # Phase 3 independent editorial adjudication
 
+For a printable case-by-case review with response fields, use the [owner adjudication packet](phase4-owner-adjudication.md).
+
 Review these 26 vacancies in the listed order using the full frozen evidence for each case. The packet includes 21 English, three French and two Portuguese views, with junior and senior roles and material from all seven career areas. It also includes ordinary non-finance work, roles with mixed remit, a vacancy with no retained duties, and differing location presentations for the same vacancy. Use the source link to understand provenance. Record any newer evidence separately so it cannot silently change the frozen input. [Frozen evidence](../../tools/acd/editorial-reference/phase3-adjudication-inputs.json) · [Approved taxonomy](../../src/data/career-taxonomy.ts) · [Job functions](../../src/data/job-functions.ts)
 
 ## Record your assessment
