@@ -5,6 +5,7 @@ import { findDuplicates } from "../dedupe.ts";
 import { duplicateKey, normalizeText, normalizeUrl } from "../normalize.ts";
 import { AcdDatabase } from "../db.ts";
 import { collectSource, workableHumanUrl } from "../collectors.ts";
+import { sources } from "../registry.ts";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,14 +34,48 @@ test("normalizes URLs and cautious duplicate keys", () => {
 });
 
 test("included employers have stable explicit batches without reshuffling", () => {
-  assert.equal(employerRegistry.employers.length, 206);
-  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23]);
+  assert.equal(employerRegistry.employers.length, 213);
+  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7]);
   assert.equal(new Set(batches.flatMap((batch) => batch.employerIds)).size, employerRegistry.employers.length);
   assert.equal(BATCH_SIZE, 20);
   assert.deepEqual(batches.find((batch) => batch.id === "batch-08")?.employerIds.slice(0, 2), [
     "employer-154-nigeria-sovereign-investment-authority-nsia",
     "employer-155-ghana-infrastructure-investment-fund-giif",
   ]);
+});
+
+test("Batch 11 prepares manual ATS handoffs without enabling unattended discovery", () => {
+  const prepared = prepareResearchBatch(process.cwd(), { batchId: "batch-11", dryRun: true });
+  assert.equal(prepared.task.employers.length, 7);
+  const ecobank = prepared.task.employers.find((employer) => employer.displayName.startsWith("Ecobank"));
+  assert.ok(ecobank?.sources.some((source) => source.type === "official_ats" && source.required && source.url?.includes("CX_1004")));
+  assert.ok(ecobank?.sources.some((source) => source.type === "official_ats" && !source.required && source.url?.includes("CX_1010")));
+  const ids = new Set(prepared.task.selectedEmployerIds);
+  assert.ok(sources.every((source) => !ids.has(source.employerId) || !source.active));
+  const norfund = employerRegistry.employers.find((employer) => employer.workbookId === 52)!;
+  assert.equal(norfund.otherVerifiedSources.find((source) => source.id === "norfund-careers")?.required, false);
+  assert.ok(norfund.otherVerifiedSources.some((source) => source.url === norfund.careersUrl && source.required));
+});
+
+test("Greenhouse pilot preserves posting IDs and distinguishes empty, partial and failed coverage", async (t) => {
+  const source = sources.find((entry) => entry.id === "acumen-greenhouse-pilot")!;
+  assert.equal(source.active, false);
+  const job = { id: 8960167002, title: "Investment Readiness", absolute_url: "https://job-boards.greenhouse.io/acumen/jobs/8960167002", location: { name: "Nairobi, Kenya" }, content: "Official role evidence" };
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ jobs: [job, job, { id: 2 }] }));
+  const partial = await collectSource(source);
+  assert.equal(partial.result, "partially_successful");
+  assert.equal(partial.vacancies.length, 1);
+  assert.equal(partial.vacancies[0].sourceKey, "8960167002");
+  assert.equal(partial.vacancies[0].location, "Nairobi, Kenya");
+  assert.equal(partial.vacancies[0].applicationRouteStatus, "unknown");
+  fetch.mock.mockImplementation(async () => Response.json({ jobs: [] }));
+  assert.equal((await collectSource(source)).result, "no_vacancies_found");
+  fetch.mock.mockImplementation(async () => Response.json({}));
+  assert.equal((await collectSource(source)).result, "parser_error");
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 429 }));
+  assert.equal((await collectSource(source)).result, "rate_limited");
+  fetch.mock.mockImplementation(async () => { throw new Error("connection refused"); });
+  assert.equal((await collectSource(source)).result, "inaccessible");
 });
 
 test("Batch 8 adds only the approved Nigeria identities and prepares all 23 without research", () => {
@@ -130,6 +165,7 @@ test("Batch 9 includes the requested employers equally and prepares without star
     assert.equal(employer.priority, undefined);
     assert.equal(employer.workbookId, undefined);
     assert.equal(employer.workbookSource, undefined);
+    if (["employer-158-chapel-hill-denham", "employer-159-efg-hermes-efg-holding", "employer-161-standard-chartered-cib", "employer-165-tlg-capital"].includes(employer.id)) continue;
     assert.equal(employer.sourceStatus, "Not researched");
     assert.deepEqual(employer.otherVerifiedSources, []);
   }
@@ -207,13 +243,13 @@ test("Batch 10 adds exactly eleven Egypt identities with no new collisions and p
   ];
   const added = employerRegistry.employers.filter((employer) => expected.some(([, id]) => id === employer.id));
   assert.deepEqual(added.map((employer) => [employer.displayName, employer.id]), expected);
-  assert.deepEqual(employerRegistry.employers.slice(195), added);
+  assert.deepEqual(employerRegistry.employers.slice(195, 206), added);
   const batch = batches.find((item) => item.id === "batch-10")!;
   assert.equal(batch.employerIds.length, 23);
   assert.deepEqual(batch.employerIds.slice(12), added.map((employer) => employer.id));
   assert.doesNotThrow(validateBatches);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 206);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 206);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 213);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 213);
   const normalizeAlias = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   // Explicitly accepted baseline identities; Egypt must introduce no additional collision.
   const inherited = [
@@ -575,7 +611,7 @@ test("research batches overview is read-only and shows pilot metrics with honest
     const preserved = baseline.addVacancy(baselineRun, { sourceKey: "preserved", employerId: "pula", sourceId: "pula-bamboohr", title: "Preserved review", applicationRouteStatus: "available", sourceUrl: "https://example.test", sourceType: "fixture", evidence: "fixture", discoveredAt: "2026-08-29T12:00:00.000Z" }, { outcome: "borderline", section: "Job", confidence: 0.5, reasons: ["fixture"], missingFields: [], blocking: false });
     baseline.completeRun(baselineRun); baseline.decide(preserved, "deferred", {});
     const empty = baseline.researchBatchesOverview();
-    assert.equal(empty.totalEmployers, 206); assert.equal(empty.totalBatches, 10); assert.equal(empty.batches.length, batches.length);
+    assert.equal(empty.totalEmployers, 213); assert.equal(empty.totalBatches, 11); assert.equal(empty.batches.length, batches.length);
     const newBatch = empty.batches.find((batch) => batch.id === "batch-09");
     assert.ok(newBatch);
     assert.equal(newBatch.employerCount, 20); assert.equal(newBatch.firmsExpected, 20); assert.equal(newBatch.firmsChecked, 0);

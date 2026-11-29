@@ -1,0 +1,471 @@
+{
+  "batchNames": {
+    "batch-11": "Batch 11 — Banks and capital markets"
+  },
+  "employers": [
+    {
+      "id": "employer-107-investec",
+      "displayName": "Investec",
+      "aliases": [
+        "Investec",
+        "Investec Bank",
+        "Investec South Africa"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-11",
+      "geography": "Africa + global",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://www.investec.com/en_za/welcome-to-investec/Careers/vacancies.html",
+      "atsProvider": "Investec job portal",
+      "googleQueries": [
+        "Investec Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "investec-recruitment",
+          "type": "official_careers",
+          "url": "https://www.investec.com/en_za/welcome-to-investec/Careers/vacancies.html",
+          "required": true,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "investec-ats",
+          "type": "official_ats",
+          "url": "https://careers.investec.co.za/jobs/home/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "South African vacancies page. ATS returned 403 in the web check. Use the official landing page and record blocked coverage.",
+      "workbookId": 107,
+      "workbookSource": "100 Company Source List"
+    },
+    {
+      "id": "employer-108-absa-corporate-investment-banking",
+      "displayName": "Absa Corporate and Investment Banking",
+      "aliases": [
+        "Absa Corporate and Investment Banking",
+        "Absa CIB",
+        "Absa Corporate & Investment Banking",
+        "Absa Group",
+        "Absa"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-11",
+      "geography": "Africa-focused / South Africa-led",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://www.absa.africa/careers/",
+      "atsProvider": "Workday",
+      "googleQueries": [
+        "Absa Corporate and Investment Banking Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "absa-cib-recruitment",
+          "type": "official_careers",
+          "url": "https://www.absa.africa/careers/",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "absa-cib-ats",
+          "type": "official_ats",
+          "url": "https://absa.wd3.myworkdayjobs.com/en-GB/ABSAcareersite",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "Group-wide, multiple countries and functions. Review country feeds and pages.",
+      "workbookId": 108,
+      "workbookSource": "100 Company Source List"
+    },
+    {
+      "id": "employer-109-nedbank-corporate-investment-banking",
+      "displayName": "Nedbank Corporate and Investment Banking",
+      "aliases": [
+        "Nedbank Corporate and Investment Banking",
+        "Nedbank",
+        "Nedbank CIB",
+        "Nedbank Corporate & Investment Banking"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-11",
+      "geography": "Africa-focused / South Africa-led",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://group.nedbank.co.za/careers/join-us.html",
+      "atsProvider": "SAP SuccessFactors",
+      "googleQueries": [
+        "Nedbank Corporate and Investment Banking Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "nedbank-cib-recruitment",
+          "type": "official_careers",
+          "url": "https://group.nedbank.co.za/careers/join-us.html",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "nedbank-cib-ats",
+          "type": "official_ats",
+          "url": "https://jobs.nedbank.co.za/",
+          "required": true,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "nedbank-cib-financial-advisory",
+          "type": "official_ats",
+          "url": "https://jobs.nedbank.co.za/go/Financial-Advisory-and-Markets-Jobs/715001/",
+          "required": false,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "Group board supports broader recall. Financial Advisory and Markets category can display unrelated fallback jobs after an empty category.",
+      "workbookId": 109,
+      "workbookSource": "100 Company Source List"
+    },
+    {
+      "id": "employer-144-citi",
+      "displayName": "Citi",
+      "aliases": [
+        "Citi",
+        "Citigroup",
+        "Citibank"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P3",
+      "batchId": "batch-11",
+      "geography": "Africa + global",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://jobs.citi.com/",
+      "atsProvider": "Citi job board",
+      "googleQueries": [
+        "Citi Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "citi-recruitment",
+          "type": "official_careers",
+          "url": "https://jobs.citi.com/",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "citi-ats",
+          "type": "official_ats",
+          "url": "https://jobs.citi.com/location/south-africa/5441/953987/2",
+          "required": true,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "citi-nigeria",
+          "type": "official_ats",
+          "url": "https://jobs.citi.com/location/lagos-lagos-nigeria-jobs/287/2328926-2332453-2332459/4",
+          "required": false,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "Use separate Africa country searches, including South Africa and Nigeria. Global roles and country pages can overlap.",
+      "workbookId": 144,
+      "workbookSource": "100 Company Source List"
+    },
+    {
+      "id": "employer-146-societe-generale-cib",
+      "displayName": "Société Générale CIB",
+      "aliases": [
+        "Société Générale CIB",
+        "Société Générale",
+        "Societe Generale CIB",
+        "Societe Generale Corporate and Investment Banking"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P3",
+      "batchId": "batch-11",
+      "geography": "Africa + Europe",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://careers.societegenerale.com/en/search",
+      "atsProvider": "Société Générale job board",
+      "googleQueries": [
+        "Société Générale CIB Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "societe-generale-cib-recruitment",
+          "type": "official_careers",
+          "url": "https://careers.societegenerale.com/en/search",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "Group search includes global roles and subsidiaries. Verify hiring entity for each Africa role and check language variants.",
+      "workbookId": 146,
+      "workbookSource": "100 Company Source List"
+    },
+    {
+      "id": "employer-147-ecobank-cib",
+      "displayName": "Ecobank Corporate & Investment Banking",
+      "aliases": [
+        "Ecobank Corporate & Investment Banking",
+        "Ecobank",
+        "Ecobank Group",
+        "Ecobank Corporate and Investment Banking"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-11",
+      "geography": "Pan-African",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://www.ecobank.com/group/about-us/careers",
+      "atsProvider": "Oracle Recruiting",
+      "googleQueries": [
+        "Ecobank Corporate & Investment Banking Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "ecobank-cib-recruitment",
+          "type": "official_careers",
+          "url": "https://www.ecobank.com/group/about-us/careers",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "ecobank-cib-ats",
+          "type": "official_ats",
+          "url": "https://fa-emqf-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1004/jobs",
+          "required": true,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "ecobank-cib-graduate",
+          "type": "official_ats",
+          "url": "https://fa-emqf-saasfaprod1.fa.ocs.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1010/jobs",
+          "required": false,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "Group professional board includes retail and support roles. Graduate roles are posted on the separate CX_1010 board.",
+      "workbookId": 147,
+      "workbookSource": "100 Company Source List"
+    },
+    {
+      "id": "employer-148-coronation-merchant-bank",
+      "displayName": "Coronation Merchant Bank",
+      "aliases": [
+        "Coronation Merchant Bank"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-11",
+      "geography": "West Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "careersUrl": "https://www.coronationmb.com/careers/",
+      "atsProvider": "Employer careers page",
+      "googleQueries": [
+        "Coronation Merchant Bank Africa official vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "coronation-merchant-bank-recruitment",
+          "type": "official_careers",
+          "url": "https://www.coronationmb.com/careers/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route verified for manual monitoring on 2026-11-29. Coverage varies by source.",
+      "manualReviewNotes": "Bank page displayed an explicit empty state. Check the bank page weekly and verify the hiring entity if an announcement is group-branded.",
+      "workbookId": 148,
+      "workbookSource": "100 Company Source List"
+    }
+  ],
+  "updates": {
+    "employer-052-norfund": {
+      "careersUrl": "https://www.norfund.no/career-and-culture/",
+      "manualReviewNotes": "Good source for investment roles across Africa. Needs refreshed source check before launch. Norfund lists roles on its careers page. Some roles are Norway-based.",
+      "additionalSources": [
+        {
+          "id": "employer-052-norfund-recruitment",
+          "type": "official_careers",
+          "url": "https://www.norfund.no/career-and-culture/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "supersededSourceIds": [
+        "norfund-careers"
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-055-ifu-investment-fund-for-developing-countries": {
+      "careersUrl": "https://impactfund.dk/career/",
+      "manualReviewNotes": "Relevant Nordic DFI; include Africa-linked investment roles. Needs refreshed source check before launch. IFU renamed to Impact Fund Denmark.",
+      "additionalSources": [
+        {
+          "id": "employer-055-ifu-investment-fund-for-developing-countries-recruitment",
+          "type": "official_careers",
+          "url": "https://impactfund.dk/career/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "additionalAliases": [
+        "Impact Fund Denmark"
+      ],
+      "supersededSourceIds": [
+        "ifu-investment-fund-for-developing-countries-careers"
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-083-acumen": {
+      "careersUrl": "https://acumen.org/careers/",
+      "manualReviewNotes": "Impact investing roles; include investment/portfolio roles only. Needs refreshed source check before launch. Greenhouse board shows global roles.",
+      "additionalSources": [
+        {
+          "id": "employer-083-acumen-recruitment",
+          "type": "official_careers",
+          "url": "https://acumen.org/careers/",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "employer-083-acumen-ats",
+          "type": "official_ats",
+          "url": "https://job-boards.greenhouse.io/acumen",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-091-crossboundary-group": {
+      "careersUrl": "https://crossboundary.com/careers/",
+      "manualReviewNotes": "Very relevant: investment advisory + energy/project finance + transaction roles. Needs refreshed source check before launch. JazzHR is group-wide and includes advisory and energy. Preserve hiring-entity evidence.",
+      "additionalSources": [
+        {
+          "id": "employer-091-crossboundary-group-recruitment",
+          "type": "official_careers",
+          "url": "https://crossboundary.com/careers/",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "employer-091-crossboundary-group-ats",
+          "type": "official_ats",
+          "url": "https://crossboundary.applytojob.com/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-097-m-kopa": {
+      "careersUrl": "https://www.m-kopa.com/careers",
+      "manualReviewNotes": "Use only for strategy, finance, corporate development, investment-type roles. Needs refreshed source check before launch. Group careers page uses Ashby. Browser rendering may be required.",
+      "additionalSources": [
+        {
+          "id": "employer-097-m-kopa-recruitment",
+          "type": "official_careers",
+          "url": "https://www.m-kopa.com/careers",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "employer-097-m-kopa-ats",
+          "type": "official_ats",
+          "url": "https://jobs.ashbyhq.com/M-KOPA",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-123-globeleq": {
+      "manualReviewNotes": "Strong infra/platform employer; publish project finance, M&A, corporate development and asset-management roles. Official careers page found; source confirms Africa power/project finance focus. Pinpoint and careers pages include different programme context. The careers vacancy widget requires rendering.",
+      "additionalSources": [
+        {
+          "id": "employer-123-globeleq-ats",
+          "type": "official_ats",
+          "url": "https://globeleq.pinpointhq.com/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-158-chapel-hill-denham": {
+      "careersUrl": "https://chapelhilldenham.com/careers/",
+      "manualReviewNotes": "Added to Batch 9 at user request on 2026-09-09; not sourced from the workbook. No vacancy research performed. Geography, opportunity types and official website, careers, ATS and LinkedIn sources require verification during a future research run. SeamlessHiring board root required rendering, but an individual official programme posting was indexed.",
+      "additionalSources": [
+        {
+          "id": "employer-158-chapel-hill-denham-recruitment",
+          "type": "official_careers",
+          "url": "https://chapelhilldenham.com/careers/",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "employer-158-chapel-hill-denham-ats",
+          "type": "official_ats",
+          "url": "https://recruitment.chapelhilldenham.com/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-159-efg-hermes-efg-holding": {
+      "careersUrl": "https://careers.efghldg.com/",
+      "manualReviewNotes": "Added to Batch 9 at user request on 2026-09-09; not sourced from the workbook. No vacancy research performed. Geography, opportunity types and official website, careers, ATS and LinkedIn sources require verification during a future research run. Portal landing page verified. Full vacancy enumeration requires manual follow-up.",
+      "additionalSources": [
+        {
+          "id": "employer-159-efg-hermes-efg-holding-recruitment",
+          "type": "official_careers",
+          "url": "https://careers.efghldg.com/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-161-standard-chartered-cib": {
+      "careersUrl": "https://www.sc.com/en/global-careers/",
+      "manualReviewNotes": "Added to Batch 9 at user request on 2026-09-09; not sourced from the workbook. No vacancy research performed. Geography, opportunity types and official website, careers, ATS and LinkedIn sources require verification during a future research run. Global board. Search African locations and capture the group entity.",
+      "additionalSources": [
+        {
+          "id": "employer-161-standard-chartered-cib-recruitment",
+          "type": "official_careers",
+          "url": "https://www.sc.com/en/global-careers/",
+          "required": false,
+          "accessMethod": "web_page"
+        },
+        {
+          "id": "employer-161-standard-chartered-cib-ats",
+          "type": "official_ats",
+          "url": "https://jobs.standardchartered.com/",
+          "required": true,
+          "accessMethod": "web_page"
+        }
+      ],
+      "sourceStatus": "Official recruitment route checked on 2026-11-29. Manual coverage varies by source."
+    },
+    "employer-165-tlg-capital": {
+      "manualReviewNotes": "Added to Batch 9 at user request on 2026-09-09; not sourced from the workbook. No vacancy research performed. Geography, opportunity types and official website, careers, ATS and LinkedIn sources require verification during a future research run. Official recruiting email only. Check announcements periodically."
+    }
+  }
+}

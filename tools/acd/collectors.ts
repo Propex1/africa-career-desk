@@ -59,8 +59,66 @@ async function collectPula(source: Source): Promise<CollectionResult> {
   return { result: vacancies.length === listings.length ? (vacancies.length ? "successful" : "no_vacancies_found") : "partially_successful", vacancies };
 }
 
+interface GreenhouseJob {
+  id: number;
+  title: string;
+  absolute_url: string;
+  location?: { name?: string };
+  content?: string;
+}
+
+function greenhouseJob(value: unknown): value is GreenhouseJob {
+  if (!value || typeof value !== "object") return false;
+  const job = value as Partial<GreenhouseJob>;
+  return Number.isSafeInteger(job.id) && typeof job.title === "string" && Boolean(job.title.trim())
+    && typeof job.absolute_url === "string" && URL.canParse(job.absolute_url)
+    && new URL(job.absolute_url).protocol === "https:";
+}
+
+async function collectGreenhouse(source: Source): Promise<CollectionResult> {
+  let response: Response;
+  try {
+    response = await fetch(source.url, { headers: userAgent, signal: AbortSignal.timeout(15000) });
+  } catch (error) {
+    return { result: "inaccessible", vacancies: [], failureReason: String(error), manualReviewRequired: true };
+  }
+  if (!response.ok) {
+    const result = response.status === 429 ? "rate_limited" : response.status === 403 ? "blocked" : "inaccessible";
+    return { result, vacancies: [], failureReason: `HTTP ${response.status}`, manualReviewRequired: true };
+  }
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!payload || typeof payload !== "object" || !("jobs" in payload) || !Array.isArray(payload.jobs)) {
+    return { result: "parser_error", vacancies: [], failureReason: "Greenhouse jobs array is missing.", manualReviewRequired: true };
+  }
+  const vacancies: CollectedVacancy[] = [];
+  const seen = new Set<number>();
+  let invalid = 0;
+  const discoveredAt = now();
+  for (const job of payload.jobs) {
+    if (!greenhouseJob(job) || seen.has(job.id)) {
+      invalid++;
+      continue;
+    }
+    seen.add(job.id);
+    vacancies.push({
+      sourceKey: String(job.id), employerId: source.employerId, sourceId: source.id,
+      title: job.title, location: typeof job.location?.name === "string" ? job.location.name : undefined,
+      description: typeof job.content === "string" ? job.content : undefined,
+      applyUrl: job.absolute_url, applicationRouteStatus: "unknown", sourceUrl: job.absolute_url,
+      sourceType: "Official ATS", evidence: `Greenhouse posting ${job.id}: ${job.title}`, discoveredAt,
+    });
+  }
+  if (invalid) return {
+    result: vacancies.length ? "partially_successful" : "parser_error", vacancies,
+    failureReason: `${invalid} malformed or repeated Greenhouse posting rows.`, manualReviewRequired: true,
+  };
+  return { result: vacancies.length ? "successful" : "no_vacancies_found", vacancies };
+}
+
 export async function collectSource(source: Source): Promise<CollectionResult> {
   if (source.type.startsWith("linkedin")) return manual();
+  if (source.type === "official_ats" && source.accessMethod === "http_json"
+    && /^https:\/\/boards-api\.greenhouse\.io\/v1\/boards\/[\w-]+\/jobs(?:\?|$)/.test(source.url)) return collectGreenhouse(source);
   if (source.id === "afreximbank-workable") return collectWorkable(source);
   if (source.id === "pula-bamboohr") return collectPula(source);
   if (source.id === "proparco-cornerstone") return { result: "unsupported", vacancies: [], manualReviewRequired: true, failureReason: "Cornerstone public search API has not been verified for unattended collection; manual official-ATS review required." };

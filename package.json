@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "acd:discover": "node --experimental-strip-types tools/acd/cli.ts discover",
+    "acd:discover:pilot": "node --experimental-strip-types tools/acd/cli.ts discover:pilot",
     "acd:resume": "node --experimental-strip-types tools/acd/cli.ts resume",
     "acd:review": "node --experimental-strip-types tools/acd/cli.ts review",
     "acd:status": "node --experimental-strip-types tools/acd/cli.ts status",
