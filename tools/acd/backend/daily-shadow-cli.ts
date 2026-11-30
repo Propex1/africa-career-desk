@@ -4,18 +4,21 @@ import {
   abortDailyShadow, dailyShadowReport, runDailyShadow, setDailyInferencePause, type SourceCheck,
 } from "./daily-shadow.ts";
 import { localPool } from "./local.ts";
+import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 
 async function main() {
   const [command, subject, reason, ...extra] = process.argv.slice(2);
   if (!subject || extra.length || !["collect", "report", "abort", "pause", "resume"].includes(command)) {
-    throw new Error("Usage: daily-shadow-cli.ts collect FILE | report DAY | abort DAY REASON | pause REASON | resume REASON");
+    throw new Error("Usage: daily-shadow-cli.ts collect FILE [--policy] | report DAY | abort DAY REASON | pause REASON | resume REASON");
   }
   const storage = localPool();
   try {
     switch (command) {
       case "collect": {
+        if (reason && reason !== "--policy") throw new Error("Use --policy to enable the pinned editorial rules in the shadow run");
         const input = JSON.parse(await readFile(subject, "utf8")) as { day: string; checks: SourceCheck[] };
-        const state = await runDailyShadow(storage, { day: input.day, checks: input.checks, registry });
+        const policy = reason ? await loadShadowEditorialPolicy() : undefined;
+        const state = await runDailyShadow(storage, { day: input.day, checks: input.checks, registry, policy });
         console.log(JSON.stringify({ state, day: input.day }));
         break;
       }

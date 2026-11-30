@@ -13,6 +13,7 @@ jobs:
     env:
       ACD_REQUIRE_AGENT_A_INTEGRATION: '1'
       ACD_REQUIRE_AGENT_D_INTEGRATION: '1'
+      ACD_REQUIRE_AGENT_A_ROUTING: '1'
       ACD_REQUIRE_FINAL_EDITORIAL_INTEGRATION: '1'
     services:
       postgres:
@@ -42,8 +43,8 @@ jobs:
           git config user.name 'ACD shadow rehearsal'
           git config user.email 'shadow-rehearsal@example.invalid'
           candidate=$(git rev-parse HEAD)
-          discovery=f4d05e9832260b0851d8d58f5e87cd6754af1e4d
-          editorial=02ef0c6ba51b545cd75e1dae4f3741fe0be5e6eb
+          discovery=c31fa9828dc6cdcc8a9931c0b1a62b25ecea38b6
+          editorial=d1632c1fb932069ea89a8222704651dfe39b280e
           git fetch --no-tags origin "$discovery" "$editorial"
           for ref in "$discovery" "$editorial"; do
             tree=$(git merge-tree --write-tree "$candidate" "$ref")
@@ -53,7 +54,11 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx tsc --noEmit
       - run: npm run acd:backend:test
-      - run: node --test tools/acd/editorial-reference/editorial-deployment.integration.test.mjs
+      - run: >-
+          node --test
+          tools/acd/editorial-reference/editorial-deployment.integration.test.mjs
+          tools/acd/editorial-reference/editorial-feedback.integration.test.mjs
+          tools/acd/editorial-reference/editorial-operating.test.mjs
       - run: npm run acd:test
       - run: node --test tools/acd/lifecycle/*.test.mjs
       - run: npm run acd:content:check

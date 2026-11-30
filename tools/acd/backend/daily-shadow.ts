@@ -7,6 +7,7 @@ import type { Employer, Source } from "../types.ts";
 import { classifyEditorialCase, type ClassificationAdapter } from "./classification-integration.ts";
 import { transaction } from "./database.ts";
 import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
+import type { ShadowEditorialPolicy, ShadowPolicyInput, ShadowPolicyRoute, ShadowSourceReview } from "./daily-shadow-policy.ts";
 import type { EditorialEnvelope } from "./editorial.ts";
 import { jsonHash } from "./revisions.ts";
 
@@ -14,17 +15,11 @@ export interface SourceCheck {
   sourceId: string;
   result: MonitoringSourceResult;
   vacancies: readonly CollectionHandoff[];
+  sourceReviews?: readonly ShadowSourceReview[];
 }
 
 type Registry = { employers: readonly Employer[]; sources: readonly Source[] };
 type Outcome = "accepted" | "excluded" | "review" | "blocked";
-
-/** Supplied by trusted server code after the policy owner reviews it. Omit for manual routing. */
-export interface ShadowEditorialPolicy {
-  version: string;
-  recommend(envelope: Readonly<EditorialEnvelope>):
-    { decision: "include" | "exclude" | "review"; reason: string };
-}
 
 interface ShadowClassifier<Request> {
   producer: Pool;
@@ -89,6 +84,7 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
     const source = registry.sources.find(row => row.id === check.sourceId);
     const { result } = check;
     const checkedAt = timestamp(result.checkedAt);
+    const reviews = new Map(check.sourceReviews?.map(review => [review.sourceVacancyKey, review]));
     const failed = result.outcome === "failed" || result.outcome === "manual-review-required";
     if (!source || source.employerId !== result.employerId || source.url !== result.sourceUrl
       || !result.runId?.trim() || localTime(checkedAt).day !== day || checkedAt > now
@@ -96,6 +92,8 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       || !result.issues.every(issue => typeof issue === "string" && issue.trim())
       || (result.outcome !== "success" && !result.issues.length)
       || (failed && result.observations.length)
+      || reviews.size !== (check.sourceReviews?.length ?? 0)
+      || [...reviews.keys()].some(key => !result.observations.some(item => item.sourceVacancyKey === key))
       || result.observations.length !== check.vacancies.length
       || new Set(result.observations.map(item => item.sourceVacancyKey)).size !== result.observations.length
       || new Set(check.vacancies.map(item => item.vacancy.sourceKey)).size !== check.vacancies.length) {
@@ -112,12 +110,24 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
         || localTime(timestamp(observation.fetchedAt)).day !== day || timestamp(observation.fetchedAt) > checkedAt) {
         throw new Error("Raw vacancy does not match its registered source observation");
       }
-      const official = ["official_ats", "official_careers"].includes(source.type)
-        && vacancy.applicationRouteStatus === "available" && https(vacancy.sourceUrl) && https(vacancy.applyUrl)
+      const authority = source.type === "official_ats" ? "official_ats" as const
+        : source.type === "official_careers" ? "employer" as const : undefined;
+      const review = reviews.get(vacancy.sourceKey);
+      if (review && (!authority || review.contentHash !== observation.contentHash || review.sourceUrl !== vacancy.sourceUrl
+        || timestamp(review.checkedAt) < timestamp(observation.fetchedAt) || timestamp(review.checkedAt) > now
+        || !["active", "closed", "expired", "uncertain"].includes(review.availability)
+        || !["confirmed", "ambiguous"].includes(review.identity)
+        || (review.verifiedApplyUrl !== null && (review.verifiedApplyUrl !== vacancy.applyUrl || !https(review.verifiedApplyUrl))))) {
+        throw new Error("Source review does not match the exact official vacancy observation and Apply destination");
+      }
+      const verifiedActive = review?.availability === "active" && Boolean(review.verifiedApplyUrl);
+      const official = Boolean(authority)
+        && (verifiedActive || vacancy.applicationRouteStatus === "available") && https(vacancy.sourceUrl) && https(vacancy.applyUrl)
         && (!vacancy.deadline || publicationDay(vacancy.deadline) !== null);
       const retainedDuties = handoff.evidence.responsibilities.length > 0
         && handoff.evidence.responsibilities.every(duty => duty.trim() && vacancy.description?.includes(duty));
-      return { handoff, official, retainedDuties, sourceText: text, checkedAt: result.checkedAt,
+      return { handoff: verifiedActive && handoff.availability === undefined ? { ...handoff, availability: "available" as const } : handoff,
+        official, retainedDuties, sourceText: text, checkedAt: result.checkedAt, review, authority,
         existing: Boolean(observation.existingOpportunityId), keys: identityKeys(handoff) };
     });
   });
@@ -126,12 +136,14 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
 interface CaseState {
   source_revision: string;
   evidence_revision: string;
+  record_revision: string;
   set_revision: string;
   legal_required: boolean;
   conflicting: boolean;
   current_revision: string;
   envelope: EditorialEnvelope | null;
   proposal_id: string | null;
+  excerpts: ShadowPolicyInput["excerpts"];
 }
 
 async function latestPause(client: PoolClient) {
@@ -181,25 +193,33 @@ export function abortDailyShadow(storage: Pool, day: string, reason: string) {
   });
 }
 
-function applyPolicy(policy: ShadowEditorialPolicy | undefined, state: CaseState, sourceText: string | null) {
-  const review = (reason: string) => ({ outcome: "review" as const, reason });
-  if (state.legal_required) return review("mandatory-investment-legal-review");
-  if (state.conflicting) return review("conflicting-proposals");
-  if (!state.envelope) return review("no-current-proposal");
-  if (!policy || !sourceText) return review("manual-review-or-insufficient-source-evidence");
-  const { proposal, citations } = state.envelope;
-  const { decision, reason } = policy.recommend(state.envelope);
-  if (!["include", "exclude", "review"].includes(decision)) throw new Error("Invalid editorial policy outcome");
-  if (!citations.eligibility.some(citation => /^duty:\d+$/.test(citation.ref)) || !citations.geography.some(citation => sourceText.includes(citation.quote))) {
-    return review("insufficient-duty-or-geography-citations");
+type RoutedItem = { outcome: Outcome; reason: string; route?: ShadowPolicyRoute };
+
+function applyPolicy(policy: ShadowEditorialPolicy | undefined, input: ShadowPolicyInput, retainedDuties: boolean): RoutedItem {
+  if (!policy) return { outcome: "review", reason: "manual-review" };
+  const route = policy.recommend(input);
+  if (route.caseId !== input.caseId || route.proposalId !== (input.storedProposal?.id ?? null)
+    || route.policyVersion !== policy.version || route.sourceRevision !== input.sourceRevision
+    || route.evidenceRevision !== input.evidenceRevision || route.recordRevision !== input.recordRevision
+    || !["include", "exclude", "review", "skip"].includes(route.outcome)
+    || !["held", "requires-separate-approval"].includes(route.publicationReadiness)) {
+    throw new Error("Editorial policy returned a route for a different case or revision");
   }
-  if (decision === "include" && proposal.scopeRecommendation === "in-scope") {
-    return { outcome: "accepted" as const, reason: checkedReason(reason) };
+  if (route.outcome === "include" || route.outcome === "exclude") {
+    const eligible = input.storedProposal?.envelope.proposal.scopeRecommendation;
+    const check = input.verification;
+    const age = check ? Date.parse(input.now) - Date.parse(check.checkedAt) : NaN;
+    const supported = route.outcome === "include"
+      ? input.africa && eligible === "in-scope" && input.applyUrl && check?.verifiedApplyUrl === input.applyUrl
+      : input.exclusion && eligible === "outside-future-scope";
+    if (!retainedDuties || !supported || input.identity !== "confirmed" || input.verification?.availability !== "active"
+      || !(age >= 0 && age <= 86_400_000)
+      || input.investmentLegalReview || input.conflictingEvidence || input.conflictingProposals) {
+      throw new Error("Editorial policy returned an automatic route without the required source evidence");
+    }
   }
-  if (decision === "exclude" && proposal.scopeRecommendation === "outside-future-scope") {
-    return { outcome: "excluded" as const, reason: checkedReason(reason) };
-  }
-  return review(checkedReason(reason));
+  const outcomes = { include: "accepted", exclude: "excluded", review: "review", skip: "blocked" } as const;
+  return { outcome: outcomes[route.outcome], reason: checkedReason(route.reason), route };
 }
 
 export function runDailyShadow<Request>(storage: Pool, input: {
@@ -238,7 +258,7 @@ export function runDailyShadow<Request>(storage: Pool, input: {
     const seen = new Map<string, number>();
     for (const item of candidates) for (const key of item.keys) seen.set(key, (seen.get(key) ?? 0) + 1);
     for (const candidate of candidates) {
-      const { handoff, official, retainedDuties, sourceText, existing, keys, checkedAt } = candidate;
+      const { handoff, official, retainedDuties, sourceText, existing, keys, checkedAt, review, authority } = candidate;
       const stored = await ingestCollectedVacancy(storage, handoff, registry);
       const { caseId, revisionId } = stored;
       const { rows: [finished] } = await client.query(
@@ -252,8 +272,8 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         || handoff.availability === "duplicate";
       const deadline = handoff.vacancy.deadline;
       const expired = deadline && publicationDay(deadline) !== null && deadline < day;
-      const blocked = duplicate ? "duplicate-identity" : expired ? "deadline-passed"
-        : handoff.availability === "withdrawn" ? "withdrawn"
+      const blocked = duplicate ? "duplicate-identity" : expired || review?.availability === "expired" ? "deadline-passed"
+        : handoff.availability === "withdrawn" || review?.availability === "closed" ? "withdrawn"
         : !official || handoff.availability === "unverified" ? "unverified-official-application" : null;
       let inference = "not-requested";
       if (!blocked && classification) {
@@ -277,19 +297,40 @@ export function runDailyShadow<Request>(storage: Pool, input: {
       await transaction(storage, async tx => {
         await tx.query("SELECT acd.lock_editorial_case($1)", [caseId]);
         const { rows: [state] } = await tx.query<CaseState>(
-          "SELECT s.source_revision, s.evidence_revision, s.set_revision, s.legal_required, s.conflicting, d.current_revision,"
-          + " p.id AS proposal_id, p.envelope FROM acd.editorial_state s"
+          "SELECT s.source_revision, s.evidence_revision, s.record_revision, s.set_revision, s.legal_required, s.conflicting, d.current_revision,"
+          + " p.id AS proposal_id, p.envelope, acd.editorial_excerpts(s.input, s.payload) AS excerpts FROM acd.editorial_state s"
           + " JOIN acd.editorial_discoveries d ON s.id = 'discovery:' || d.id"
           + " LEFT JOIN LATERAL (SELECT id, envelope FROM acd.editorial_proposals"
           + "   WHERE case_id = s.id AND source_revision = s.source_revision AND evidence_revision = s.evidence_revision"
           + "   ORDER BY received_at DESC, id DESC LIMIT 1) p ON true WHERE s.id=$1", [caseId],
         );
         if (state?.current_revision !== revisionId) throw new Error("Discovery changed during daily routing; inspect the current revision");
-        const result = blocked ? { outcome: "blocked" as const, reason: blocked } : applyPolicy(policy, state, retainedDuties ? sourceText : null);
+        const { sourceUrl, applyUrl } = handoff.vacancy;
+        const sourceRevision = state.source_revision;
+        const recordRevision = state.record_revision;
+        const sourceBound = (finding: { citation: { quote: string } } | undefined) =>
+          finding?.citation.quote.trim() && sourceText.includes(finding.citation.quote);
+        const excerpts = retainedDuties ? state.excerpts : Object.fromEntries(
+          Object.entries(state.excerpts).filter(([ref]) => !ref.startsWith("duty:")),
+        );
+        const result: RoutedItem = blocked ? { outcome: "blocked", reason: blocked } : applyPolicy(policy, {
+          caseId, sourceRevision, recordRevision, evidenceRevision: state.evidence_revision, sourceUrl, applyUrl: applyUrl ?? "",
+          boardSection: "Jobs", identity: review?.identity ?? "ambiguous", excerpts, now: now.toISOString(),
+          investmentLegalReview: state.legal_required, conflictingEvidence: review?.conflictingEvidence === true,
+          conflictingProposals: state.conflicting,
+          verification: review && authority ? {
+            sourceUrl: review.sourceUrl, sourceRevision, recordRevision, checkedAt: review.checkedAt, authority,
+            availability: review.availability, verifiedApplyUrl: review.verifiedApplyUrl,
+          } : undefined,
+          africa: sourceBound(review?.africa) ? review?.africa : undefined,
+          exclusion: sourceBound(review?.exclusion) ? review?.exclusion : undefined,
+          storedProposal: state.envelope && state.proposal_id ? { id: state.proposal_id, envelope: state.envelope } : undefined,
+        }, retainedDuties);
         await tx.query(
-          "INSERT INTO acd.daily_shadow_items(day,case_id,revision_id,checked_at,outcome,reason,inference_status,proposal_id,proposal_set_revision,identity_keys)"
-          + " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-          [day, caseId, revisionId, checkedAt, result.outcome, result.reason, inference, state.proposal_id, state.set_revision, keys],
+          "INSERT INTO acd.daily_shadow_items(day,case_id,revision_id,checked_at,outcome,reason,inference_status,proposal_id,proposal_set_revision,identity_keys,policy_route,source_review)"
+          + " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+          [day, caseId, revisionId, checkedAt, result.outcome, result.reason, inference, state.proposal_id,
+            state.set_revision, keys, result.route ?? null, review ?? null],
         );
       });
     }
@@ -318,6 +359,10 @@ interface ReportRow {
   proposal_set_revision: string;
   proposal_id: string | null;
   proposal: EditorialEnvelope | null;
+  policy_route: ShadowPolicyRoute | null;
+  source_review: ShadowSourceReview | null;
+  captured_title: string;
+  captured_source_url: string;
   current_decision_id: string | null;
   publication_readiness: string;
   decisions: {
@@ -333,9 +378,12 @@ const reportQuery = "SELECT i.case_id, i.outcome, i.reason, i.inference_status, 
   + " s.payload->>'applyUrl' AS apply_url, s.payload->>'availability'='available' AS available,"
   + " s.payload->>'deadlineDate' AS deadline, s.source_revision, s.evidence_revision, s.record_revision,"
   + " s.set_revision AS proposal_set_revision, i.proposal_id, p.envelope AS proposal,"
+  + " i.policy_route, i.source_review, r.payload#>>'{classificationInput,title}' AS captured_title,"
+  + " r.payload#>>'{classificationInput,sourceUrl}' AS captured_source_url,"
   + " s.decision_id AS current_decision_id, s.publication_readiness,"
   + " coalesce(feedback.decisions, '[]'::jsonb) AS decisions"
   + " FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs run USING (day)"
+  + " JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id"
   + " JOIN acd.editorial_discoveries d ON i.case_id='discovery:'||d.id"
   + " JOIN acd.editorial_state s ON s.id = i.case_id"
   + " LEFT JOIN acd.editorial_proposals p ON p.id=i.proposal_id"
@@ -372,7 +420,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
       const human = row.decisions.find(decision => decision.id === row.current_decision_id);
       const eligibility = human?.request.eligibility;
       // Count explicit judgements on the same observed revision and proposal set.
-      if (current(row) && ["accepted", "excluded"].includes(row.outcome)
+      if (current(row) && human?.proposalId === row.policy_route?.proposalId && ["accepted", "excluded"].includes(row.outcome)
         && ["in-scope", "outside-future-scope"].includes(eligibility ?? "")
         && ["accept", "correct", "reject"].includes(human?.request.action ?? "")) {
         sample.reviewed++;
@@ -384,7 +432,11 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
         || (row.deadline && row.deadline < local.day) || age < 0 || age >= 24 * 60 * 60 * 1000) continue;
 
       const editorial = row.publication_readiness === "requires-separate-publication-approval";
+      const reviewedAge = row.source_review ? now.getTime() - Date.parse(row.source_review.checkedAt) : NaN;
       const automatic = !row.current_decision_id && row.outcome === "accepted" && !row.legal_required && !row.conflicting
+        && row.policy_route?.publicationReadiness === "requires-separate-approval"
+        && row.policy_route.recordRevision === row.record_revision
+        && row.source_review?.verifiedApplyUrl === row.apply_url && reviewedAge >= 0 && reviewedAge < 86_400_000
         && row.proposal?.proposal.result.kind === "mapped";
       if (!editorial && !automatic) continue;
       publish.push({ caseId: row.case_id, revisionId: row.revision_id, sourceRevision: row.source_revision,
@@ -400,10 +452,22 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
       if (row.outcome === "blocked") blockers[row.reason] = (blockers[row.reason] ?? 0) + 1;
       inference[row.inference_status] = (inference[row.inference_status] ?? 0) + 1;
     }
+    const policyRoutes = rows.flatMap(row => row.policy_route ? [row.policy_route] : []);
+    const samplingPacket = (Object.keys(routing) as Outcome[]).map(outcome => {
+      const cohort = rows.filter(row => row.outcome === outcome && current(row));
+      const candidates = cohort.sort((left, right) =>
+        left.captured_source_url.localeCompare(right.captured_source_url) || left.case_id.localeCompare(right.case_id))
+        .slice(0, 3).map(row => ({
+          caseId: row.case_id, title: row.captured_title, sourceUrl: row.captured_source_url, route: row.policy_route,
+          reason: row.reason, sourceVerified: row.source_review?.verifiedApplyUrl === row.apply_url && Boolean(row.apply_url),
+        }));
+      return { outcome, eligibleForSampling: cohort.length, candidates };
+    });
     return {
       mode: "shadow" as const, day, state: run.state, abortReason: run.abort_reason, policyVersion: run.policy_version,
       observed: run.source_checks.reduce((total, check) => total + check.observations, 0),
       sourceChecks: run.source_checks, routing, blockers, staleCases: rows.filter(row => !current(row)).length, inference, pauseReason: await latestPause(client), sample,
+      policyRoutes, samplingPacket,
       feedback: rows.flatMap(row => row.decisions.map(decision => ({
         caseId: row.case_id, prediction: row.proposal, route: row.outcome, routeReason: row.reason, ...decision,
       }))),
