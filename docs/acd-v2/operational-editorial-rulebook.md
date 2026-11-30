@@ -49,6 +49,8 @@ These examples illustrate the rule. The middle column describes evidence that su
 
 Bind the exact routing output and its policy version to the case, proposal and evidence and record revisions in the existing shadow cycle record. Build the verification and independent findings from the protected backend and approved source checks. If a source adapter cannot substantiate a fact, leave it unknown. The routing module is read-only and has no scheduling, publishing, provider or state-changing entry point. [Routing implementation](../../tools/acd/editorial-reference/editorial-routing.ts)
 
+The combined daily-ledger rehearsal feeds the policy two exact, precomputed routing snapshots for synthetic vacancies. Both can be included for eligibility, while only the mapped proposal enters the morning batch for separate publication approval. The authenticated correction export joins the original route by case, proposal, source, evidence and record revision. Agent B’s envelope-only callback can consume these snapshots in rehearsal. For operational collection, resolve the current trusted source verification and record revision before routing, and retain the original route record for `--routes`. Do not reconstruct its binding from the case’s latest state after a revision changes. [Daily ledger integration test](../../tools/acd/editorial-reference/editorial-feedback.integration.test.mjs)
+
 ## Owner feedback and improvement
 
 1. Use the authenticated review workflow to accept, reject, correct or request evidence. Record scope independently of the mapping and describe the source evidence behind the decision. The immutable review event already stores the bound actor, reason, revisions and original proposal ID.
