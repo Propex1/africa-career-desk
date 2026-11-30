@@ -146,8 +146,8 @@ test("daily shadow keeps eligibility inclusion separate from a mapped morning pr
     const source = registry.sources.find(item => item.id === "afreximbank-workable");
     assert.ok(source);
     const prefix = "routing-" + randomUUID();
-    const hands = new Map();
-    const routes = new Map();
+    const vacancies = [];
+    const cases = new Map();
     const duty = "Build financing models and analyse borrower cash flows for credit and execution teams in Kenya.";
     const country = { ref: "country", quote: "Kenya" };
     for (const kind of ["mapped", "unresolved"]) {
@@ -176,50 +176,44 @@ test("daily shadow keeps eligibility inclusion separate from a mapped morning pr
           scopeReason: "Substantive specialist finance in Kenya.", createdAt: checkedAt,
           producer: { actorId: producerActor, model: "mock-model", promptVersion: "mock-prompt" } } };
       const { proposalId } = await intake.submit(envelope, key);
-      const { current } = await editor.inspect(caseId);
-      const route = recommendEditorialRoute({
-        caseId, sourceRevision: packet.sourceRevision, evidenceRevision: packet.evidenceRevision,
-        recordRevision: current.record_revision, sourceUrl, applyUrl, boardSection: "Jobs", identity: "confirmed",
-        excerpts: packet.excerpts, investmentLegalReview: false, conflictingEvidence: false, conflictingProposals: false,
-        verification: { sourceUrl, sourceRevision: packet.sourceRevision, recordRevision: current.record_revision,
-          authority: "official_ats", availability: "active", checkedAt, verifiedApplyUrl: applyUrl },
-        storedProposal: { id: proposalId, envelope }, africa: { basis: "african-location", citation: country }, now: evening.toISOString(),
-      });
-      assert.equal(route.outcome, "include");
-      assert.equal(route.publicationReadiness, kind === "mapped" ? "requires-separate-approval" : "held");
-      hands.set(kind, handoff);
-      routes.set(caseId, { route, envelope });
+      vacancies.push(handoff);
+      cases.set(kind, { caseId, proposalId });
     }
-    const vacancies = [...hands.values()];
-    const checks = [{ sourceId: source.id, vacancies, result: monitoringResult(prefix, source, checkedAt, {
+    const result = monitoringResult(prefix, source, checkedAt, {
       result: "successful", vacancies: vacancies.map(row => row.vacancy),
-    }) }];
-    const policy = {
-      version: EDITORIAL_ROUTING_POLICY,
-      recommend(envelope) {
-        // The existing callback only gets an envelope. Bind this rehearsal's precomputed
-        // routes to the exact packet. Operational wiring needs the trusted record context.
-        const snapshot = routes.get(envelope.proposal.opportunityId);
-        if (!snapshot) return { decision: "review", reason: "missing routing snapshot" };
-        assert.deepEqual(envelope, snapshot.envelope);
-        const { outcome, reason } = snapshot.route;
-        return { decision: outcome, reason };
-      },
-    };
+    });
+    assert.equal(result.observations.length, vacancies.length);
+    const sourceReviews = result.observations.map(observation => {
+      const { vacancy } = vacancies.find(row => row.vacancy.sourceKey === observation.sourceVacancyKey);
+      return {
+        sourceVacancyKey: observation.sourceVacancyKey, contentHash: observation.contentHash,
+        sourceUrl: vacancy.sourceUrl, checkedAt, availability: "active", identity: "confirmed",
+        verifiedApplyUrl: vacancy.applyUrl, africa: { basis: "african-location", citation: country },
+      };
+    });
+    const checks = [{ sourceId: source.id, vacancies, result, sourceReviews }];
+    const policy = { version: EDITORIAL_ROUTING_POLICY, recommend: recommendEditorialRoute };
     assert.equal(await runDailyShadow(storage, { day, checks, policy, registry, now: evening }), "complete");
     const report = await dailyShadowReport(storage, day, morning);
     assert.equal(report.policyVersion, EDITORIAL_ROUTING_POLICY);
     assert.deepEqual(report.routing, { accepted: 2, excluded: 0, review: 0, blocked: 0 });
     assert.deepEqual(report.inference, { "not-requested": 2 });
-    const [mapped, unresolved] = [...routes.values()];
+    assert.equal(report.policyRoutes.length, 2);
     assert.equal(report.proposedMorningBatch.length, 1);
-    assert.equal(report.proposedMorningBatch[0].caseId, mapped.route.caseId);
+    assert.equal(report.proposedMorningBatch[0].caseId, cases.get("mapped").caseId);
     assert.equal(report.proposedMorningBatch[0].state, "requires-separate-publication-approval");
 
-    const caseId = unresolved.route.caseId;
+    const { caseId, proposalId } = cases.get("unresolved");
     const { current } = await editor.inspect(caseId);
+    const receipt = report.policyRoutes.find(route => route.caseId === caseId);
+    assert.ok(receipt);
+    assert.deepEqual([receipt.proposalId, receipt.sourceRevision, receipt.evidenceRevision, receipt.recordRevision],
+      [proposalId, current.source_revision, current.evidence_revision, current.record_revision]);
+    assert.equal(receipt.outcome, "include");
+    assert.equal(receipt.classification.kind, "unresolved");
+    assert.equal(receipt.publicationReadiness, "held");
     const { decisionId } = await editor.review({
-      caseId, proposalId: unresolved.route.proposalId, sourceRevision: current.source_revision,
+      caseId, proposalId, sourceRevision: current.source_revision,
       evidenceRevision: current.evidence_revision, recordRevision: current.record_revision,
       proposalSetRevision: current.set_revision, previousDecisionId: current.decision_id,
       action: "accept", eligibility: "in-scope", reason: "Verified duties qualify while the precise mapping remains uncertain.",
@@ -233,10 +227,10 @@ test("daily shadow keeps eligibility inclusion separate from a mapped morning pr
     assert.ok(sampled.proposedMorningBatch.every(item => item.caseId !== caseId));
 
     const [feedback] = await collectOwnerFeedback({
-      caseId, ownerActorId: ownerActor, inspect: editor.inspect, routes: [unresolved.route],
+      caseId, ownerActorId: ownerActor, inspect: editor.inspect, routes: sampled.policyRoutes,
     });
     assert.equal(feedback.decisionId, audit.id);
+    assert.deepEqual(feedback.original.routing, receipt);
     assert.equal(feedback.original.routing.policyVersion, sampled.policyVersion);
-    assert.equal(feedback.original.routing.outcome, "include");
     assert.deepEqual(feedback.final.classification, { kind: "unresolved" });
   });
