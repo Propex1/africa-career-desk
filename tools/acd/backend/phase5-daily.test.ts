@@ -1,0 +1,202 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { ACD_V2_CONTRACT_VERSION, ACD_V2_TAXONOMY_VERSION, type MonitoringSourceResult } from "../../../src/contracts/acd-v2.ts";
+import * as registry from "../registry.ts";
+import { migrate } from "./database.ts";
+import { abortDailyShadow, dailyShadowReport, runDailyShadow, setDailyInferencePause } from "./daily-shadow.ts";
+import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
+import { editorialWorkflow, type EditorialEnvelope, type EditorialInput } from "./editorial.ts";
+import { localPool } from "./local.ts";
+import { jsonHash } from "./revisions.ts";
+import { restrictedLogin, type RestrictedRole } from "./test-db.ts";
+
+function fixture(input: EditorialInput): EditorialEnvelope {
+  const include = !input.title.startsWith("Out of scope");
+  const unresolved = !include || input.title.startsWith("Adjacent");
+  const producer = { actorId: input.producerActorId, model: "offline-test", promptVersion: "offline-policy-check" };
+  const evidence = [{ ref: "duty:1", quote: input.evidence.responsibilities[0] }];
+  const createdAt = new Date().toISOString();
+  return {
+    evidenceRevision: input.evidenceRevision, investmentLegalReview: input.investmentLegalReview,
+    citations: { eligibility: evidence, geography: [{ ref: "country", quote: "Kenya" }],
+      classification: unresolved ? [] : evidence, legal: input.investmentLegalReview ? evidence : [] },
+    proposal: {
+      contractVersion: ACD_V2_CONTRACT_VERSION, taxonomyVersion: ACD_V2_TAXONOMY_VERSION,
+      opportunityId: input.opportunityId, sourceRevision: input.sourceRevision, evidence: input.evidence,
+      producer, createdAt, scopeRecommendation: include ? "in-scope" : "outside-future-scope",
+      scopeReason: include ? "Retained underwriting duties support scope" : "Role performs non-financial warehouse operations",
+      result: unresolved ? { kind: "unresolved", reason: "No supported taxonomy mapping" } : {
+        kind: "mapped",
+        classification: { areaId: "private-markets", subcategoryId: "private-credit",
+          jobFunction: input.investmentLegalReview ? "Investment Legal" : "Investment", interestTags: [],
+          rationale: "Private credit duties", sourceUrl: input.sourceUrl, proposedBy: producer.actorId,
+          proposedAt: createdAt, method: "ai-assisted", status: "proposed" },
+      },
+    },
+  };
+}
+
+const policy = {
+  version: "shadow-fixture-only/1",
+  recommend: (envelope: EditorialEnvelope) => ({
+    decision: envelope.proposal.scopeRecommendation === "in-scope" ? "include" as const : "exclude" as const,
+    reason: envelope.proposal.scopeReason,
+  }),
+};
+
+function dayAt(offset: number) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  return new Date(Date.parse(day + "T00:00:00Z") + offset * 86400000).toISOString().slice(0, 10);
+}
+
+test("daily shadow routes evidence, records review and holds every morning proposal for publication approval", async t => {
+  const storage = localPool();
+  const logins: Awaited<ReturnType<typeof restrictedLogin>>[] = [];
+  t.after(async () => {
+    try { for (const login of logins) await login.close(); } finally { await storage.end(); }
+  });
+  await migrate(storage);
+  async function login(role: RestrictedRole, actor?: string) {
+    const bound = await restrictedLogin(storage, role, actor);
+    logins.push(bound);
+    return bound.pool;
+  }
+  const producer = await login("acd_phase1_proposer", "daily-producer-" + randomUUID());
+  const editor = editorialWorkflow(await login("acd_phase3_editor", "daily-editor-" + randomUUID()));
+  const publicReader = await login("acd_phase1_reader");
+  const source = registry.sources.find(item => item.id === "afreximbank-workable");
+  const inaccessible = registry.sources.find(item => item.id !== source?.id);
+  assert.ok(source && inaccessible);
+  assert.ok(["official_ats", "official_careers"].includes(source.type));
+
+  const day = dayAt(0);
+  const tomorrow = dayAt(1);
+  const checkedAt = day + "T16:00:00Z";
+  const evening = new Date(day + "T18:10:00Z");
+  const morning = new Date(tomorrow + "T07:10:00Z");
+  const prefix = "daily-" + randomUUID();
+  function vacancy(title: string, changes: Partial<CollectionHandoff> = {}): CollectionHandoff {
+    const key = prefix + "-" + title;
+    const description = title.startsWith("Out of scope") ? "Track inventory in the warehouse in Kenya." : "Underwrite private credit in Kenya.";
+    return {
+      vacancy: { sourceId: source!.id, employerId: source!.employerId, sourceKey: key,
+        title, sourceUrl: "https://example.invalid/jobs/" + encodeURIComponent(key),
+        applyUrl: "https://example.invalid/apply/" + encodeURIComponent(key),
+        sourceType: "Official ATS", requisitionId: key, discoveredAt: checkedAt,
+        description, evidence: description, applicationRouteStatus: "available" },
+      captureKey: "observation", previousRevisionId: null, investmentLegalReview: false,
+      evidence: { summary: "", aboutRole: "", responsibilities: [description], requirements: [] },
+      country: "Kenya",
+      ...changes,
+    };
+  }
+  function bundle(vacancies: CollectionHandoff[], sourceCheck = source!) {
+    const result: MonitoringSourceResult = {
+      runId: prefix, outcome: "success", employerId: sourceCheck.employerId, sourceUrl: sourceCheck.url, checkedAt,
+      issues: [], observations: vacancies.map(({ vacancy }) => {
+        const text = [vacancy.title, vacancy.location, vacancy.description].filter(Boolean).join("\n\n");
+        return { sourceVacancyKey: vacancy.sourceKey, sourceUrl: vacancy.sourceUrl, fetchedAt: vacancy.discoveredAt,
+          sourceText: text, contentHash: createHash("sha256").update(text).digest("hex"),
+          ...(vacancy.title === "Already catalogued" ? { existingOpportunityId: "existing-job" } : {}) };
+      }),
+    };
+    return { sourceId: sourceCheck.id, result, vacancies };
+  }
+  const accepted = vacancy("Accepted");
+  const sampled = vacancy("Sampled false inclusion");
+  const stale = vacancy("Review becomes stale");
+  const expiring = vacancy("Deadline today");
+  expiring.vacancy.deadline = day;
+  const legal = vacancy("Investment Legal", { investmentLegalReview: true });
+  const excluded = vacancy("Out of scope");
+  const failed = bundle([], inaccessible);
+  const checks = [bundle([accepted, sampled, stale, expiring, legal, excluded, vacancy("Adjacent role"),
+      vacancy("Held by quota"), vacancy("Already catalogued")]),
+    { ...failed, result: { ...failed.result, outcome: "failed" as const, issues: ["rate_limited: source cannot be checked"] } }];
+  let calls = 0;
+  let stopped = false;
+  const classification = {
+    producer,
+    adapter: {
+      prepare: (input: EditorialInput) => ({ request: input, inferenceKey: jsonHash(["daily-test/v1", input.opportunityId, input.evidenceRevision]) }),
+      decode: (input: EditorialInput) => fixture(input),
+    },
+    respond: async () => {
+      calls++;
+      await assert.rejects(runDailyShadow(storage, { day, checks, registry, policy, now: evening }), /Another daily shadow operation/);
+      if (calls === 8 && !stopped) { stopped = true; throw new Error("Simulated provider quota error"); }
+      return {};
+    },
+  };
+  const args = { day, checks, registry, policy, classification, now: evening };
+  await assert.rejects(publicReader.pool.query("SELECT * FROM acd.daily_shadow_runs"), { code: "42501" });
+  await assert.rejects(producer.query("INSERT INTO acd.daily_shadow_inference_control(paused, reason) VALUES(true,'forged')"), { code: "42501" });
+
+  const sourceChecksBefore = await storage.query("SELECT * FROM acd.active_snapshot");
+  const badCheck = { ...checks[0], result: { ...checks[0].result,
+    observations: checks[0].result.observations.map(row => ({ ...row, contentHash: "forged" })) } };
+  await assert.rejects(async () => runDailyShadow(storage, { ...args, checks: [badCheck] }), /does not match/);
+  assert.equal(await runDailyShadow(storage, args), "paused");
+  assert.match((await dailyShadowReport(storage, day, morning)).pauseReason!, /inspect the durable claim/);
+  assert.equal((await dailyShadowReport(storage, day, morning)).proposedMorningBatch.length, 0);
+  assert.equal(await runDailyShadow(storage, args), "paused");
+  assert.equal(calls, 8);
+  await setDailyInferencePause(storage, false, "Operator inspected the local held attempt");
+  assert.equal(await runDailyShadow(storage, args), "paused");
+  assert.equal(calls, 8);
+  await setDailyInferencePause(storage, false, "Continue without the held inference");
+  assert.equal(await runDailyShadow(storage, { ...args, classification: undefined }), "complete");
+  assert.equal(await runDailyShadow(storage, args), "complete");
+  await assert.rejects(runDailyShadow(storage, { ...args, policy: undefined }), /same pinned observations/);
+  assert.equal(calls, 8);
+
+  // Refresh one accepted case after routing, so its old route cannot enter the batch.
+  const captured = await ingestCollectedVacancy(storage, stale, registry);
+  await ingestCollectedVacancy(storage, { ...stale, captureKey: "withdrawal", previousRevisionId: captured.revisionId, availability: "withdrawn" }, registry);
+  const acceptedId = (await ingestCollectedVacancy(storage, accepted, registry)).caseId;
+  const sampledId = (await ingestCollectedVacancy(storage, sampled, registry)).caseId;
+  const first = await editor.inspect(sampledId);
+  assert.ok(first?.current && first.proposals.length === 1);
+  const current = first.current;
+  await editor.review({
+    caseId: sampledId, proposalId: first.proposals[0].id, sourceRevision: current.source_revision,
+    evidenceRevision: current.evidence_revision, recordRevision: current.record_revision, proposalSetRevision: current.set_revision,
+    previousDecisionId: current.decision_id, action: "reject", eligibility: "outside-future-scope",
+    reason: "Owner sample disagrees with the original recommendation", legalReviewAcknowledged: false,
+  }, prefix);
+
+  const legalId = (await ingestCollectedVacancy(storage, legal, registry)).caseId;
+  const legalCase = await editor.inspect(legalId);
+  assert.ok(legalCase?.current && legalCase.proposals[0] && legal.vacancy.applyUrl);
+  const legalCommand = {
+    caseId: legalId, proposalId: legalCase.proposals[0].id, sourceRevision: legalCase.current.source_revision,
+    evidenceRevision: legalCase.current.evidence_revision, recordRevision: legalCase.current.record_revision,
+    proposalSetRevision: legalCase.current.set_revision, previousDecisionId: legalCase.current.decision_id,
+    action: "accept" as const, eligibility: "in-scope" as const, reason: "Editor verified official duties and application",
+    legalReviewAcknowledged: false, verifiedApplyUrl: legal.vacancy.applyUrl,
+  };
+  const pending = await dailyShadowReport(storage, day, evening);
+  assert.ok(pending.eveningReview.some(item => item.caseId === legalId && item.reason === "mandatory-investment-legal-review"));
+  assert.ok(!(await dailyShadowReport(storage, day, morning)).proposedMorningBatch.some(item => item.caseId === legalId));
+  await assert.rejects(editor.review(legalCommand, prefix + "-legal"), /Mandatory Investment Legal review/);
+  await editor.review({ ...legalCommand, legalReviewAcknowledged: true }, prefix + "-legal");
+
+  const review = await dailyShadowReport(storage, day, evening);
+  assert.equal(review.observed, 9);
+  assert.deepEqual(review.routing, { accepted: 5, excluded: 1, review: 2, blocked: 1 });
+  assert.equal(review.sourceChecks[1].outcome, "failed");
+  assert.equal(review.sample.falseInclusions, 1);
+  const sample = review.feedback.find(item => item.caseId === sampledId);
+  assert.ok(sample);
+  assert.equal(sample.request.reason, "Owner sample disagrees with the original recommendation");
+  assert.equal(sample.originalPrediction.proposal.producer.model, "offline-test");
+  assert.equal(review.proposedMorningBatch.length, 0);
+  const batch = (await dailyShadowReport(storage, day, morning)).proposedMorningBatch;
+  assert.deepEqual(batch.map(item => [item.caseId, item.decision]).sort(), [[acceptedId, "automatic"], [legalId, "editorial"]].sort());
+  assert.ok(batch.every(item => item.state === "requires-separate-publication-approval"));
+  assert.deepEqual((await storage.query("SELECT * FROM acd.active_snapshot")).rows, sourceChecksBefore.rows);
+  await abortDailyShadow(storage, day, "Rehearsal rollback");
+  assert.equal((await dailyShadowReport(storage, day, morning)).state, "aborted");
+  assert.deepEqual((await storage.query("SELECT * FROM acd.active_snapshot")).rows, sourceChecksBefore.rows);
+});
