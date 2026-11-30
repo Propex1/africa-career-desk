@@ -148,7 +148,7 @@ test("daily shadow routes evidence, records review and holds every morning propo
     },
   };
   const args = { day, checks, registry, policy, classification, now: evening };
-  await assert.rejects(publicReader.pool.query("SELECT * FROM acd.daily_shadow_runs"), { code: "42501" });
+  await assert.rejects(publicReader.query("SELECT * FROM acd.daily_shadow_runs"), { code: "42501" });
   await assert.rejects(producer.query("INSERT INTO acd.daily_shadow_inference_control(paused, reason) VALUES(true,'forged')"), { code: "42501" });
 
   const sourceChecksBefore = await storage.query("SELECT * FROM acd.active_snapshot");
