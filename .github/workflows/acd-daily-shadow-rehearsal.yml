@@ -15,6 +15,7 @@ jobs:
       ACD_REQUIRE_AGENT_D_INTEGRATION: '1'
       ACD_REQUIRE_AGENT_A_ROUTING: '1'
       ACD_REQUIRE_FINAL_EDITORIAL_INTEGRATION: '1'
+      ACD_REQUIRE_OWNER_DAILY_INTEGRATION: '1'
     services:
       postgres:
         image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
@@ -44,7 +45,7 @@ jobs:
           git config user.email 'shadow-rehearsal@example.invalid'
           candidate=$(git rev-parse HEAD)
           discovery=1149dac436ca3d1932c47b7fca1be736cde33d5b
-          editorial=d1632c1fb932069ea89a8222704651dfe39b280e
+          editorial=30d50ec281a8b70fec28aa6495eae658c47402d8
           git fetch --no-tags origin "$discovery" "$editorial"
           for ref in "$discovery" "$editorial"; do
             tree=$(git merge-tree --write-tree "$candidate" "$ref")
