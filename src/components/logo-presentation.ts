@@ -2,6 +2,7 @@
 // Aliases preserve historical logo paths while selecting clearer official assets.
 export interface LogoPresentation { src?: string; width: number; height: number; bounds: [number, number, number, number] }
 export const logoPresentation: Record<string, LogoPresentation> = {
+  "/logos/african-capital-alliance.png": {width:328,height:80,bounds:[0,0,1,1]},
   "/logos/melville-douglas.png": {width:735,height:300,bounds:[0.015,0.055,0.95,0.92]},
   "/logos/norrenberger.png": {width:1333,height:751,bounds:[0.027,0.25,0.92,0.40]},
   "/logos/alterra-capital-partners.jpg": {"width":100,"height":100,"bounds":[0,0.28,1,0.4]},

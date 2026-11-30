@@ -23,3 +23,8 @@ These are content targets, not quotas. Do not invent details or split generic cl
 ## Validation
 
 Run `npm run acd:content:check`. Source limitations are recorded in `src/data/job-description-exceptions.json`; private review notes must remain outside the public repository. Preserve existing first-publication dates when refreshing listings.
+
+
+### ACA employer display name
+
+Use **African Capital Alliance (ACA)** consistently as the public employer name for ACA and Capital Alliance Nigeria Limited vacancies. Retain the exact legal hiring entity in original source evidence and attribution; preserve existing employer/job IDs, Apply links and published URLs. This display rule does not apply to separately branded subsidiaries such as ValuAlliance.

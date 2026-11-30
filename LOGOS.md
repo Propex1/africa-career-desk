@@ -193,3 +193,15 @@ For a future asset, add reviewed bounds only after checking its full mark at mob
 - F6 Ventures — `public/logos/f6-ventures-official.png`. [Official source](https://f6.vc/f6-logo.png).
 - FNB Eswatini Ltd — `public/logos/fnb-eswatini.svg`. [Official source](https://www.fnbswaziland.co.sz/_assets/images/generic/skins/00/navigation/secondary-logo/header-logo_lrg.svg?v=1775959742000).
 - Safaricom — `public/logos/safaricom.svg`. [Official source](https://business.safaricom.co.ke/).
+
+
+## African Capital Alliance / Capital Alliance Nigeria Limited — 30 November 2026
+
+Both employer display names use the original green ACA group logo, as confirmed by the shared official careers portal. The asset is stored unmodified at `public/logos/african-capital-alliance.png` (328 × 80 PNG, transparent). Optical display uses the complete artwork without recolouring or cropping.
+
+- Official original: https://www.acagp.com/wp-content/uploads/2019/12/aca-main-logo-green.png
+- Official asset registry: https://www.acagp.com/wp-json/wp/v2/media?search=logo&per_page=30
+- Hiring-company attribution: https://acacareers.seamlesshiring.com/job/view/4966
+- SHA-256: d90dd2b55e75c8f9fa543fc1d2620110507ad5b0dd33494bd069416a91f751ac
+
+Public display name for both ACA and Capital Alliance Nigeria Limited listings: **African Capital Alliance (ACA)**. Original hiring-entity names remain in the source evidence.
