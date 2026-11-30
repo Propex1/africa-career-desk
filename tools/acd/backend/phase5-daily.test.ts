@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { existsSync } from "node:fs";
 import { ACD_V2_CONTRACT_VERSION, ACD_V2_TAXONOMY_VERSION, type MonitoringSourceResult } from "../../../src/contracts/acd-v2.ts";
 import * as registry from "../registry.ts";
+import type { CollectionResult } from "../collectors.ts";
+import type { Source } from "../types.ts";
 import { migrate } from "./database.ts";
 import { abortDailyShadow, dailyShadowReport, runDailyShadow, setDailyInferencePause } from "./daily-shadow.ts";
 import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
@@ -74,6 +77,7 @@ test("daily shadow routes evidence, records review and holds every morning propo
   const tomorrow = dayAt(1);
   const checkedAt = day + "T16:00:00Z";
   const evening = new Date(day + "T18:10:00Z");
+  const night = new Date(tomorrow + "T02:00:00Z");
   const morning = new Date(tomorrow + "T07:10:00Z");
   const prefix = "daily-" + randomUUID();
   function vacancy(title: string, changes: Partial<CollectionHandoff> = {}): CollectionHandoff {
@@ -91,7 +95,21 @@ test("daily shadow routes evidence, records review and holds every morning propo
       ...changes,
     };
   }
+  const monitoringAdapter = new URL("../monitoring-result.ts", import.meta.url);
+  const hasAgentD = existsSync(monitoringAdapter);
+  if (process.env.ACD_REQUIRE_AGENT_D_INTEGRATION === "1") assert.ok(hasAgentD, "Missing combined PR #22 checkout");
+  const agentD = hasAgentD ? await import(monitoringAdapter.href) as {
+    monitoringResult: (runId: string, source: Source, checkedAt: string, result: CollectionResult,
+      catalogue?: readonly { id: string; sourceUrl: string }[]) => MonitoringSourceResult;
+  } : null;
   function bundle(vacancies: CollectionHandoff[], sourceCheck = source!) {
+    if (agentD) {
+      const existing = vacancies.find(item => item.vacancy.title === "Already catalogued");
+      const result = agentD.monitoringResult(prefix, sourceCheck, checkedAt,
+        { result: "successful", vacancies: vacancies.map(item => item.vacancy) },
+        existing ? [{ id: "existing-job", sourceUrl: existing.vacancy.sourceUrl }] : []);
+      return { sourceId: sourceCheck.id, result, vacancies };
+    }
     const result: MonitoringSourceResult = {
       runId: prefix, outcome: "success", employerId: sourceCheck.employerId, sourceUrl: sourceCheck.url, checkedAt,
       issues: [], observations: vacancies.map(({ vacancy }) => {
@@ -176,7 +194,7 @@ test("daily shadow routes evidence, records review and holds every morning propo
     action: "accept" as const, eligibility: "in-scope" as const, reason: "Editor verified official duties and application",
     legalReviewAcknowledged: false, verifiedApplyUrl: legal.vacancy.applyUrl,
   };
-  const pending = await dailyShadowReport(storage, day, evening);
+  const pending = await dailyShadowReport(storage, day, night);
   assert.ok(pending.eveningReview.some(item => item.caseId === legalId && item.reason === "mandatory-investment-legal-review"));
   assert.ok(!(await dailyShadowReport(storage, day, morning)).proposedMorningBatch.some(item => item.caseId === legalId));
   await assert.rejects(editor.review(legalCommand, prefix + "-legal"), /Mandatory Investment Legal review/);

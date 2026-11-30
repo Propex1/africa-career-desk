@@ -1,0 +1,81 @@
+name: Daily shadow rehearsal
+on:
+  pull_request:
+    branches: [acd-v2]
+    paths: ['tools/acd/backend/**', '.github/workflows/acd-daily-shadow-rehearsal.yml']
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'acd2/backend-phase3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ACD_REQUIRE_AGENT_A_INTEGRATION: '1'
+      ACD_REQUIRE_AGENT_D_INTEGRATION: '1'
+      ACD_REQUIRE_FINAL_EDITORIAL_INTEGRATION: '1'
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_DB: acd_phase1
+          POSTGRES_PASSWORD: acd-ci-local
+        ports: ['127.0.0.1::5432']
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres -d acd_phase1"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Set the isolated PostgreSQL URL
+        env:
+          ACD_SHADOW_TEST_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: printf 'ACD_PHASE1_DATABASE_URL=postgresql://postgres:acd-ci-local@127.0.0.1:%s/acd_phase1\n' "$ACD_SHADOW_TEST_PORT" >> "$GITHUB_ENV"
+      - name: Combine pinned drafts in the runner
+        run: |
+          set -euo pipefail
+          git config user.name 'ACD shadow rehearsal'
+          git config user.email 'shadow-rehearsal@example.invalid'
+          candidate=$(git rev-parse HEAD)
+          discovery=f4d05e9832260b0851d8d58f5e87cd6754af1e4d
+          editorial=02ef0c6ba51b545cd75e1dae4f3741fe0be5e6eb
+          git fetch --no-tags origin "$discovery" "$editorial"
+          for ref in "$discovery" "$editorial"; do
+            tree=$(git merge-tree --write-tree "$candidate" "$ref")
+            candidate=$(git commit-tree "$tree" -p "$candidate" -p "$ref" -m 'Local integration rehearsal')
+          done
+          git checkout --detach "$candidate"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: npm run acd:backend:test
+      - run: node --test tools/acd/editorial-reference/editorial-deployment.integration.test.mjs
+      - run: npm run acd:test
+      - run: node --test tools/acd/lifecycle/*.test.mjs
+      - run: npm run acd:content:check
+      - name: Rehearse database restore
+        env:
+          ACD_SHADOW_SOURCE_ID: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          source_container=acd-phase3-shadow-source
+          restored_container=acd-phase3-shadow-restored
+          archive="$RUNNER_TEMP/acd-shadow-archive.dump"
+          trap 'docker rm -f "$restored_container" >/dev/null 2>&1 || true; rm -f "$archive"' EXIT
+          docker rename "$ACD_SHADOW_SOURCE_ID" "$source_container"
+          docker run --rm -d --name "$restored_container" \
+            -p 127.0.0.1::5432 -e POSTGRES_DB=acd_phase1 -e POSTGRES_PASSWORD=acd-ci-local \
+            postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+          for attempt in {1..30}; do
+            if docker exec "$restored_container" pg_isready -h localhost -U postgres -d acd_phase1; then break; fi
+            sleep 1
+          done
+          docker exec "$restored_container" pg_isready -h localhost -U postgres -d acd_phase1
+          bash tools/acd/backend/recovery.sh backup "$source_container" "$archive"
+          bash tools/acd/backend/recovery.sh restore "$restored_container" "$archive"
+          address=$(docker port "$restored_container" 5432/tcp)
+          ACD_PHASE2_RESTORED_URL="postgresql://postgres:acd-ci-local@$address/acd_phase1" npm run acd:backend:recovery-check

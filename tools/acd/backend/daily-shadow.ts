@@ -212,7 +212,10 @@ export function runDailyShadow<Request>(storage: Pool, input: {
 }) {
   const now = input.now ?? new Date();
   const { day, checks, registry, classification, policy } = input;
-  if (localTime(now).day !== day) throw new Error("Process observations on their Zurich collection day");
+  const local = localTime(now);
+  if (local.day !== day && !(local.day === nextDay(day) && local.hour < 7)) {
+    throw new Error("Process observations during their Zurich collection day or before the next morning window");
+  }
   const candidates = verifyInput(checks, registry, day, now);
   const policyVersion = policy ? checkedReason(policy.version) : null;
   const hash = jsonHash({ checks, policyVersion });
@@ -353,10 +356,12 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     const { rows } = await client.query<ReportRow>(reportQuery, [day]);
     const current = (row: ReportRow) => row.revision_id === row.current_revision && row.same_proposals;
     const local = localTime(now);
-    const evening = run.state !== "aborted" && local.day === day && local.hour >= 18;
+    const evening = run.state !== "aborted" && ((local.day === day && local.hour >= 18)
+      || (local.day === nextDay(day) && local.hour < 7));
     const morning = run.state === "complete" && local.day === nextDay(day) && local.hour >= 7 && local.hour < 18;
     const queue = rows.filter(row => {
-      if (row.outcome === "blocked" || ["unavailable", "expired"].includes(row.publication_readiness)) return false;
+      if (["unavailable", "expired"].includes(row.publication_readiness)) return false;
+      if (row.outcome === "blocked") return row.reason === "unverified-official-application";
       if (!current(row)) return true;
       return row.outcome === "review" && ["requires-editorial-review", "on-hold", "requires-source-verification"]
         .includes(row.publication_readiness);
@@ -389,14 +394,16 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     }
     const routing = { accepted: 0, excluded: 0, review: 0, blocked: 0 };
     const inference: Record<string, number> = {};
+    const blockers: Record<string, number> = {};
     for (const row of rows) {
       routing[row.outcome]++;
+      if (row.outcome === "blocked") blockers[row.reason] = (blockers[row.reason] ?? 0) + 1;
       inference[row.inference_status] = (inference[row.inference_status] ?? 0) + 1;
     }
     return {
       mode: "shadow" as const, day, state: run.state, abortReason: run.abort_reason, policyVersion: run.policy_version,
       observed: run.source_checks.reduce((total, check) => total + check.observations, 0),
-      sourceChecks: run.source_checks, routing, staleCases: rows.filter(row => !current(row)).length, inference, pauseReason: await latestPause(client), sample,
+      sourceChecks: run.source_checks, routing, blockers, staleCases: rows.filter(row => !current(row)).length, inference, pauseReason: await latestPause(client), sample,
       feedback: rows.flatMap(row => row.decisions.map(decision => ({
         caseId: row.case_id, prediction: row.proposal, route: row.outcome, routeReason: row.reason, ...decision,
       }))),
