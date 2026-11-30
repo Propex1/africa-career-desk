@@ -1,5 +1,7 @@
 # Employer expansion and discovery
 
+See the [discovery operating milestone](operating-milestone/README.md) for the 189-candidate decisions, current monitoring evidence and replay instructions.
+
 See the [Phase 2 audit and implementation](phase-2/README.md) for the later selection workbook and expanded development roster.
 
 Assessment and source checks completed on 29 November 2026 against `acd-v2` at `688e81e7191cb26fecfcb813323fb8453f9a2a26`. The tracked employer research workbook is `data/imports/Africa_Finance_Investment_Source_List_v2_researched.xlsx`.

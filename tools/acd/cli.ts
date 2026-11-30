@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { discoveryReplayCli } from "./discovery-replay.ts";
 import { monitoringResult } from "./monitoring-result.ts";
 import type { SourceSnapshot } from "./backend/snapshot.ts";
 import { resolve } from "node:path";
@@ -18,6 +19,7 @@ const option = (name: string) => { const index = process.argv.indexOf(name); ret
 const options = (name: string) => process.argv.flatMap((value, index) => value === name && process.argv[index + 1] ? [process.argv[index + 1]] : []);
 if (command === "discover") { const runId = await discover(root); console.log(`Discovery run ${runId} completed. Start review with: npm run acd:review`); }
 else if (command === "resume") { const runId = await discover(root, true); console.log(`Discovery run ${runId} completed or resumed.`); }
+else if (command === "discover:replay") discoveryReplayCli(process.argv.slice(3));
 else if (command === "discover:pilot") {
   const ids = [...new Set(options("--source"))];
   const selected = ids.map((id) => sources.find((entry) => entry.id === id && !entry.active && entry.accessMethod === "http_json"));
@@ -65,4 +67,4 @@ else if (command === "research:import") {
   if (!batchRunId) throw new Error("Usage: npm run acd:research:import -- --batch-run <id> [--apply]");
   console.log(JSON.stringify(importResearchRun(root, batchRunId, { apply: process.argv.includes("--apply") }), null, 2));
 }
-else console.error("Usage: npm run acd:discover | acd:resume | acd:discover:pilot | acd:review | acd:status | acd:repair-links | acd:research:prepare | acd:research:validate | acd:research:preview | acd:research:import");
+else console.error("Usage: npm run acd:discover | acd:resume | acd:discover:pilot | acd:discover:replay | acd:review | acd:status | acd:repair-links | acd:research:prepare | acd:research:validate | acd:research:preview | acd:research:import");
