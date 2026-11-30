@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import test from "node:test";
+import { buildShadowDiscoveryBatch } from "../shadow-discovery-export.ts";
+import type { Source } from "../types.ts";
+
+const day = "2026-11-30";
+const checkedAt = `${day}T17:01:00.000Z`;
+const detailAt = `${day}T18:00:00.000Z`;
+const vacancyUrl = "https://example.test/roles/1";
+const sourceId = "registered-board";
+const makeSource = (id: string): Source => ({
+  id, employerId: "employer-fixture", type: "official_ats", url: `https://example.test/boards/${id}`,
+  priority: 1, active: false, required: false, accessMethod: "manual_review",
+  lastVerified: "", expectedCoverage: "Synthetic fixture", notes: "",
+});
+const board = makeSource(sourceId);
+const failed = makeSource("failed-board");
+const catalogue = [{ id: "ACD-FIXTURE", sourceUrl: vacancyUrl, applyUrl: vacancyUrl }];
+const raw = JSON.stringify({
+  schemaVersion: 1, startedAt: `${day}T17:00:00.000Z`, completedAt: `${day}T17:02:00.000Z`,
+  sources: [
+    { sourceId: "upstream-board", checkedAt, employerId: board.employerId, sourceUrl: board.url, count: 20, status: "complete", issues: [] },
+    { sourceId: failed.id, checkedAt, employerId: failed.employerId, sourceUrl: failed.url, count: 0, status: "parser_error", issues: ["No explicit empty marker"] },
+  ],
+  candidates: [{ job: {
+    id: "official-key", employerId: board.employerId, title: "Investment Analyst",
+    detailUrl: vacancyUrl, lastSeen: checkedAt, deadline: "2026-12-30",
+    sightings: { "upstream-board": { lastSeen: checkedAt, consecutiveAbsences: 0 } },
+  } }],
+});
+const duty = "Build project finance models.";
+const selection = {
+  day, reportSha256: createHash("sha256").update(raw).digest("hex"),
+  sources: [
+    { upstreamSourceId: "upstream-board", registeredSourceId: sourceId, details: [{
+      sourceKey: "official-key", postingUrl: vacancyUrl, checkedAt: detailAt,
+      application: "unknown" as const, applicationUrl: vacancyUrl, detailExcerpt: duty, responsibilities: [duty],
+      note: "Apply redirected to a generic board.",
+    }] },
+    { upstreamSourceId: failed.id, registeredSourceId: failed.id, details: [] },
+  ],
+};
+
+test("builds a deterministic daily-shadow batch with bounded and failed checks", () => {
+  const output = buildShadowDiscoveryBatch(raw, catalogue, selection, [board, failed]);
+  assert.deepEqual(output, buildShadowDiscoveryBatch(raw, catalogue, selection, [board, failed]));
+  const [check, failure] = output.checks;
+  assert.equal(check.result.outcome, "partial");
+  assert.equal(check.result.checkedAt, detailAt);
+  assert.equal(check.result.observations[0].existingOpportunityId, "ACD-FIXTURE");
+  assert.equal(check.result.observations[0].sourceText, `Investment Analyst\n\n${duty}`);
+  assert.equal(check.vacancies[0].vacancy.sourceId, sourceId);
+  assert.equal(check.vacancies[0].vacancy.applicationRouteStatus, "unknown");
+  assert.equal(check.vacancies[0].vacancy.deadline, undefined);
+  assert.equal(check.vacancies[0].retainedListing.deadline, "2026-12-30");
+  assert.equal(check.vacancies[0].retainedListing.observedAt, checkedAt);
+  assert.deepEqual(check.vacancies[0].evidence.responsibilities, [duty]);
+  assert.equal(failure.result.outcome, "failed");
+  assert.equal(failure.vacancies.length, 0);
+  assert.match(failure.result.issues[0], /No explicit empty marker/);
+});
+
+test("rejects a mismatched feed, missing duty citation, or unbound private export", () => {
+  assert.throws(() => buildShadowDiscoveryBatch(raw + " ", catalogue, selection, [board, failed]), /differs/);
+  assert.throws(() => buildShadowDiscoveryBatch(raw, catalogue, selection, [{ ...board, url: vacancyUrl }, failed]), /exact board URL/);
+  const invalid = structuredClone(selection);
+  invalid.sources[0].details[0].responsibilities = ["No such duty in the detail."];
+  assert.throws(() => buildShadowDiscoveryBatch(raw, catalogue, invalid, [board, failed]), /absent from retained vacancy text/);
+});

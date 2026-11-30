@@ -1,6 +1,7 @@
 import "./unit.test.ts";
 import "./monitoring.test.ts";
 import "./discovery-replay.test.ts";
+import "./shadow-discovery-export.test.ts";
 import "./career-taxonomy.test.ts";
 import "./career-filters.test.ts";
 import "./career-metadata.test.ts";

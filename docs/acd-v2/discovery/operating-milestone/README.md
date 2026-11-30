@@ -1,5 +1,7 @@
 # Discovery operating milestone
 
+The [bounded shadow handoff](SHADOW-HANDOFF.md) supplies five checked official observations and explicit coverage evidence for the next isolated rehearsal.
+
 The 30 November direction in [issue #25](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7292686758) calls for real source evidence, practical monitoring cadences and an integrated shadow cycle. The [editorial clarification](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7292765619) favours recall within ACD’s finance and Africa scope. Discovery retains potentially relevant and uncertain source facts for Agents A and B. Existing approval and publication controls apply.
 
 ## Employer decisions
