@@ -183,6 +183,14 @@ test("daily shadow routes evidence, records review and holds every morning propo
     ...review, verifiedApplyUrl: "https://example.invalid/another-requisition",
   })) };
   await assert.rejects(async () => runDailyShadow(storage, { ...args, checks: [badReview] }), /exact official vacancy/);
+  await assert.rejects(runDailyShadow(storage, { ...args, policy: {
+    version: policy.version,
+    recommend: input => ({ ...policy.recommend(input), recordRevision: "wrong-revision" }),
+  } }), /different case or revision/);
+  const interrupted = await dailyShadowReport(storage, day, evening);
+  assert.equal(interrupted.state, "running");
+  assert.equal(interrupted.policyRoutes.length, 0);
+  assert.equal(calls, 1);
   assert.equal(await runDailyShadow(storage, args), "paused");
   assert.match((await dailyShadowReport(storage, day, morning)).pauseReason!, /inspect the durable claim/);
   assert.equal((await dailyShadowReport(storage, day, morning)).proposedMorningBatch.length, 0);

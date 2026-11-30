@@ -43,7 +43,7 @@ jobs:
           git config user.name 'ACD shadow rehearsal'
           git config user.email 'shadow-rehearsal@example.invalid'
           candidate=$(git rev-parse HEAD)
-          discovery=c31fa9828dc6cdcc8a9931c0b1a62b25ecea38b6
+          discovery=1149dac436ca3d1932c47b7fca1be736cde33d5b
           editorial=d1632c1fb932069ea89a8222704651dfe39b280e
           git fetch --no-tags origin "$discovery" "$editorial"
           for ref in "$discovery" "$editorial"; do
