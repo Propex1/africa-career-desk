@@ -44,13 +44,16 @@ jobs:
           git config user.name 'ACD shadow rehearsal'
           git config user.email 'shadow-rehearsal@example.invalid'
           candidate=$(git rev-parse HEAD)
-          discovery=b0b1aa6b21535fab6ba9906b0d7bccdbee4e1f88
-          editorial=c8a2b1f00aaad744586d92754481162b3baf7981
-          git fetch --no-tags origin "$discovery" "$editorial"
-          for ref in "$discovery" "$editorial"; do
+          approved_main=920650f25e2550747b547c74e5b066941f198af1
+          discovery=c8ffc8f9bbb746bb2e063cb9e80a690dd6a09f2e
+          editorial=35c7588ffc1d0d107e3906e66037bb20240d500f
+          printf 'Fixture PR merge %s, main %s, discovery %s, editorial %s\n' "$candidate" "$approved_main" "$discovery" "$editorial"
+          git fetch --no-tags origin "$approved_main" "$discovery" "$editorial"
+          for ref in "$approved_main" "$discovery" "$editorial"; do
             tree=$(git merge-tree --write-tree "$candidate" "$ref")
             candidate=$(git commit-tree "$tree" -p "$candidate" -p "$ref" -m 'Local integration rehearsal')
           done
+          printf 'Detached fixture commit %s, tree %s\n' "$candidate" "$tree"
           git checkout --detach "$candidate"
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npx tsc --noEmit
