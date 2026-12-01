@@ -45,8 +45,8 @@ jobs:
           git config user.email 'shadow-rehearsal@example.invalid'
           candidate=$(git rev-parse HEAD)
           approved_main=920650f25e2550747b547c74e5b066941f198af1
-          discovery=c8ffc8f9bbb746bb2e063cb9e80a690dd6a09f2e
-          editorial=127495a5788fdad222c1eede69965e646f54e2c7
+          discovery=cafe021f16d1f8d4a16a229ee209edaf4b2e4acb
+          editorial=4775a4d4f9b44e4dc01386f8f21c382f854d4c8d
           printf 'Fixture PR merge %s, main %s, discovery %s, editorial %s\n' "$candidate" "$approved_main" "$discovery" "$editorial"
           git fetch --no-tags origin "$approved_main" "$discovery" "$editorial"
           for ref in "$approved_main" "$discovery" "$editorial"; do
