@@ -1,6 +1,6 @@
 # Discovery operating milestone
 
-The [30 November shadow handoff](SHADOW-HANDOFF.md) supplies five checked official observations. The [1 December handoff](SECOND-SHADOW-HANDOFF.md) adds ten observations outside the ten-feed pilot, rechecks two EBRD roles, and records the private watchdog diagnosis. The [Scatec revalidation](SCATEC-REVALIDATION.md) covers all four numbered iCIMS pages, verifies three role-specific Apply routes and provides a timed controller check for Agent B.
+The [30 November shadow handoff](SHADOW-HANDOFF.md) supplies five checked official observations. The [1 December handoff](SECOND-SHADOW-HANDOFF.md) adds ten observations outside the ten-feed pilot, rechecks two EBRD roles, and records the private watchdog diagnosis. The [Scatec revalidation](SCATEC-REVALIDATION.md) covers four iCIMS pages and three role-specific Apply routes. Its [acquisition follow-up](SOURCE-ACQUISITION.md) records the current access limit, compares the visible Scatec duties and reports two new finance leads.
 
 The 30 November direction in [issue #25](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7292686758) calls for real source evidence, practical monitoring cadences and an integrated shadow cycle. The [editorial clarification](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7292765619) favours recall within ACD’s finance and Africa scope. Discovery retains potentially relevant and uncertain source facts for Agents A and B. Existing approval and publication controls apply.
 

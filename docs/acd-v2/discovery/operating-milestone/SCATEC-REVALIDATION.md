@@ -1,6 +1,6 @@
 # Revalidate Scatec listings and Apply routes
 
-The [1 December coordinator assignment](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7297512598) called for repeatable public-source verification and a recent source and Apply check for Agent B. The development CLI parses bounded official public-page captures. The Cloud shell received CONNECT 403 for both Scatec domains, so the verified transport was the public web reader. The collector sends no network requests. An operator captures the employer index, numbered ATS pages and selected detail/Apply actions. Keep those raw captures private.
+The [1 December coordinator assignment](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7297512598) called for repeatable public-source verification and a recent source and Apply check for Agent B. The development CLI is an offline parser for official public-page captures. An operator captures the employer index, numbered ATS pages and selected detail/Apply actions in the public reader. Keep raw captures private. The [acquisition follow-up](SOURCE-ACQUISITION.md) records current network access and the stricter duty-evidence comparison.
 
 ## Measured source coverage
 
@@ -20,18 +20,19 @@ The eight earlier nonduplicate blockers still need corroboration. A live detail 
 
 ## Run the collector on a private capture
 
-1. Save the public reader text for the Scatec index and the exact ATS numbered pages as `index` and `listingPages`. Each object has the observed `url` and `text`. Keep the original line breaks, numbered headings, link labels and job IDs. The CLI accepts the reader's optional `L123:` line prefixes.
+1. Save the public reader text for the Scatec index and the exact ATS numbered pages as `index` and `listingPages`. Each object has the observed `url`, `text` and actual `checkedAt`. Preserve the reader's crawl label, original line breaks, numbered headings, link labels and job IDs. Include `index.visiblePostingUrls` only when every visible vacancy link destination was observed. The parser can then compare IDs as well as counts.
 2. For each sampled role in `postings`, keep its numeric `sourceKey` and `detail: {url, text, checkedAt}`. A followed public Apply uses `apply: {requestedUrl, url, text, checkedAt}`, where `requestedUrl` is the observed Apply link and `url` is the final observed destination. Use actual offset timestamps. When a link is unchecked, omit `apply`. No forms need to be submitted or accounts opened.
-3. Use the same retained JSON as the [second shadow handoff](SECOND-SHADOW-HANDOFF.md#reproduce-the-private-batch) to produce verification objects for unchanged cases. Without it, the collector reports listings and route results. Matching proofs must preserve exact source URL, Apply URL, requisition, retained title, location, duty excerpt and content hash. This particular recheck supports postings with no captured or displayed deadline. New, changed and conflicting cases require current review. The collector emits no editorial or Investment Legal status.
+3. Supply the retained JSON from the [second shadow handoff](SECOND-SHADOW-HANDOFF.md#reproduce-the-private-batch) and an earlier public capture when available. The parser reports whether the prior excerpt is present and whether the entire named visible duty section matches the earlier capture. An exact binding requires equality with the complete retained duty section and its content hash, as well as the exact title, location, requisition, source and Apply URLs. The parser holds new, changed, incomplete and conflicting evidence for review. This verifier supports cases with no captured or displayed deadline.
 
 ```bash
 umask 077
 npm run --silent acd:discover:shadow-batch -- --scatec-icims \
   "$ACD_SHADOW_DIR/public-page-capture.json" "$ACD_SHADOW_DIR/day-two.json" \
+  "$ACD_SHADOW_DIR/earlier-public-page-capture.json" \
   > "$ACD_SHADOW_DIR/scatec-verification.json"
 ```
 
-The observed capture SHA-256 was `f85089665c75032d3a679ecf6f9dcbdb94b5b70053fa8a564b418ede07db2a6a`. Verification output SHA-256 was `ff8a7a3de3ff97acf725af6320d1a1191c84275f903ba073f480adf9b01b4b01`. Agent B attaches the verification object to the exact `morningCheckTargets` binding of the sealed case. Use the original observation day, the actual verification timestamps and B's existing morning age gate. [Agent B morning check runbook](https://github.com/Propex1/africa-career-desk/blob/9942715db072c98b3955051c9675eec76f59b329/tools/acd/backend/DAILY-SHADOW.md#refresh-a-sealed-run)
+The original capture SHA-256 was `f85089665c75032d3a679ecf6f9dcbdb94b5b70053fa8a564b418ede07db2a6a`. Its historical output at `c8ffc8f` had SHA-256 `ff8a7a3de3ff97acf725af6320d1a1191c84275f903ba073f480adf9b01b4b01`. That output verified the previously retained excerpt and application route. The current parser emits a verification object only for evidence that meets the stricter binding requirement. Agent B uses the original observation day, actual verification timestamps and existing morning age gate. [Agent B morning check runbook](https://github.com/Propex1/africa-career-desk/blob/9942715db072c98b3955051c9675eec76f59b329/tools/acd/backend/DAILY-SHADOW.md#refresh-a-sealed-run)
 
 The 1 December sample exporter still regenerates the original bytes. Future official discovery manifests require an explicit boolean `investmentLegalReview` for every posting. Resolve an unknown value with editorial review before exporting a vacancy.
 
