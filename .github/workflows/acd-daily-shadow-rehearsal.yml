@@ -46,7 +46,7 @@ jobs:
           candidate=$(git rev-parse HEAD)
           approved_main=920650f25e2550747b547c74e5b066941f198af1
           discovery=c8ffc8f9bbb746bb2e063cb9e80a690dd6a09f2e
-          editorial=35c7588ffc1d0d107e3906e66037bb20240d500f
+          editorial=127495a5788fdad222c1eede69965e646f54e2c7
           printf 'Fixture PR merge %s, main %s, discovery %s, editorial %s\n' "$candidate" "$approved_main" "$discovery" "$editorial"
           git fetch --no-tags origin "$approved_main" "$discovery" "$editorial"
           for ref in "$approved_main" "$discovery" "$editorial"; do

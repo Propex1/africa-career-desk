@@ -338,20 +338,41 @@ test("daily shadow routes evidence, records review and holds every morning propo
     await append({ ...unknown, checkKey: "delayed-unknown-result" });
     assert.ok((await proposed()).some(item => item.caseId === acceptedId));
 
-    const proofMismatch = check(unconfirmedId, unconfirmed, "apply-for-different-requisition", 4);
+    const conflict = { ...check(unconfirmedId, unconfirmed, "reported-duty-conflict", 3),
+      outcome: "conflicting" as const, reason: "The current details substantively contradict the retained duties", verification: undefined };
+    assert.equal((await append(conflict)).outcome, "conflicting");
+    assert.equal((await dailyShadowReport(storage, day, morning)).latestMorningChecks.find(item =>
+      item.attestation.checkKey === conflict.checkKey)?.requiresCurrentReview, true);
+    await append(check(unconfirmedId, unconfirmed, "retained-excerpt-found-after-conflict", 4));
+    const assertCaseNeedsReview = async () => {
+      const report = await dailyShadowReport(storage, day, morning);
+      assert.ok(!report.proposedMorningBatch.some(item => item.caseId === unconfirmedId));
+      const receipt = report.latestMorningChecks.find(item => item.attestation.caseId === unconfirmedId);
+      assert.ok(receipt);
+      assert.equal(receipt.outcome, "verified");
+      assert.equal(receipt.caseRequiresCurrentReview, true);
+    };
+    await assertCaseNeedsReview();
+    // Exercise an archived explicit conflict written before the writer set its review flag.
+    const legacy = await storage.query(
+      "UPDATE acd.daily_shadow_morning_checks SET requires_current_review=false WHERE day=$1 AND case_id=$2 AND check_key=$3",
+      [day, unconfirmedId, conflict.checkKey],
+    );
+    assert.equal(legacy.rowCount, 1);
+    await assertCaseNeedsReview();
+
+    const proofMismatch = check(unconfirmedId, unconfirmed, "apply-for-different-requisition", 5);
     proofMismatch.verification!.requisitionId = "different-requisition";
     assert.equal((await append(proofMismatch)).outcome, "conflicting");
     assert.ok(!(await proposed()).some(item => item.caseId === unconfirmedId));
-    const changedDuties = check(unconfirmedId, unconfirmed, "different-official-duties", 5);
+    const changedDuties = check(unconfirmedId, unconfirmed, "different-official-duties", 6);
     changedDuties.verification!.contentHash = "a".repeat(64);
     assert.equal((await append(changedDuties)).outcome, "conflicting");
-    const changedDeadline = check(unconfirmedId, unconfirmed, "different-official-deadline", 6);
+    const changedDeadline = check(unconfirmedId, unconfirmed, "different-official-deadline", 7);
     changedDeadline.verification!.deadline = "2099-01-01";
     assert.equal((await append(changedDeadline)).outcome, "conflicting");
-    await append(check(unconfirmedId, unconfirmed, "old-source-context-seen-again", 7));
-    assert.ok(!(await proposed()).some(item => item.caseId === unconfirmedId));
-    assert.equal((await dailyShadowReport(storage, day, morning)).latestMorningChecks.find(item =>
-      item.attestation.caseId === unconfirmedId)?.caseRequiresCurrentReview, true);
+    await append(check(unconfirmedId, unconfirmed, "old-source-context-seen-again", 8));
+    await assertCaseNeedsReview();
 
     const replacement = await editor.review({ ...legalCommand, previousDecisionId: human.editorialDecisionId, legalReviewAcknowledged: true,
       reason: "New current decision requires its own revision-bound source check" }, prefix + "-legal-new-decision");

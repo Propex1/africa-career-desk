@@ -454,7 +454,9 @@ const reportQuery = "SELECT i.case_id, i.outcome, i.reason, i.inference_status, 
   + "  'requiresCurrentReview', m.requires_current_review, 'recordedAt', m.recorded_at) AS receipt"
   + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.case_id=i.case_id"
   + "  ORDER BY m.checked_at DESC, (m.outcome <> 'verified') DESC, m.check_key DESC LIMIT 1) refresh ON true"
-  + " LEFT JOIN LATERAL (SELECT max(m.checked_at) AS checked_at, bool_or(m.requires_current_review) AS requires_review"
+  // Archived explicit conflicts may have an unset review flag.
+  + " LEFT JOIN LATERAL (SELECT max(m.checked_at) AS checked_at,"
+  + "  bool_or(m.requires_current_review OR m.outcome IN ('conflicting', 'closed', 'expired')) AS requires_review"
   + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.case_id=i.case_id AND m.outcome <> 'verified') negatives ON true"
   + " WHERE i.day=$1";
 
@@ -508,7 +510,6 @@ export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMornin
       throw new Error("Morning check does not match the registered official posting and requisition");
     }
     let outcome = check.outcome;
-    let requiresReview = check.outcome === "closed" || check.outcome === "expired";
     if (check.verification) {
       const proof = check.verification;
       const sourceAt = timestamp(proof.sourceCheckedAt);
@@ -524,9 +525,9 @@ export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMornin
         || proof.requisitionId !== capture.requisitionId || proof.deadline !== (capture.officialDeadline ?? null)
         || proof.contentHash !== createHash("sha256").update(text).digest("hex")) {
         outcome = "conflicting";
-        requiresReview = true;
       }
     }
+    const requiresReview = outcome === "conflicting" || outcome === "closed" || outcome === "expired";
     await tx.query(`INSERT INTO acd.daily_shadow_morning_checks(day, case_id, check_key, checked_at, outcome, requires_current_review, attestation)
       VALUES($1,$2,$3,$4,$5,$6,$7)`, [check.day, check.caseId, checkKey, checkedAt, outcome, requiresReview, check]);
     return { disposition: "created" as const, outcome };
