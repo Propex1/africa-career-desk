@@ -114,13 +114,14 @@ test("daily shadow routes evidence, records review and holds every morning propo
     monitoringResult: (runId: string, source: Source, checkedAt: string, result: CollectionResult,
       catalogue?: readonly { id: string; sourceUrl: string }[]) => MonitoringSourceResult;
   } : null;
-  function bundle(vacancies: CollectionHandoff[], sourceCheck = source!): SourceCheck {
+  function bundle(vacancies: CollectionHandoff[], sourceCheck = source!, observedAt = checkedAt): SourceCheck {
+    const runId = prefix + "-" + observedAt.slice(0, 10);
     const sourceReviews = (result: MonitoringSourceResult) => result.observations.flatMap(observation => {
       const { vacancy } = vacancies.find(item => item.vacancy.sourceKey === observation.sourceVacancyKey)!;
       if (vacancy.title === "Unconfirmed route") return [];
       return [{
         sourceVacancyKey: vacancy.sourceKey, contentHash: observation.contentHash, sourceUrl: vacancy.sourceUrl,
-        checkedAt, availability: "active" as const, identity: "confirmed" as const, verifiedApplyUrl: vacancy.applyUrl ?? null,
+        checkedAt: observedAt, availability: "active" as const, identity: "confirmed" as const, verifiedApplyUrl: vacancy.applyUrl ?? null,
         africa: { basis: "african-location" as const, citation: { ref: "country", quote: "Kenya" } },
         exclusion: vacancy.title.startsWith("Out of scope") ? {
           basis: "incidental-or-unrelated" as const, citation: { ref: "duty:1", quote: vacancy.description! },
@@ -129,13 +130,13 @@ test("daily shadow routes evidence, records review and holds every morning propo
     });
     if (agentD) {
       const existing = vacancies.find(item => item.vacancy.title === "Already catalogued");
-      const result = agentD.monitoringResult(prefix, sourceCheck, checkedAt,
+      const result = agentD.monitoringResult(runId, sourceCheck, observedAt,
         { result: "successful", vacancies: vacancies.map(item => item.vacancy) },
         existing ? [{ id: "existing-job", sourceUrl: existing.vacancy.sourceUrl }] : []);
       return { sourceId: sourceCheck.id, result, vacancies, sourceReviews: sourceReviews(result) };
     }
     const result: MonitoringSourceResult = {
-      runId: prefix, outcome: "success", employerId: sourceCheck.employerId, sourceUrl: sourceCheck.url, checkedAt,
+      runId, outcome: "success", employerId: sourceCheck.employerId, sourceUrl: sourceCheck.url, checkedAt: observedAt,
       issues: [], observations: vacancies.map(({ vacancy }) => {
         const text = [vacancy.title, vacancy.location, vacancy.description].filter(Boolean).join("\n\n");
         return { sourceVacancyKey: vacancy.sourceKey, sourceUrl: vacancy.sourceUrl, fetchedAt: vacancy.discoveredAt,
@@ -152,9 +153,10 @@ test("daily shadow routes evidence, records review and holds every morning propo
   expiring.vacancy.deadline = day;
   const legal = vacancy("Investment Legal", { investmentLegalReview: true });
   const excluded = vacancy("Out of scope");
+  const catalogueDuplicate = vacancy("Already catalogued");
   const failed = bundle([], inaccessible);
   const checks = [bundle([accepted, sampled, stale, expiring, legal, excluded, vacancy("Adjacent role"),
-      vacancy("Unconfirmed route"), vacancy("Held by quota"), vacancy("Already catalogued")]),
+      vacancy("Unconfirmed route"), vacancy("Held by quota"), catalogueDuplicate]),
     { ...failed, result: { ...failed.result, outcome: "failed" as const, issues: ["rate_limited: source cannot be checked"] } }];
   let calls = 0;
   let stopped = false;
@@ -261,6 +263,65 @@ test("daily shadow routes evidence, records review and holds every morning propo
   const batch = (await dailyShadowReport(storage, day, morning)).proposedMorningBatch;
   assert.deepEqual(batch.map(item => [item.caseId, item.decision]).sort(), [[acceptedId, "automatic"], [legalId, "editorial"]].sort());
   assert.ok(batch.every(item => item.state === "requires-separate-publication-approval"));
+
+  await t.test("a second observation day resumes and preserves the first day's receipts", async () => {
+    const secondCheckAt = tomorrow + "T16:00:00Z";
+    const secondEvening = new Date(tomorrow + "T18:10:00Z");
+    const secondMorning = new Date(dayAt(2) + "T07:10:00Z");
+    async function observeAgain(original: CollectionHandoff): Promise<CollectionHandoff> {
+      const prior = await ingestCollectedVacancy(storage, original, registry);
+      return { ...original, captureKey: "second-day", previousRevisionId: prior.revisionId,
+        vacancy: { ...original.vacancy, discoveredAt: secondCheckAt } };
+    }
+    const [updated, expired, duplicate] = await Promise.all(
+      [accepted, expiring, catalogueDuplicate].map(observeAgain),
+    );
+    const duty = "Reassess private credit and independently model cash flows in Kenya.";
+    updated.vacancy = { ...updated.vacancy, description: duty, evidence: duty };
+    updated.evidence = { ...updated.evidence, responsibilities: [duty] };
+
+    // A source that fails on day two already has an observed vacancy in the ledger.
+    const unreachable = vacancy("Previously observed on the failed source");
+    unreachable.vacancy = { ...unreachable.vacancy, sourceId: inaccessible.id, employerId: inaccessible.employerId };
+    const priorUnreachable = await ingestCollectedVacancy(storage, unreachable, registry);
+    const failure = bundle([], inaccessible, secondCheckAt);
+    const next = { ...args, day: tomorrow, now: secondEvening, checks: [
+      bundle([updated, expired, duplicate], source, secondCheckAt),
+      { ...failure, result: { ...failure.result, outcome: "failed" as const, issues: ["source check failed"] } },
+    ] };
+    await setDailyInferencePause(storage, true, "Hold the second-day fixture before classification");
+    assert.equal(await runDailyShadow(storage, next), "paused");
+    assert.deepEqual((await dailyShadowReport(storage, tomorrow, secondMorning)).proposedMorningBatch, []);
+    await setDailyInferencePause(storage, false, "Resume the same second-day fixture");
+    assert.equal(await runDailyShadow(storage, next), "complete");
+    assert.equal(await runDailyShadow(storage, next), "complete");
+    assert.equal(calls, 10);
+
+    const second = await dailyShadowReport(storage, tomorrow, secondMorning);
+    assert.equal(second.observed, 3);
+    assert.deepEqual(second.routing, { accepted: 1, excluded: 0, review: 0, blocked: 2 });
+    assert.deepEqual(second.blockers, { "deadline-passed": 1, "duplicate-identity": 1 });
+    assert.equal(second.sourceChecks[1].outcome, "failed");
+    const { rows: [unreachableCase] } = await storage.query<{ current_revision: string }>(
+      "SELECT current_revision FROM acd.editorial_discoveries WHERE source_id=$1 AND source_key=$2",
+      [inaccessible.id, unreachable.vacancy.sourceKey],
+    );
+    assert.equal(unreachableCase.current_revision, priorUnreachable.revisionId);
+
+    const [secondRoute] = second.policyRoutes;
+    const oldRoute = review.policyRoutes.find(route => route.caseId === acceptedId);
+    assert.ok(secondRoute && oldRoute);
+    assert.equal(secondRoute.caseId, acceptedId);
+    assert.notEqual(secondRoute.sourceRevision, oldRoute.sourceRevision);
+    assert.notEqual(secondRoute.proposalId, oldRoute.proposalId);
+    assert.deepEqual(second.proposedMorningBatch.map(item => [item.caseId, item.state]),
+      [[acceptedId, "requires-separate-publication-approval"]]);
+
+    const history = await dailyShadowReport(storage, day, morning);
+    assert.deepEqual(history.policyRoutes.find(route => route.caseId === acceptedId), oldRoute);
+    assert.ok(history.proposedMorningBatch.every(item => item.caseId !== acceptedId));
+    assert.ok(history.feedback.some(item => item.caseId === sampledId && item.request.reason === sample.request.reason));
+  });
   assert.deepEqual((await storage.query("SELECT * FROM acd.active_snapshot")).rows, sourceChecksBefore.rows);
   await abortDailyShadow(storage, day, "Rehearsal rollback");
   assert.equal((await dailyShadowReport(storage, day, morning)).state, "aborted");
