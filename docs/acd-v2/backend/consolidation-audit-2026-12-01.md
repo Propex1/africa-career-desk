@@ -30,13 +30,26 @@ If the owner approves the development sync and consolidation, the coordinator sh
 
 Verified on the detached checkout above: the unchanged preflight passed against `920650f`, TypeScript passed, all 197 ACD regressions and 47 lifecycle tests passed, and the content check reported zero new errors. The prior isolated CI at #21 `5c26d44` separately passed 31 PostgreSQL tests, nine targeted editorial tests and a database restore at the same A/D heads. The still-failing shared release gate applies to the branch that lacks those approvals and commits. [Prior pinned rehearsal](https://github.com/Propex1/africa-career-desk/actions/runs/46537341285)
 
-## Next retained observation day
+## Retained observation days
 
 Use the private dated batch from #22, with the exact case samples and evidence decisions from #26. On the existing disposable ledger restored from the first run, record the archive digest, first day receipts, selected pointer, second input digest, source checks and the operator's as-of time. For a returning `sourceId` and `sourceKey`, bind the new capture to the actual current predecessor under trusted storage access. A new identity starts with a null predecessor. A different payload or a stale predecessor is a conflict to review. Source failures carry zero observations and cannot establish a withdrawal. Keep private extracts, credentials and editorial notes in the protected rehearsal workspace. [Daily handoff and operator commands](../../../tools/acd/backend/DAILY-SHADOW.md)
 
 For the second day, retain acceptance, exclusion, review and blocker counts per source. Verify that a duplicate links to its exact catalogue ID or retains its confirmed identity, a changed duty creates new revisions and invalidates its earlier proposed morning entry, expiry and unverified Apply routes stay blocked, and a failed source leaves existing records intact. Interrupt and resume the identical pinned input, then rerun it and compare item counts and exact route receipts. Pass the persisted `policyRoutes` to the owner-feedback export only for authenticated decisions from the corresponding revision. Check that all morning entries require separate approval and that the selected catalogue did not change. Keep the replay of retained real observations separate from synthetic lifecycle and failure fixtures, and report any cases that the retained batch does not exercise.
 
-The real second-day replay awaits the new evidence batch and offline adjudication. The five-observation 30 November replay remains first-day evidence. No owner labels or accuracy estimate were obtained in that replay.
+### Verified second-day replay
+
+The five observations dated 30 November remain first-day evidence. The 1 December replay restored that completed ledger from its protected archive using the existing local PostgreSQL 17 restore procedure. The detached checkout at `7c97f164ab57b58d3cc266d18d29068bd0f14011` combined B `680f8bdbd091dbf442aceaaba8191bb27961b77b`, D `b0b1aa6b21535fab6ba9906b0d7bccdbee4e1f88`, A `c8a2b1f00aaad744586d92754481162b3baf7981` and `main` `920650f25e2550747b547c74e5b066941f198af1`. The regenerated private export matched D's SHA-256 `c76d12264544d406daaf719e2e4069188aa554850cb9bc542ddf03de3f988d1a`. [Discovery handoff](https://github.com/Propex1/africa-career-desk/blob/b0b1aa6b21535fab6ba9906b0d7bccdbee4e1f88/docs/acd-v2/discovery/operating-milestone/SECOND-SHADOW-HANDOFF.md) · [Pinned offline judgments](https://github.com/Propex1/africa-career-desk/blob/c8a2b1f00aaad744586d92754481162b3baf7981/docs/acd-v2/operational-editorial-sample-2026-12-01.md)
+
+| Verified from the retained ledger | Outcome |
+| --- | --- |
+| Six recorded source checks | Four partial, two failed. Partech and M-KOPA produced zero observations. |
+| Twelve observed vacancies | One eligibility inclusion, two review, nine blocked. Eight blockers were unverified Apply routes. The AfDB PSF Treasury Risk Analyst matched existing Job `DRAFT-ee872619d52d`. |
+| Scatec | The Project Cost Controller had a verified same-requisition route and a supported offline mapping. The other two Scatec cases with verified routes stayed in review pending case-specific adjudication. |
+| EBRD rechecks | The two returning cases retained their IDs, source and evidence revisions. Each observation appended a new record bound to its actual predecessor. Both Apply blocks remained. |
+| Pause, resume and replay | Paused before proposal submission, resumed with the identical input and one exact offline adjudication, and reran with the same report. The two first-day receipts and prior proposed batch remained readable. Day two recorded three exact receipts. |
+| Morning gate, 2 December at 07:05 Zurich time | Zero proposed entries. The included Scatec case's source and exact Apply checks were just under 30 hours old and exceeded the 24-hour freshness window. Its eligibility receipt still requires separate publication approval. |
+
+The staged catalogue and selected pointer stayed unchanged. Both days were completed in the same restored ledger and a new private logical archive preserves both. The raw input, report and backup remain in the restricted rehearsal workspace. The replay recorded zero owner labels and made zero live inference calls. The synthetic second-day suite separately exercises altered duties, an elapsed deadline, failed-source preservation and a current morning entry held for separate approval. The real second day confirms unchanged EBRD evidence and aged verification. It provides no model accuracy estimate. [Synthetic rehearsal](https://github.com/Propex1/africa-career-desk/actions/runs/46542260762)
 
 ## Stop and recover
 

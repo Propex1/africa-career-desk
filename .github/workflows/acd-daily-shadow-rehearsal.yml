@@ -44,8 +44,8 @@ jobs:
           git config user.name 'ACD shadow rehearsal'
           git config user.email 'shadow-rehearsal@example.invalid'
           candidate=$(git rev-parse HEAD)
-          discovery=1149dac436ca3d1932c47b7fca1be736cde33d5b
-          editorial=30d50ec281a8b70fec28aa6495eae658c47402d8
+          discovery=b0b1aa6b21535fab6ba9906b0d7bccdbee4e1f88
+          editorial=c8a2b1f00aaad744586d92754481162b3baf7981
           git fetch --no-tags origin "$discovery" "$editorial"
           for ref in "$discovery" "$editorial"; do
             tree=$(git merge-tree --write-tree "$candidate" "$ref")
