@@ -34,8 +34,8 @@ test("normalizes URLs and cautious duplicate keys", () => {
 });
 
 test("included employers have stable explicit batches without reshuffling", () => {
-  assert.equal(employerRegistry.employers.length, 376);
-  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7, 20, 16, 20, 5, 20, 20, 20, 20, 18, 4]);
+  assert.equal(employerRegistry.employers.length, 390);
+  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7, 20, 16, 20, 5, 20, 20, 20, 20, 18, 18]);
   assert.equal(new Set(batches.flatMap((batch) => batch.employerIds)).size, employerRegistry.employers.length);
   assert.equal(BATCH_SIZE, 20);
   assert.deepEqual(batches.find((batch) => batch.id === "batch-08")?.employerIds.slice(0, 2), [
@@ -55,6 +55,17 @@ test("Batch 11 prepares manual ATS handoffs without enabling unattended discover
   const norfund = employerRegistry.employers.find((employer) => employer.workbookId === 52)!;
   assert.equal(norfund.otherVerifiedSources.find((source) => source.id === "norfund-careers")?.required, false);
   assert.ok(norfund.otherVerifiedSources.some((source) => source.url === norfund.careersUrl && source.required));
+});
+
+test("Batch 21 prepares the Fedgroup ATS and preserves the catalogue's Vodafone Egypt identity", () => {
+  const { task } = prepareResearchBatch(process.cwd(), { batchId: "batch-21", dryRun: true });
+  const fedgroup = task.employers.find((employer) => employer.id === "employer-440-fedgroup-financial-holdings");
+  const vodacom = task.employers.find((employer) => employer.id === "employer-222-vodacom");
+  assert.ok(fedgroup?.sources.some((source) => source.type === "official_ats" && source.url === "https://applybe.com/fedgroup/search/results/all/1"));
+  assert.ok(vodacom?.aliases.includes("Vodafone Egypt"));
+  assert.ok(vodacom?.sources.some((source) => source.type === "official_ats" && source.url && new URL(source.url).searchParams.get("filter_country") === "Egypt"));
+  const ids = new Set(task.selectedEmployerIds);
+  assert.ok(sources.filter((source) => ids.has(source.employerId)).every((source) => !source.active));
 });
 
 test("Phase 2 reuses catalogue IDs and keeps Enko's related entities under one research record", () => {
@@ -262,8 +273,8 @@ test("Batch 10 adds exactly eleven Egypt identities with no new collisions and p
   assert.equal(batch.employerIds.length, 23);
   assert.deepEqual(batch.employerIds.slice(12), added.map((employer) => employer.id));
   assert.doesNotThrow(validateBatches);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 376);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 376);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 390);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 390);
   const normalizeAlias = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   // Explicitly accepted baseline identities; Egypt must introduce no additional collision.
   const inherited = [
@@ -625,7 +636,7 @@ test("research batches overview is read-only and shows pilot metrics with honest
     const preserved = baseline.addVacancy(baselineRun, { sourceKey: "preserved", employerId: "pula", sourceId: "pula-bamboohr", title: "Preserved review", applicationRouteStatus: "available", sourceUrl: "https://example.test", sourceType: "fixture", evidence: "fixture", discoveredAt: "2026-08-29T12:00:00.000Z" }, { outcome: "borderline", section: "Job", confidence: 0.5, reasons: ["fixture"], missingFields: [], blocking: false });
     baseline.completeRun(baselineRun); baseline.decide(preserved, "deferred", {});
     const empty = baseline.researchBatchesOverview();
-    assert.equal(empty.totalEmployers, 376); assert.equal(empty.totalBatches, 21); assert.equal(empty.batches.length, batches.length);
+    assert.equal(empty.totalEmployers, 390); assert.equal(empty.totalBatches, 21); assert.equal(empty.batches.length, batches.length);
     const newBatch = empty.batches.find((batch) => batch.id === "batch-09");
     assert.ok(newBatch);
     assert.equal(newBatch.employerCount, 20); assert.equal(newBatch.firmsExpected, 20); assert.equal(newBatch.firmsChecked, 0);

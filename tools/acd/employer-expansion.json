@@ -5489,6 +5489,462 @@
       "manualReviewNotes": "Group reporting identifies the AMMC-approved fund manager and its agriculture and energy efficiency mandates. Watch official group announcements fortnightly and require Attijari Capital Management on each role. Preserve the separate Attijari Finances Corp identity.",
       "workbookId": 87,
       "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-440-fedgroup-financial-holdings",
+      "displayName": "Fedgroup Financial Holdings",
+      "aliases": [
+        "Fedgroup",
+        "Fedgroup Alternative Asset Management"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "careersUrl": "https://www.fedgroup.co.za/careers/vacancies",
+      "atsProvider": "Applybe",
+      "googleQueries": [
+        "Fedgroup Financial Holdings South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-440-fedgroup-financial-holdings-ats",
+          "type": "official_ats",
+          "url": "https://applybe.com/fedgroup/search/results/all/1",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-440-fedgroup-financial-holdings-official-context",
+          "type": "official_careers",
+          "url": "https://www.fedgroup.co.za/careers/vacancies",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official ATS listing and one exact application route verified; manual, partial detail coverage.",
+      "manualReviewNotes": "Employer-linked Applybe board exposed five postings on page 1 of 1. Fed55 detail and role-specific form were readable. Three cards explicitly name partner Matriarch. Attribute each posting before review.",
+      "workbookId": 148,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-441-granate-asset-management",
+      "displayName": "Granate Asset Management",
+      "aliases": [
+        "Granate AM"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "careersUrl": "https://www.granate.co.za/careers",
+      "googleQueries": [
+        "Granate Asset Management South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-441-granate-asset-management-careers",
+          "type": "official_careers",
+          "url": "https://www.granate.co.za/careers",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official careers page with an explicit empty state; manual coverage.",
+      "manualReviewNotes": "Careers page explicitly shows no current vacancies and offers a general CV mailbox. Record the visible empty notice separately from speculative applications.",
+      "workbookId": 149,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-442-oasis-group-holdings",
+      "displayName": "Oasis Group Holdings",
+      "aliases": [
+        "Oasis Crescent"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "careersUrl": "https://www.oasis.co.za/current-vacancies",
+      "googleQueries": [
+        "Oasis Group Holdings South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-442-oasis-group-holdings-careers",
+          "type": "official_careers",
+          "url": "https://www.oasis.co.za/current-vacancies",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official group role profiles and shared application mailbox; freshness and entity unverified.",
+      "manualReviewNotes": "Group page links investment and accounting job profiles and directs applications to a shared mailbox. Exact hiring entity, dates and vacancy-specific application status remain unverified. Treat profiles as leads.",
+      "workbookId": 152,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-222-vodacom",
+      "displayName": "Vodacom",
+      "aliases": [
+        "Vodacom Group",
+        "Vodafone Egypt",
+        "Vodafone Egypt (Vodacom Group)"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "Egypt / Africa-focused",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "careersUrl": "https://careers.vodafone.com/egypt/",
+      "googleQueries": [
+        "Vodacom Egypt / Africa-focused official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-222-vodacom-ats",
+          "type": "official_ats",
+          "url": "https://jobs.vodafone.com/careers?filter_country=Egypt&sort_by=timestamp&start=0",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-222-vodacom-official-context",
+          "type": "official_careers",
+          "url": "https://careers.vodafone.com/egypt/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official Egypt careers and country-filtered ATS located; manual review of mixed entities.",
+      "manualReviewNotes": "Reuse employer-222-vodacom from the catalogue for Egypt. The official group page links Vodafone recruiting. The country-filtered board is a mixed, client-rendered source. Confirm Vodafone Egypt versus VOIS and Africa remit on each exact posting.",
+      "workbookId": 168,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-443-cytonn-asset-managers",
+      "displayName": "Cytonn Asset Managers",
+      "aliases": [
+        "Cytonn Asset Managers Limited",
+        "CAML"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P3",
+      "batchId": "batch-21",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "careersUrl": "https://careers.cytonn.com/",
+      "googleQueries": [
+        "Cytonn Asset Managers Kenya official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-443-cytonn-asset-managers-careers",
+          "type": "official_careers",
+          "url": "https://careers.cytonn.com/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-443-cytonn-asset-managers-official-context",
+          "type": "other_verified",
+          "url": "https://cytonn.com/solutions/asset-managers",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Indexed group careers displayed an empty state; direct render and affiliate coverage unverified.",
+      "manualReviewNotes": "The group identifies CAML as its regulated affiliate. An indexed render showed an empty state and the direct render omitted the vacancy widget. Affiliate coverage and a CAML hiring example remain unverified.",
+      "workbookId": 221,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-444-cadiz-asset-management",
+      "displayName": "Cadiz Asset Management",
+      "aliases": [
+        "Cadiz Funds"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "Cadiz Asset Management South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-444-cadiz-asset-management-business",
+          "type": "other_verified",
+          "url": "https://cadiz.co.za/about-us/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "Official asset manager and group information corroborate the investment business membership in Spirit Invest's investment group. Watch official announcements and confirm the legal employer.",
+      "workbookId": 145,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-445-rezco-collective-investments",
+      "displayName": "Rezco Collective Investments",
+      "aliases": [
+        "Rezco Collective Investments Ltd"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "Rezco Collective Investments South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-445-rezco-collective-investments-business",
+          "type": "other_verified",
+          "url": "https://rezco.com/about",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "The official site identifies Rezco Collective Investments Ltd as a distinct collective-investment manager. Watch group announcements for the proposed management-company transfer and require exact hiring attribution.",
+      "workbookId": 156,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-446-trialpha-investment-management",
+      "displayName": "TriAlpha Investment Management",
+      "aliases": [
+        "TriAlpha Investment Management (Pty) Ltd"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "TriAlpha Investment Management South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-446-trialpha-investment-management-business",
+          "type": "other_verified",
+          "url": "https://trialpha.co.za/overview/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "The official site identifies the South African investment management business and its investment strategies. A dedicated hiring source remains unverified.",
+      "workbookId": 157,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-447-creation-capital-services",
+      "displayName": "Creation Capital Services",
+      "aliases": [
+        "Creation Capital",
+        "Creation Capital Services (Pty) Ltd"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P3",
+      "batchId": "batch-21",
+      "geography": "South Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "Creation Capital Services South Africa official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-447-creation-capital-services-business",
+          "type": "other_verified",
+          "url": "https://creation-capital.com/about-us/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "The official site identifies the licensed South African private-credit manager and its business. Monitor employer announcements. Current hiring route remains unverified.",
+      "workbookId": 225,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-448-fidelity-securities-ghana",
+      "displayName": "Fidelity Securities Ghana",
+      "aliases": [
+        "Fidelity Securities Limited",
+        "Fidelity Asset Management Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "Ghana",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "Fidelity Securities Ghana Ghana official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-448-fidelity-securities-ghana-business",
+          "type": "other_verified",
+          "url": "https://www.fidelitysecuritieslimited.com.gh/about-us/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "The company records its former Fidelity Asset Management name and separate entity within Fidelity Group. The bank's Oracle board has unverified coverage of the securities subsidiary.",
+      "workbookId": 108,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-449-ifs-capital-management-ghana",
+      "displayName": "IFS Capital Management Ghana",
+      "aliases": [
+        "IFS Capital Management Ltd."
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "Ghana",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "IFS Capital Management Ghana Ghana official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-449-ifs-capital-management-ghana-business",
+          "type": "other_verified",
+          "url": "https://www.ifscapitalgh.com/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "The Ghana company describes pension and investment management. The corporate site and SEC should be checked for dated notices. Current vacancy route remains unverified.",
+      "workbookId": 110,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-450-alp-reit-management",
+      "displayName": "ALP REIT Management",
+      "aliases": [
+        "ALP REIT Management Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "ALP REIT Management Kenya official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-450-alp-reit-management-business",
+          "type": "other_verified",
+          "url": "https://www.alp.africa/investor-relations",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "Kenya CMA identifies the licensed manager and ALP's issuer site covers the industrial REIT. Watch official group notices and attribute only roles with evidence of the actual hiring entity.",
+      "workbookId": 118,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-451-alphavest-asset-management",
+      "displayName": "AlphaVest Asset Management",
+      "aliases": [
+        "ALPHAVEST ASSET MANAGEMENT"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "AlphaVest Asset Management Morocco official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-451-alphavest-asset-management-business",
+          "type": "other_verified",
+          "url": "https://www.alphavest.ma/qui-sommes-nous/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "AMMC corroborates the regulated Moroccan fund manager and names AlphaVest Investment Management as majority owner. Keep separate from the existing AlphaVest Capital private-equity identity. Check the named employer on group notices.",
+      "workbookId": 130,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-452-sgi-global-capital-mali",
+      "displayName": "SGI Global Capital Mali",
+      "aliases": [
+        "SGI Global Capital"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-21",
+      "geography": "Mali",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": [
+        "SGI Global Capital Mali Mali official careers recruitment recrutement"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-452-sgi-global-capital-mali-business",
+          "type": "other_verified",
+          "url": "https://www.sgiglobalcapital.com/a-propos/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer evidence corroborated; hiring route unverified.",
+      "manualReviewNotes": "The official brokerage site identifies SGI Global Capital in Mali. Monitor official announcements in French. Confirm exact company and avoid a collision with SGI Mali.",
+      "workbookId": 192,
+      "workbookSource": "Employer Prospects"
     }
   ],
   "updates": {
