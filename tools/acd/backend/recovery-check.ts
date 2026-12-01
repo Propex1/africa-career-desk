@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Pool } from "pg";
 import type { ClassificationProposal } from "../../../src/contracts/acd-v2.ts";
+import { dailyShadowReport } from "./daily-shadow.ts";
 import { editorialWorkflow } from "./editorial.ts";
 import { localPool } from "./local.ts";
 import { postgresProposalStore } from "./storage.ts";
@@ -12,7 +13,7 @@ const preserved = [
   "url_aliases", "source_vacancies", "classification_proposals", "active_snapshot", "taxonomy_registry", "snapshot_syncs",
   "editorial_discoveries", "editorial_discovery_revisions", "editorial_proposals", "editorial_decisions",
   "sqlite_recovery_archives", "sqlite_recovery_rows", "shadow_cycle_attempts", "editorial_inference_claims",
-  "daily_shadow_runs", "daily_shadow_items", "daily_shadow_inference_control",
+  "daily_shadow_runs", "daily_shadow_items", "daily_shadow_inference_control", "daily_shadow_morning_checks",
 ] as const;
 
 async function catalogueDigest(pool: Pool) {
@@ -91,6 +92,19 @@ test("restored Phase 2 catalogue, audit data and privileges", async t => {
     const unboundEditor = await restrictedLogin(restored, "acd_phase3_editor", undefined, restoreUrl);
     logins.push(unboundEditor);
     await assert.rejects(editorialWorkflow(unboundEditor.pool).queue(null), { code: "42501" });
+    if (before.digests.some(row => row.table === "daily_shadow_morning_checks")) {
+      for (const { pool } of [reader, history, proposer, unboundEditor]) {
+        await assert.rejects(pool.query("SELECT * FROM acd.daily_shadow_morning_checks"), { code: "42501" });
+      }
+      const { rows: days } = await restored.query<{ day: string }>(
+        "SELECT DISTINCT day::text AS day FROM acd.daily_shadow_morning_checks ORDER BY day",
+      );
+      for (const { day } of days) {
+        const asOf = new Date(day + "T07:10:00Z");
+        asOf.setUTCDate(asOf.getUTCDate() + 1);
+        assert.deepEqual(await dailyShadowReport(restored, day, asOf), await dailyShadowReport(source, day, asOf));
+      }
+    }
     const { rows: [decision] } = await restored.query<{ case_id: string; actor_id: string; id: string }>(
       "SELECT case_id, actor_id, id FROM acd.editorial_decisions LIMIT 1",
     );

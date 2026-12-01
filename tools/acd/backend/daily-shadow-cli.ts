@@ -1,15 +1,16 @@
 import { readFile } from "node:fs/promises";
 import * as registry from "../registry.ts";
 import {
-  abortDailyShadow, dailyShadowReport, runDailyShadow, setDailyInferencePause, type SourceCheck,
+  abortDailyShadow, dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, setDailyInferencePause,
+  type ShadowMorningCheck, type SourceCheck,
 } from "./daily-shadow.ts";
 import { localPool } from "./local.ts";
 import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 
 async function main() {
   const [command, subject, reason, ...extra] = process.argv.slice(2);
-  if (!subject || extra.length || !["collect", "report", "abort", "pause", "resume"].includes(command)) {
-    throw new Error("Usage: daily-shadow-cli.ts collect FILE [--policy] | report DAY | abort DAY REASON | pause REASON | resume REASON");
+  if (!subject || extra.length || !["collect", "morning-check", "report", "abort", "pause", "resume"].includes(command)) {
+    throw new Error("Usage: daily-shadow-cli.ts collect FILE [--policy] | morning-check FILE | report DAY | abort DAY REASON | pause REASON | resume REASON");
   }
   const storage = localPool();
   try {
@@ -25,6 +26,12 @@ async function main() {
       case "report":
         console.log(JSON.stringify(await dailyShadowReport(storage, subject), null, 2));
         break;
+      case "morning-check": {
+        if (reason) throw new Error("Supply one morning check file");
+        const check = JSON.parse(await readFile(subject, "utf8")) as ShadowMorningCheck;
+        console.log(JSON.stringify(await recordDailyShadowMorningCheck(storage, check, registry)));
+        break;
+      }
       case "abort":
         await abortDailyShadow(storage, subject, reason);
         break;

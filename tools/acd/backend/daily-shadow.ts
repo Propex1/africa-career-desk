@@ -18,6 +18,47 @@ export interface SourceCheck {
   sourceReviews?: readonly ShadowSourceReview[];
 }
 
+type MorningOutcome = "verified" | "failed" | "unknown" | "conflicting" | "closed" | "expired";
+
+interface MorningBinding {
+  revisionId: string;
+  sourceRevision: string;
+  evidenceRevision: string;
+  recordRevision: string;
+  proposalSetRevision: string;
+  proposalId: string | null;
+  editorialDecisionId: string | null;
+}
+
+/** The trusted operator supplies the actual checks of the official posting and Apply route. */
+export interface ShadowMorningCheck extends MorningBinding {
+  day: string;
+  caseId: string;
+  checkKey: string;
+  sourceId: string;
+  sourceVacancyKey: string;
+  requisitionId: string;
+  checkedAt: string;
+  outcome: MorningOutcome;
+  reason: string;
+  verification?: {
+    sourceCheckedAt: string;
+    applyCheckedAt: string;
+    sourceUrl: string;
+    applyUrl: string;
+    requisitionId: string;
+    contentHash: string;
+    deadline: string | null;
+  };
+}
+
+interface MorningReceipt {
+  outcome: MorningOutcome;
+  requiresCurrentReview: boolean;
+  attestation: ShadowMorningCheck;
+  recordedAt: string;
+}
+
 type Registry = { employers: readonly Employer[]; sources: readonly Source[] };
 type Outcome = "accepted" | "excluded" | "review" | "blocked";
 
@@ -59,6 +100,10 @@ function https(value: string | undefined) {
   } catch {
     return false;
   }
+}
+
+function collectedText(title: string, location: string | null | undefined, description: string | undefined) {
+  return [title, location, description].filter(Boolean).join("\n\n");
 }
 
 function identityKeys(handoff: CollectionHandoff) {
@@ -103,7 +148,7 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       const { vacancy } = handoff;
       const observation = result.observations.find(row => row.sourceVacancyKey === vacancy.sourceKey);
       // Agent D's monitoringResult hashes this exact text from the same raw vacancy.
-      const text = [vacancy.title, vacancy.location, vacancy.description].filter(Boolean).join("\n\n");
+      const text = collectedText(vacancy.title, vacancy.location, vacancy.description);
       if (!observation || vacancy.sourceId !== source.id || vacancy.employerId !== source.employerId
         || observation.sourceUrl !== vacancy.sourceUrl || observation.fetchedAt !== vacancy.discoveredAt
         || observation.sourceText !== text || observation.contentHash !== createHash("sha256").update(text).digest("hex")
@@ -363,8 +408,17 @@ interface ReportRow {
   source_review: ShadowSourceReview | null;
   captured_title: string;
   captured_source_url: string;
+  captured_location: string | null;
+  capture: { discoveredAt: string; description?: string; requisitionId?: string;
+    officialDeadline?: string; employerId: string; registrySourceUrl: string } | null;
+  source_id: string;
+  source_key: string;
   current_decision_id: string | null;
+  decision_proposal_id: string | null;
   publication_readiness: string;
+  morning_check: MorningReceipt | null;
+  last_negative_check: Date | null;
+  requires_current_review: boolean | null;
   decisions: {
     id: string; actorId: string; at: string; request: {
       action: string; eligibility: string; reason: string;
@@ -379,21 +433,124 @@ const reportQuery = "SELECT i.case_id, i.outcome, i.reason, i.inference_status, 
   + " s.payload->>'deadlineDate' AS deadline, s.source_revision, s.evidence_revision, s.record_revision,"
   + " s.set_revision AS proposal_set_revision, i.proposal_id, p.envelope AS proposal,"
   + " i.policy_route, i.source_review, r.payload#>>'{classificationInput,title}' AS captured_title,"
-  + " r.payload#>>'{classificationInput,sourceUrl}' AS captured_source_url,"
-  + " s.decision_id AS current_decision_id, s.publication_readiness,"
-  + " coalesce(feedback.decisions, '[]'::jsonb) AS decisions"
+  + " r.payload#>>'{classificationInput,sourceUrl}' AS captured_source_url, r.payload->>'locationDisplay' AS captured_location,"
+  + " r.payload->'provenance' AS capture, d.source_id, d.source_key,"
+  + " s.decision_id AS current_decision_id, decision.proposal_id AS decision_proposal_id, s.publication_readiness,"
+  + " coalesce(feedback.decisions, '[]'::jsonb) AS decisions, refresh.receipt AS morning_check,"
+  + " negatives.checked_at AS last_negative_check, negatives.requires_review AS requires_current_review"
   + " FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs run USING (day)"
   + " JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id"
   + " JOIN acd.editorial_discoveries d ON i.case_id='discovery:'||d.id"
   + " JOIN acd.editorial_state s ON s.id = i.case_id"
   + " LEFT JOIN acd.editorial_proposals p ON p.id=i.proposal_id"
+  + " LEFT JOIN acd.editorial_decisions decision ON decision.id=s.decision_id"
   + " LEFT JOIN LATERAL (SELECT jsonb_agg(jsonb_build_object("
   + "  'id', e.id, 'actorId', e.actor_id, 'at', e.recorded_at, 'request', e.request, 'result', e.result,"
   + "  'proposalId', e.proposal_id, 'previousDecisionId', e.previous_id, 'originalPrediction', original.envelope)"
   + "  ORDER BY e.recorded_at,e.id) AS decisions"
   + "  FROM acd.editorial_decisions e JOIN acd.editorial_proposals original ON original.id=e.proposal_id"
   + "  WHERE e.case_id=i.case_id AND e.recorded_at >= run.created_at) feedback ON true"
-  + " WHERE i.day=$1 ORDER BY i.case_id";
+  + " LEFT JOIN LATERAL (SELECT jsonb_build_object('outcome', m.outcome, 'attestation', m.attestation,"
+  + "  'requiresCurrentReview', m.requires_current_review, 'recordedAt', m.recorded_at) AS receipt"
+  + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.case_id=i.case_id"
+  + "  ORDER BY m.checked_at DESC, (m.outcome <> 'verified') DESC, m.check_key DESC LIMIT 1) refresh ON true"
+  + " LEFT JOIN LATERAL (SELECT max(m.checked_at) AS checked_at, bool_or(m.requires_current_review) AS requires_review"
+  + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.case_id=i.case_id AND m.outcome <> 'verified') negatives ON true"
+  + " WHERE i.day=$1";
+
+function isCurrent(row: ReportRow) {
+  return row.revision_id === row.current_revision && row.same_proposals;
+}
+
+function morningBinding(row: ReportRow): MorningBinding {
+  return { revisionId: row.revision_id, sourceRevision: row.source_revision, evidenceRevision: row.evidence_revision,
+    recordRevision: row.record_revision, proposalSetRevision: row.proposal_set_revision,
+    proposalId: row.decision_proposal_id ?? row.proposal_id, editorialDecisionId: row.current_decision_id };
+}
+
+function matchesMorningBinding(check: ShadowMorningCheck, row: ReportRow) {
+  const expected = morningBinding(row);
+  return (Object.keys(expected) as (keyof MorningBinding)[]).every(key => check[key] === expected[key]);
+}
+
+export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMorningCheck, registry: Registry, now = new Date()) {
+  const checkKey = checkedReason(check.checkKey);
+  checkedReason(check.reason);
+  const checkedAt = timestamp(check.checkedAt);
+  if (checkKey !== check.checkKey || checkedAt > now || !/^\d{4}-\d\d-\d\d$/.test(check.day)
+    || !/^discovery:[a-f0-9-]{36}$/.test(check.caseId)
+    || !["verified", "failed", "unknown", "conflicting", "closed", "expired"].includes(check.outcome)
+    || Boolean(check.verification) !== (check.outcome === "verified")) {
+    throw new Error("Supply a dated check of the exact discovery and its actual source and Apply result");
+  }
+  return serial(storage, () => transaction(storage, async tx => {
+    const { rows: [prior] } = await tx.query<Pick<MorningReceipt, "outcome" | "attestation">>(
+      `SELECT outcome, attestation FROM acd.daily_shadow_morning_checks
+       WHERE day=$1 AND case_id=$2 AND check_key=$3`, [check.day, check.caseId, checkKey],
+    );
+    if (prior) {
+      if (jsonHash(prior.attestation) !== jsonHash(check)) throw new Error("Morning check key reused with conflicting evidence");
+      return { disposition: "already-exists" as const, outcome: prior.outcome };
+    }
+    await tx.query("SELECT acd.lock_editorial_case($1)", [check.caseId]);
+    const { rows: [run] } = await tx.query<{ state: string }>("SELECT state FROM acd.daily_shadow_runs WHERE day=$1", [check.day]);
+    if (run?.state !== "complete") throw new Error("Morning checks require a completed shadow run");
+    const { rows: [row] } = await tx.query<ReportRow>(reportQuery + " AND i.case_id=$2", [check.day, check.caseId]);
+    if (!row || !isCurrent(row) || !matchesMorningBinding(check, row)) {
+      throw new Error("Morning check does not match the current case, revision, proposal set and decision of the sealed run");
+    }
+    const { capture } = row;
+    const source = registry.sources.find(item => item.id === row.source_id);
+    if (!capture?.requisitionId?.trim() || check.requisitionId !== capture.requisitionId
+      || check.sourceId !== row.source_id || check.sourceVacancyKey !== row.source_key
+      || !source || source.url !== capture.registrySourceUrl || source.employerId !== capture.employerId
+      || !["official_ats", "official_careers"].includes(source.type) || checkedAt < row.checked_at) {
+      throw new Error("Morning check does not match the registered official posting and requisition");
+    }
+    let outcome = check.outcome;
+    let requiresReview = check.outcome === "closed" || check.outcome === "expired";
+    if (check.verification) {
+      const proof = check.verification;
+      const sourceAt = timestamp(proof.sourceCheckedAt);
+      const applyAt = timestamp(proof.applyCheckedAt);
+      if ([sourceAt, applyAt].some(at => at < row.checked_at)
+        || checkedAt.getTime() !== Math.max(sourceAt.getTime(), applyAt.getTime())
+        || !https(proof.sourceUrl) || !https(proof.applyUrl) || !/^[a-f0-9]{64}$/.test(proof.contentHash)
+        || !(proof.deadline === null || (typeof proof.deadline === "string" && publicationDay(proof.deadline) !== null))) {
+        throw new Error("Invalid source or Apply proof or check time");
+      }
+      const text = collectedText(row.captured_title, row.captured_location, capture.description);
+      if (proof.sourceUrl !== row.captured_source_url || proof.applyUrl !== row.apply_url
+        || proof.requisitionId !== capture.requisitionId || proof.deadline !== (capture.officialDeadline ?? null)
+        || proof.contentHash !== createHash("sha256").update(text).digest("hex")) {
+        outcome = "conflicting";
+        requiresReview = true;
+      }
+    }
+    await tx.query(`INSERT INTO acd.daily_shadow_morning_checks(day, case_id, check_key, checked_at, outcome, requires_current_review, attestation)
+      VALUES($1,$2,$3,$4,$5,$6,$7)`, [check.day, check.caseId, checkKey, checkedAt, outcome, requiresReview, check]);
+    return { disposition: "created" as const, outcome };
+  }));
+}
+
+function hasFreshMorningEvidence(row: ReportRow, now: Date) {
+  const fresh = (value: string | Date | undefined) => {
+    const age = now.getTime() - (value instanceof Date ? value.getTime() : Date.parse(value ?? ""));
+    return age >= 0 && age < 86_400_000;
+  };
+  if (row.morning_check) {
+    const { outcome, attestation } = row.morning_check;
+    const proof = attestation.verification;
+    const negativeAt = row.last_negative_check?.getTime() ?? -Infinity;
+    return outcome === "verified" && !row.requires_current_review && matchesMorningBinding(attestation, row) && !!proof
+      && fresh(proof.sourceCheckedAt) && fresh(proof.applyCheckedAt)
+      && Date.parse(proof.sourceCheckedAt) > negativeAt && Date.parse(proof.applyCheckedAt) > negativeAt;
+  }
+  const review = row.source_review;
+  return fresh(row.checked_at) && fresh(row.capture?.discoveredAt) && fresh(review?.checkedAt)
+    && review?.identity === "confirmed" && review.availability === "active" && !review.conflictingEvidence
+    && review.sourceUrl === row.captured_source_url && review.verifiedApplyUrl === row.apply_url;
+}
 
 export function dailyShadowReport(storage: Pool, day: string, now = new Date()) {
   return serial(storage, async client => {
@@ -401,8 +558,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
       state: string; policy_version: string | null; source_checks: { observations: number; outcome: string }[]; abort_reason: string | null;
     }>("SELECT state, policy_version, source_checks, abort_reason FROM acd.daily_shadow_runs WHERE day=$1", [day]);
     if (!run) throw new Error("No shadow run for that day");
-    const { rows } = await client.query<ReportRow>(reportQuery, [day]);
-    const current = (row: ReportRow) => row.revision_id === row.current_revision && row.same_proposals;
+    const { rows } = await client.query<ReportRow>(reportQuery + " ORDER BY i.case_id", [day]);
     const local = localTime(now);
     const evening = run.state !== "aborted" && ((local.day === day && local.hour >= 18)
       || (local.day === nextDay(day) && local.hour < 7));
@@ -410,7 +566,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     const queue = rows.filter(row => {
       if (["unavailable", "expired"].includes(row.publication_readiness)) return false;
       if (row.outcome === "blocked") return row.reason === "unverified-official-application";
-      if (!current(row)) return true;
+      if (!isCurrent(row)) return true;
       return row.outcome === "review" && ["requires-editorial-review", "on-hold", "requires-source-verification"]
         .includes(row.publication_readiness);
     });
@@ -420,28 +576,23 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
       const human = row.decisions.find(decision => decision.id === row.current_decision_id);
       const eligibility = human?.request.eligibility;
       // Count explicit judgements on the same observed revision and proposal set.
-      if (current(row) && human?.proposalId === row.policy_route?.proposalId && ["accepted", "excluded"].includes(row.outcome)
+      if (isCurrent(row) && human?.proposalId === row.policy_route?.proposalId && ["accepted", "excluded"].includes(row.outcome)
         && ["in-scope", "outside-future-scope"].includes(eligibility ?? "")
         && ["accept", "correct", "reject"].includes(human?.request.action ?? "")) {
         sample.reviewed++;
         if (row.outcome === "accepted" && eligibility === "outside-future-scope") sample.falseInclusions++;
         if (row.outcome === "excluded" && eligibility === "in-scope") sample.falseExclusions++;
       }
-      const age = now.getTime() - row.checked_at.getTime();
-      if (!morning || !current(row) || row.outcome === "blocked" || !row.available || !https(row.apply_url ?? undefined)
-        || (row.deadline && row.deadline < local.day) || age < 0 || age >= 24 * 60 * 60 * 1000) continue;
+      if (!morning || !isCurrent(row) || row.outcome === "blocked" || !row.available || !https(row.apply_url ?? undefined)
+        || (row.deadline && row.deadline < local.day) || !hasFreshMorningEvidence(row, now)) continue;
 
       const editorial = row.publication_readiness === "requires-separate-publication-approval";
-      const reviewedAge = row.source_review ? now.getTime() - Date.parse(row.source_review.checkedAt) : NaN;
       const automatic = !row.current_decision_id && row.outcome === "accepted" && !row.legal_required && !row.conflicting
         && row.policy_route?.publicationReadiness === "requires-separate-approval"
         && row.policy_route.recordRevision === row.record_revision
-        && row.source_review?.verifiedApplyUrl === row.apply_url && reviewedAge >= 0 && reviewedAge < 86_400_000
         && row.proposal?.proposal.result.kind === "mapped";
       if (!editorial && !automatic) continue;
-      publish.push({ caseId: row.case_id, revisionId: row.revision_id, sourceRevision: row.source_revision,
-        evidenceRevision: row.evidence_revision, recordRevision: row.record_revision, proposalSetRevision: row.proposal_set_revision,
-        proposalId: human?.proposalId ?? row.proposal_id, editorialDecisionId: row.current_decision_id, applyUrl: row.apply_url,
+      publish.push({ caseId: row.case_id, ...morningBinding(row), applyUrl: row.apply_url,
         decision: editorial ? "editorial" : "automatic", state: "requires-separate-publication-approval" });
     }
     const routing = { accepted: 0, excluded: 0, review: 0, blocked: 0 };
@@ -454,7 +605,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     }
     const policyRoutes = rows.flatMap(row => row.policy_route ? [row.policy_route] : []);
     const samplingPacket = (Object.keys(routing) as Outcome[]).map(outcome => {
-      const cohort = rows.filter(row => row.outcome === outcome && current(row));
+      const cohort = rows.filter(row => row.outcome === outcome && isCurrent(row));
       const candidates = cohort.sort((left, right) =>
         left.captured_source_url.localeCompare(right.captured_source_url) || left.case_id.localeCompare(right.case_id))
         .slice(0, 3).map(row => ({
@@ -466,13 +617,19 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     return {
       mode: "shadow" as const, day, state: run.state, abortReason: run.abort_reason, policyVersion: run.policy_version,
       observed: run.source_checks.reduce((total, check) => total + check.observations, 0),
-      sourceChecks: run.source_checks, routing, blockers, staleCases: rows.filter(row => !current(row)).length, inference, pauseReason: await latestPause(client), sample,
+      sourceChecks: run.source_checks, routing, blockers, staleCases: rows.filter(row => !isCurrent(row)).length, inference, pauseReason: await latestPause(client), sample,
+      latestMorningChecks: rows.flatMap(row => row.morning_check ? [{ ...row.morning_check,
+        caseRequiresCurrentReview: row.requires_current_review === true }] : []),
+      morningCheckTargets: run.state === "complete" ? rows.flatMap(row => isCurrent(row) && row.outcome !== "blocked"
+        && row.available && row.capture?.requisitionId ? [{ caseId: row.case_id, ...morningBinding(row),
+          sourceId: row.source_id, sourceVacancyKey: row.source_key, requisitionId: row.capture.requisitionId,
+          sourceUrl: row.captured_source_url, applyUrl: row.apply_url }] : []) : [],
       policyRoutes, samplingPacket,
       feedback: rows.flatMap(row => row.decisions.map(decision => ({
         caseId: row.case_id, prediction: row.proposal, route: row.outcome, routeReason: row.reason, ...decision,
       }))),
       eveningReview: evening ? queue.map(row => ({ caseId: row.case_id,
-        reason: current(row) ? row.reason : "case-or-proposals-changed" })) : [],
+        reason: isCurrent(row) ? row.reason : "case-or-proposals-changed" })) : [],
       proposedMorningBatch: publish,
     };
   });

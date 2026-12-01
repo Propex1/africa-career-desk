@@ -7,7 +7,8 @@ import * as registry from "../registry.ts";
 import type { CollectionResult } from "../collectors.ts";
 import type { Source } from "../types.ts";
 import { migrate } from "./database.ts";
-import { abortDailyShadow, dailyShadowReport, runDailyShadow, setDailyInferencePause, type SourceCheck } from "./daily-shadow.ts";
+import { abortDailyShadow, dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, setDailyInferencePause,
+  type ShadowMorningCheck, type SourceCheck } from "./daily-shadow.ts";
 import { loadShadowEditorialPolicy, type ShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
 import { editorialWorkflow, type EditorialEnvelope, type EditorialInput } from "./editorial.ts";
@@ -84,10 +85,11 @@ test("daily shadow routes evidence, records review and holds every morning propo
 
   const day = dayAt(0);
   const tomorrow = dayAt(1);
-  const checkedAt = day + "T16:00:00Z";
+  const checkedAt = day + "T07:00:00Z";
   const evening = new Date(day + "T18:10:00Z");
   const night = new Date(tomorrow + "T02:00:00Z");
   const morning = new Date(tomorrow + "T07:10:00Z");
+  const earlyMorning = new Date(tomorrow + "T06:30:00Z");
   const prefix = "daily-" + randomUUID();
   function vacancy(title: string, changes: Partial<CollectionHandoff> = {}): CollectionHandoff {
     const key = prefix + "-" + title;
@@ -152,11 +154,12 @@ test("daily shadow routes evidence, records review and holds every morning propo
   const expiring = vacancy("Deadline today");
   expiring.vacancy.deadline = day;
   const legal = vacancy("Investment Legal", { investmentLegalReview: true });
+  const unconfirmed = vacancy("Unconfirmed route");
   const excluded = vacancy("Out of scope");
   const catalogueDuplicate = vacancy("Already catalogued");
   const failed = bundle([], inaccessible);
   const checks = [bundle([accepted, sampled, stale, expiring, legal, excluded, vacancy("Adjacent role"),
-      vacancy("Unconfirmed route"), vacancy("Held by quota"), catalogueDuplicate]),
+      unconfirmed, vacancy("Held by quota"), catalogueDuplicate]),
     { ...failed, result: { ...failed.result, outcome: "failed" as const, issues: ["rate_limited: source cannot be checked"] } }];
   let calls = 0;
   let stopped = false;
@@ -260,9 +263,113 @@ test("daily shadow routes evidence, records review and holds every morning propo
     assert.deepEqual(feedback[0].original.routing, selectedRoute);
   }
   assert.equal(review.proposedMorningBatch.length, 0);
-  const batch = (await dailyShadowReport(storage, day, morning)).proposedMorningBatch;
+  const batch = (await dailyShadowReport(storage, day, earlyMorning)).proposedMorningBatch;
   assert.deepEqual(batch.map(item => [item.caseId, item.decision]).sort(), [[acceptedId, "automatic"], [legalId, "editorial"]].sort());
   assert.ok(batch.every(item => item.state === "requires-separate-publication-approval"));
+
+  await t.test("offline morning checks refresh exact decisions and fail closed on newer negative or stale evidence", async () => {
+    const unconfirmedId = (await ingestCollectedVacancy(storage, unconfirmed, registry)).caseId;
+    const expiringId = (await ingestCollectedVacancy(storage, expiring, registry)).caseId;
+    const unconfirmedCase = await editor.inspect(unconfirmedId);
+    assert.ok(unconfirmedCase?.current && unconfirmedCase.proposals[0]);
+    const { current: unconfirmedCurrent } = unconfirmedCase;
+    await editor.review({
+      ...legalCommand, caseId: unconfirmedId, proposalId: unconfirmedCase.proposals[0].id,
+      sourceRevision: unconfirmedCurrent.source_revision, evidenceRevision: unconfirmedCurrent.evidence_revision,
+      recordRevision: unconfirmedCurrent.record_revision, proposalSetRevision: unconfirmedCurrent.set_revision,
+      previousDecisionId: unconfirmedCurrent.decision_id, legalReviewAcknowledged: false, verifiedApplyUrl: unconfirmed.vacancy.applyUrl,
+    }, prefix + "-human-without-source-attestation");
+    assert.equal((await editor.inspect(unconfirmedId))?.current?.publication_readiness, "requires-separate-publication-approval");
+    assert.ok(!(await dailyShadowReport(storage, day, earlyMorning)).proposedMorningBatch.some(item => item.caseId === unconfirmedId));
+
+    const sealed = await dailyShadowReport(storage, day, morning);
+    assert.deepEqual(sealed.proposedMorningBatch, []);
+    const pinned = await storage.query("SELECT * FROM acd.daily_shadow_runs WHERE day=$1", [day]);
+    const original = await storage.query("SELECT * FROM acd.daily_shadow_items WHERE day=$1 ORDER BY case_id", [day]);
+    const claims = await storage.query("SELECT count(*) FROM acd.editorial_inference_claims");
+    function check(caseId: string, handoff: CollectionHandoff, key: string, minute: number, sourceMinute = minute): ShadowMorningCheck {
+      const target = sealed.morningCheckTargets.find(item => item.caseId === caseId);
+      assert.ok(target?.applyUrl);
+      const { sourceUrl, applyUrl, ...binding } = target;
+      const { title, location, description, deadline } = handoff.vacancy;
+      const at = (value: number) => tomorrow + "T07:" + String(value).padStart(2, "0") + ":00Z";
+      return { ...binding, day, checkKey: key, checkedAt: at(minute), outcome: "verified", reason: "Offline fixture proof",
+        verification: { sourceCheckedAt: at(sourceMinute), applyCheckedAt: at(minute), sourceUrl, applyUrl,
+          requisitionId: target.requisitionId, deadline: deadline ?? null,
+          contentHash: createHash("sha256").update([title, location, description].filter(Boolean).join("\n\n")).digest("hex") } };
+    }
+    const append = (attestation: ShadowMorningCheck) => recordDailyShadowMorningCheck(storage, attestation, registry, morning);
+    const proposed = async () => (await dailyShadowReport(storage, day, morning)).proposedMorningBatch;
+    const auto = check(acceptedId, accepted, "confirmed-automatic", 2);
+    const human = check(legalId, legal, "confirmed-editorial", 2);
+    await assert.rejects(publicReader.query("SELECT * FROM acd.daily_shadow_morning_checks"), { code: "42501" });
+    await assert.rejects(producer.query("INSERT INTO acd.daily_shadow_morning_checks DEFAULT VALUES"), { code: "42501" });
+    const otherEditor = await login("acd_phase3_editor", "daily-restricted-editor");
+    await assert.rejects(otherEditor.query("INSERT INTO acd.daily_shadow_morning_checks DEFAULT VALUES"), { code: "42501" });
+    await assert.rejects(async () => append({ ...auto, requisitionId: "different-requisition" }), /does not match the registered official posting/);
+    await assert.rejects(async () => append({ ...auto, checkedAt: tomorrow + "T07:11:00Z" }), /actual source and Apply result/);
+    const ageLimit = check(acceptedId, accepted, "source-exactly-24h-old", 0);
+    ageLimit.verification!.sourceCheckedAt = day + "T07:10:00Z";
+    await append(ageLimit);
+    assert.deepEqual(await proposed(), []);
+
+    const attempts = await Promise.allSettled([append(auto), append(auto)]);
+    assert.equal(attempts.filter(result => result.status === "fulfilled" && result.value.disposition === "created").length, 1);
+    for (const result of attempts) if (result.status === "rejected") assert.match(String(result.reason), /Another daily shadow operation/);
+    assert.deepEqual(await append(auto), { disposition: "already-exists", outcome: "verified" });
+    await assert.rejects(append({ ...auto, reason: "Different check under the same key" }), /reused with conflicting evidence/);
+    await append(human);
+    await append(check(unconfirmedId, unconfirmed, "editor-without-prior-proof", 2));
+    await append(check(expiringId, expiring, "available-but-deadline-passed", 2));
+    assert.deepEqual((await proposed()).map(item => [item.caseId, item.decision]).sort(),
+      [[acceptedId, "automatic"], [legalId, "editorial"], [unconfirmedId, "editorial"]].sort());
+
+    const unknown = { ...check(acceptedId, accepted, "unknown-at-same-time", 2), outcome: "unknown" as const, verification: undefined };
+    await append(unknown);
+    assert.ok(!(await proposed()).some(item => item.caseId === acceptedId));
+    const failed = { ...check(legalId, legal, "later-apply-failure", 3), outcome: "failed" as const, verification: undefined };
+    await append(failed);
+    assert.ok(!(await proposed()).some(item => item.caseId === legalId));
+    await append(check(legalId, legal, "apply-only-newer-than-failure", 4, 2));
+    assert.ok(!(await proposed()).some(item => item.caseId === legalId));
+    await append(check(legalId, legal, "both-newer-than-failure", 5));
+    assert.ok((await proposed()).some(item => item.caseId === legalId));
+    await append(check(acceptedId, accepted, "both-confirmed-again", 7));
+    await append({ ...unknown, checkKey: "delayed-unknown-result" });
+    assert.ok((await proposed()).some(item => item.caseId === acceptedId));
+
+    const proofMismatch = check(unconfirmedId, unconfirmed, "apply-for-different-requisition", 4);
+    proofMismatch.verification!.requisitionId = "different-requisition";
+    assert.equal((await append(proofMismatch)).outcome, "conflicting");
+    assert.ok(!(await proposed()).some(item => item.caseId === unconfirmedId));
+    const changedDuties = check(unconfirmedId, unconfirmed, "different-official-duties", 5);
+    changedDuties.verification!.contentHash = "a".repeat(64);
+    assert.equal((await append(changedDuties)).outcome, "conflicting");
+    const changedDeadline = check(unconfirmedId, unconfirmed, "different-official-deadline", 6);
+    changedDeadline.verification!.deadline = "2099-01-01";
+    assert.equal((await append(changedDeadline)).outcome, "conflicting");
+    await append(check(unconfirmedId, unconfirmed, "old-source-context-seen-again", 7));
+    assert.ok(!(await proposed()).some(item => item.caseId === unconfirmedId));
+    assert.equal((await dailyShadowReport(storage, day, morning)).latestMorningChecks.find(item =>
+      item.attestation.caseId === unconfirmedId)?.caseRequiresCurrentReview, true);
+
+    const replacement = await editor.review({ ...legalCommand, previousDecisionId: human.editorialDecisionId, legalReviewAcknowledged: true,
+      reason: "New current decision requires its own revision-bound source check" }, prefix + "-legal-new-decision");
+    assert.ok(!(await proposed()).some(item => item.caseId === legalId));
+    await assert.rejects(append({ ...human, checkKey: "outdated-editorial-decision" }), /does not match the current case/);
+    const currentHuman = { ...check(legalId, legal, "new-decision-verified", 6), editorialDecisionId: replacement.decisionId };
+    await append(currentHuman);
+    assert.ok((await proposed()).some(item => item.caseId === legalId));
+    const closed = { ...check(legalId, legal, "employer-confirmed-closure", 7), editorialDecisionId: replacement.decisionId,
+      outcome: "closed" as const, verification: undefined };
+    await append(closed);
+    await append({ ...check(legalId, legal, "apparent-reopen", 8), editorialDecisionId: replacement.decisionId });
+    assert.ok(!(await proposed()).some(item => item.caseId === legalId));
+    assert.deepEqual((await storage.query("SELECT * FROM acd.daily_shadow_runs WHERE day=$1", [day])).rows, pinned.rows);
+    assert.deepEqual((await storage.query("SELECT * FROM acd.daily_shadow_items WHERE day=$1 ORDER BY case_id", [day])).rows, original.rows);
+    assert.deepEqual((await storage.query("SELECT count(*) FROM acd.editorial_inference_claims")).rows, claims.rows);
+    assert.equal(calls, 9);
+  });
 
   await t.test("a second observation day resumes and preserves the first day's receipts", async () => {
     const secondCheckAt = tomorrow + "T16:00:00Z";
@@ -321,9 +428,20 @@ test("daily shadow routes evidence, records review and holds every morning propo
     assert.deepEqual(history.policyRoutes.find(route => route.caseId === acceptedId), oldRoute);
     assert.ok(history.proposedMorningBatch.every(item => item.caseId !== acceptedId));
     assert.ok(history.feedback.some(item => item.caseId === sampledId && item.request.reason === sample.request.reason));
+    const priorMorning = history.latestMorningChecks.find(item => item.attestation.caseId === acceptedId);
+    assert.equal(priorMorning?.outcome, "verified");
+    await assert.rejects(recordDailyShadowMorningCheck(storage, { ...priorMorning!.attestation, checkKey: "stale-revision" }, registry, morning),
+      /does not match the current case/);
   });
   assert.deepEqual((await storage.query("SELECT * FROM acd.active_snapshot")).rows, sourceChecksBefore.rows);
   await abortDailyShadow(storage, day, "Rehearsal rollback");
-  assert.equal((await dailyShadowReport(storage, day, morning)).state, "aborted");
+  const aborted = await dailyShadowReport(storage, day, morning);
+  assert.equal(aborted.state, "aborted");
+  assert.deepEqual(aborted.proposedMorningBatch, []);
+  const priorMorning = aborted.latestMorningChecks[0];
+  assert.ok(priorMorning);
+  assert.equal((await recordDailyShadowMorningCheck(storage, priorMorning.attestation, registry, morning)).disposition, "already-exists");
+  await assert.rejects(recordDailyShadowMorningCheck(storage, { ...priorMorning.attestation, checkKey: "after-abort" }, registry, morning),
+    /require a completed shadow run/);
   assert.deepEqual((await storage.query("SELECT * FROM acd.active_snapshot")).rows, sourceChecksBefore.rows);
 });
