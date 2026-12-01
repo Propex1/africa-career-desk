@@ -4,6 +4,7 @@ import type { ClassificationEvidence, MonitoringSourceResult } from "../../src/c
 import type { Opportunity } from "../../src/types/index.ts";
 import { replayDiscoveryReport } from "./discovery-replay.ts";
 import { monitoringResult } from "./monitoring-result.ts";
+import { officialShadowExportCli } from "./official-shadow-discovery.ts";
 import { sources } from "./registry.ts";
 import type { CollectedVacancy, Source } from "./types.ts";
 
@@ -137,6 +138,7 @@ export function buildShadowDiscoveryBatch(
 }
 
 export function shadowDiscoveryExportCli(args: string[]) {
+  if (args[0] === "--official") return officialShadowExportCli(args.slice(1));
   const [reportPath, cataloguePath, selectionPath] = args;
   if (!reportPath || !cataloguePath || !selectionPath || args.length !== 3) {
     throw new Error("Usage: npm run acd:discover:shadow-batch -- <private-report.json> <catalogue.json> <detail-checks.json>");

@@ -9,7 +9,8 @@
     "batch-17": "Batch 17 — Recruitment and notices",
     "batch-18": "Batch 18 — Official announcements and sector watch",
     "batch-19": "Batch 19 — Official announcements and sector watch",
-    "batch-20": "Batch 20 — Official announcements and sector watch"
+    "batch-20": "Batch 20 — Official announcements and sector watch",
+    "batch-21": "Batch 21 — Priority specialist employer announcements"
   },
   "employers": [
     {
@@ -5369,6 +5370,99 @@
       "manualReviewNotes": "AMMC and Moroccan corporate site identify private equity manager. Separate from unrelated SA/US firms and AlphaVest Asset Management pending ownership.",
       "sourceStatus": "manual-official-announcements; proposed cadence monthly; source verification readable_page.",
       "workbookSource": "ACD_Employer_Universe_Selection_Audit_v1.xlsx / Employer Prospects / row 247"
+    },
+    {
+      "id": "employer-436-algebra-capital-management-ghana",
+      "displayName": "Algebra Capital Management Ghana",
+      "aliases": [
+        "Algebra Capital Management Ghana",
+        "Algebra Capital Management Ltd"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P1",
+      "batchId": "batch-21",
+      "geography": "Ghana",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "googleQueries": [
+        "Algebra Capital Management Ghana official careers recruitment announcements"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-436-algebra-capital-management-ghana-official",
+          "type": "other_verified",
+          "url": "https://www.algebracapital.com.gh/about-us",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-01"
+        }
+      ],
+      "sourceStatus": "Official business identity corroborated. Manual announcement watch; hiring coverage remains unverified.",
+      "manualReviewNotes": "Investment manager confirmed by the employer and Ghana SEC. The same group also has a securities entity. Keep role-level hiring attribution and check official announcements fortnightly.",
+      "workbookId": 7,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-437-mergence-investment-managers",
+      "displayName": "Mergence Investment Managers",
+      "aliases": [
+        "Mergence Investment Managers",
+        "Mergence Investment Managers (Pty) Ltd"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P1",
+      "batchId": "batch-21",
+      "geography": "South Africa / Southern Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "googleQueries": [
+        "Mergence Investment Managers official careers recruitment announcements"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-437-mergence-investment-managers-official",
+          "type": "other_verified",
+          "url": "https://mergence.co.za/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-01"
+        }
+      ],
+      "sourceStatus": "Official business identity corroborated. Manual announcement watch; hiring coverage remains unverified.",
+      "manualReviewNotes": "Official company site confirms the asset manager and its public and private markets teams. Check official news and employer announcements fortnightly. Confirm the country and legal employer for group or regional roles.",
+      "workbookId": 48,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-438-sterling-capital-kenya",
+      "displayName": "Sterling Capital Kenya",
+      "aliases": [
+        "Sterling Capital Kenya",
+        "Sterling Capital Limited Kenya"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P1",
+      "batchId": "batch-21",
+      "geography": "Kenya / East Africa",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Editorial review determines relevance and taxonomy.",
+      "googleQueries": [
+        "Sterling Capital Kenya official careers recruitment announcements"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-438-sterling-capital-kenya-official",
+          "type": "other_verified",
+          "url": "https://sterlingib.com/about-us/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-01"
+        }
+      ],
+      "sourceStatus": "Official business identity corroborated. Manual announcement watch; hiring coverage remains unverified.",
+      "manualReviewNotes": "Company site and Kenya CMA license confirm the operating brokerage and advisory firm. Check official announcements fortnightly. The client application portal is unrelated to hiring.",
+      "workbookId": 83,
+      "workbookSource": "Employer Prospects"
     }
   ],
   "updates": {

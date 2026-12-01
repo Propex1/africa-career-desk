@@ -34,8 +34,8 @@ test("normalizes URLs and cautious duplicate keys", () => {
 });
 
 test("included employers have stable explicit batches without reshuffling", () => {
-  assert.equal(employerRegistry.employers.length, 372);
-  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7, 20, 16, 20, 5, 20, 20, 20, 20, 18]);
+  assert.equal(employerRegistry.employers.length, 375);
+  assert.deepEqual(batches.map((batch) => batch.employerIds.length), [20, 20, 20, 20, 20, 20, 20, 23, 20, 23, 7, 20, 16, 20, 5, 20, 20, 20, 20, 18, 3]);
   assert.equal(new Set(batches.flatMap((batch) => batch.employerIds)).size, employerRegistry.employers.length);
   assert.equal(BATCH_SIZE, 20);
   assert.deepEqual(batches.find((batch) => batch.id === "batch-08")?.employerIds.slice(0, 2), [
@@ -262,8 +262,8 @@ test("Batch 10 adds exactly eleven Egypt identities with no new collisions and p
   assert.equal(batch.employerIds.length, 23);
   assert.deepEqual(batch.employerIds.slice(12), added.map((employer) => employer.id));
   assert.doesNotThrow(validateBatches);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 372);
-  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 372);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id)).size, 375);
+  assert.equal(new Set(employerRegistry.employers.map((employer) => employer.id.split("-")[1])).size, 375);
   const normalizeAlias = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   // Explicitly accepted baseline identities; Egypt must introduce no additional collision.
   const inherited = [
@@ -625,7 +625,7 @@ test("research batches overview is read-only and shows pilot metrics with honest
     const preserved = baseline.addVacancy(baselineRun, { sourceKey: "preserved", employerId: "pula", sourceId: "pula-bamboohr", title: "Preserved review", applicationRouteStatus: "available", sourceUrl: "https://example.test", sourceType: "fixture", evidence: "fixture", discoveredAt: "2026-08-29T12:00:00.000Z" }, { outcome: "borderline", section: "Job", confidence: 0.5, reasons: ["fixture"], missingFields: [], blocking: false });
     baseline.completeRun(baselineRun); baseline.decide(preserved, "deferred", {});
     const empty = baseline.researchBatchesOverview();
-    assert.equal(empty.totalEmployers, 372); assert.equal(empty.totalBatches, 20); assert.equal(empty.batches.length, batches.length);
+    assert.equal(empty.totalEmployers, 375); assert.equal(empty.totalBatches, 21); assert.equal(empty.batches.length, batches.length);
     const newBatch = empty.batches.find((batch) => batch.id === "batch-09");
     assert.ok(newBatch);
     assert.equal(newBatch.employerCount, 20); assert.equal(newBatch.firmsExpected, 20); assert.equal(newBatch.firmsChecked, 0);

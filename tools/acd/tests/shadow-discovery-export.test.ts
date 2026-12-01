@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { buildOfficialShadowBatch } from "../official-shadow-discovery.ts";
 import { buildShadowDiscoveryBatch } from "../shadow-discovery-export.ts";
 import type { Source } from "../types.ts";
 
@@ -36,7 +37,7 @@ const selection = {
     { upstreamSourceId: "upstream-board", registeredSourceId: sourceId, details: [{
       sourceKey: "official-key", postingUrl: vacancyUrl, checkedAt: detailAt,
       application: "unknown" as const, applicationUrl: vacancyUrl, detailExcerpt: duty, responsibilities: [duty],
-      note: "Apply redirected to a generic board.",
+      location: "Nairobi", note: "Apply redirected to a generic board.",
     }] },
     { upstreamSourceId: failed.id, registeredSourceId: failed.id, details: [] },
   ],
@@ -49,7 +50,7 @@ test("builds a deterministic daily-shadow batch with bounded and failed checks",
   assert.equal(check.result.outcome, "partial");
   assert.equal(check.result.checkedAt, detailAt);
   assert.equal(check.result.observations[0].existingOpportunityId, "ACD-FIXTURE");
-  assert.equal(check.result.observations[0].sourceText, `Investment Analyst\n\n${duty}`);
+  assert.equal(check.result.observations[0].sourceText, `Investment Analyst\n\nNairobi\n\n${duty}`);
   assert.equal(check.vacancies[0].vacancy.sourceId, sourceId);
   assert.equal(check.vacancies[0].vacancy.applicationRouteStatus, "unknown");
   assert.equal(check.vacancies[0].vacancy.deadline, undefined);
@@ -67,4 +68,40 @@ test("rejects a mismatched feed, missing duty citation, or unbound private expor
   const invalid = structuredClone(selection);
   invalid.sources[0].details[0].responsibilities = ["No such duty in the detail."];
   assert.throws(() => buildShadowDiscoveryBatch(raw, catalogue, invalid, [board, failed]), /absent from retained vacancy text/);
+});
+
+test("exports a dated official recheck without inventing a content revision or source coverage", () => {
+  const rawCatalogue = JSON.stringify({ records: catalogue });
+  const previous = buildShadowDiscoveryBatch(raw, catalogue, selection, [board, failed]);
+  const rawPrevious = JSON.stringify(previous);
+  const checkedAt = "2026-11-30T23:01:00Z";
+  const input: Parameters<typeof buildOfficialShadowBatch>[0] = {
+    day: "2026-12-01",
+    catalogueSha256: createHash("sha256").update(rawCatalogue).digest("hex"),
+    priorBatchSha256: createHash("sha256").update(rawPrevious).digest("hex"),
+    checks: [{ sourceId, boardUrl: board.url, checkedAt, result: "partially_successful", listed: 10, boardTotal: 20,
+      detailAttempts: 1, note: "Bounded sample.", postings: [{ key: "official-key", url: vacancyUrl,
+        title: "Investment Analyst", location: "Nairobi", country: "Kenya", duties: [duty], context: "Role detail.",
+        retainPriorText: true, application: { check: "role-specific-sign-in", url: "https://example.test/roles/1/login", note: "Same role ID." } }] },
+    { sourceId: failed.id, boardUrl: failed.url, checkedAt, result: "blocked", listed: null, boardTotal: null,
+      detailAttempts: 0, note: "Public monitor blocked.", postings: [] }],
+  };
+  const exported = buildOfficialShadowBatch(input, rawCatalogue, rawPrevious, [board, failed]);
+  const [partial, failure] = exported.checks;
+  assert.equal(partial.result.outcome, "partial");
+  assert.equal(partial.result.observations[0].existingOpportunityId, "ACD-FIXTURE");
+  assert.equal(partial.result.observations[0].contentHash, previous.checks[0].result.observations[0].contentHash);
+  assert.equal(partial.vacancies[0].availability, "available");
+  assert.match(partial.result.issues[0], /10 of 20.*1 verified/);
+  assert.equal(failure.result.outcome, "failed");
+  assert.deepEqual(failure.vacancies, []);
+
+  assert.throws(() => buildOfficialShadowBatch(input, rawCatalogue + " ", rawPrevious, [board, failed]), /Catalogue differs/);
+  assert.throws(() => buildOfficialShadowBatch(input, rawCatalogue, rawPrevious + " ", [board, failed]), /Previous handoff differs/);
+  assert.throws(() => buildOfficialShadowBatch(input, rawCatalogue, rawPrevious, [{ ...board, url: vacancyUrl }, failed]), /registered official board/);
+  const wrongLocation = structuredClone(input);
+  wrongLocation.checks[0].postings[0].location = "Kampala";
+  assert.throws(() => buildOfficialShadowBatch(wrongLocation, rawCatalogue, rawPrevious, [board, failed]), /does not match prior/);
+  input.checks[0].checkedAt = "2026-11-30T22:59:00Z";
+  assert.throws(() => buildOfficialShadowBatch(input, rawCatalogue, rawPrevious, [board, failed]), /Invalid dated check/);
 });
