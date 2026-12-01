@@ -17,7 +17,7 @@ The EBRD Funds Analyst listing describes a cross-regional mandate for the Funds 
 
 ## Resolve the priority employer queue
 
-All seven remaining P1 workbook rows were rechecked. Three additional employers qualified for development announcement watch and now have separate identities in Batch 21. Their business and specialist relevance are supported. Dedicated recruiting routes and current vacancies remain unverified. The registry now contains **375 employers** and the [verification queue](remaining-verification.csv) has **75 unresolved rows**. The dated changes are below.
+All seven remaining P1 workbook rows were rechecked. Three additional employers qualified for development announcement watch and received separate identities in Batch 21. The registry contained **375 employers** and **75 unresolved rows** at this handoff. The [Scatec revalidation follow-up](SCATEC-REVALIDATION.md#employer-verification) records the subsequent identity decision. The dated changes are below.
 
 | Workbook row ID | Decision | Evidence and next monitoring method |
 | --- | --- | --- |

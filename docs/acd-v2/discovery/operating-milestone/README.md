@@ -1,6 +1,6 @@
 # Discovery operating milestone
 
-The [30 November shadow handoff](SHADOW-HANDOFF.md) supplies five checked official observations. The [1 December handoff](SECOND-SHADOW-HANDOFF.md) adds ten observations outside the ten-feed pilot, rechecks two EBRD roles, and records the private watchdog diagnosis and the priority employer queue update.
+The [30 November shadow handoff](SHADOW-HANDOFF.md) supplies five checked official observations. The [1 December handoff](SECOND-SHADOW-HANDOFF.md) adds ten observations outside the ten-feed pilot, rechecks two EBRD roles, and records the private watchdog diagnosis. The [Scatec revalidation](SCATEC-REVALIDATION.md) covers all four numbered iCIMS pages, verifies three role-specific Apply routes and provides a timed controller check for Agent B.
 
 The 30 November direction in [issue #25](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7292686758) calls for real source evidence, practical monitoring cadences and an integrated shadow cycle. The [editorial clarification](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7292765619) favours recall within ACD’s finance and Africa scope. Discovery retains potentially relevant and uncertain source facts for Agents A and B. Existing approval and publication controls apply.
 
@@ -8,19 +8,19 @@ The 30 November direction in [issue #25](https://github.com/Propex1/africa-caree
 
 | Decision | Rows |
 |---|---:|
-| Registered in development with corroborated business or recruitment evidence | 101 |
+| Registered in development with corroborated business or recruitment evidence | 102 |
 | Assigned to an existing group route with explicit hiring-entity checks | 13 |
 | Recruitment or business-source verification remains open | 64 |
-| Legal identity or hiring-entity verification remains open | 11 |
+| Legal identity or hiring-entity verification remains open | 10 |
 | Total | 189 |
 
-The roster grows from **274 to 375 development records** while preserving the original IDs, source IDs and batches. The 101 additions comprise 29 P1, 54 P2 and 18 P3 prospects. The 1 December handoff records the three latest P1 additions. Targeted public searches were submitted for all 189 rows. The crosswalk records when a search group returned no usable result. An official company, approved group or issuer source supported each registration. A generic directory or unresolved name match remained a lead. The current public catalogue check used 425 records, of which 123 were public Jobs, at main commit 920650f. The previous 416-record development projection was also checked for identity conflicts.
+The roster grows from **274 to 376 development records** while preserving the original IDs, source IDs and batches. The 102 additions comprise 30 P1, 54 P2 and 18 P3 prospects. Attijari Capital Management is the fourth P1 employer added on 1 December. Targeted public searches were submitted for all 189 rows. The crosswalk records when a search group returned no usable result. An official company, approved group or issuer source supported each registration. A generic directory or unresolved name match remained a lead. The current public catalogue check used 425 records, of which 123 were public Jobs, at main commit 920650f. The previous 416-record development projection was also checked for identity conflicts.
 
-Of the 98 employers added on 30 November, 29 had a recruitment, group, notice or public employer post lead. Twenty-five of those URLs returned readable pages in the public web checks. Two failed, one could only be confirmed through indexing, and one employer social post was indexed for permitted human review. Twenty of the 101 new employers have an official careers or group board configured for weekly manual check. The other 81 use announcement watch, human review of public employer posts, or periodic route verification. A readable URL is an access result. Scope, current jobs and pagination are tracked independently.
+Of the 98 employers added on 30 November, 29 had a recruitment, group, notice or public employer post lead. Twenty-five of those URLs returned readable pages in the public web checks. Two failed, one could only be confirmed through indexing, and one employer social post was indexed for permitted human review. Twenty of the 102 new employers have an official careers or group board configured for weekly manual check. The other 82 use announcement watch, human review of public employer posts, or periodic route verification. A readable URL is an access result. Scope, current jobs and pagination are tracked independently.
 
 - [Candidate decisions](candidate-decisions.csv) retain every workbook row, decision reason, linked group ID and primary route. NSIA Finance is registered under its evidenced NSIA Capital name with the old alias. Enko Central Africa, CFG Gestion, SBG Securities and APM Capital Morocco route through existing group research records with exact employer attribution.
-- [Employer monitoring plan](employer-monitoring-plan.csv) covers 375 research records plus the legacy Pula identity. It recommends daily checks for the existing validated feeds, weekly official board checks, and lower-frequency announcement watch or source qualification for sparse firms. These are planning cadences.
-- [30 November source checks](new-source-checks.csv) show the business and recruitment routes and their observed access states. The [remaining verification queue](remaining-verification.csv) contains 75 unresolved rows after the 1 December follow-up.
+- [Employer monitoring plan](employer-monitoring-plan.csv) covers 376 research records plus the legacy Pula identity. It recommends daily checks for the existing validated feeds, weekly official board checks, and lower-frequency announcement watch or source qualification for sparse firms. These are planning cadences.
+- [30 November source checks](new-source-checks.csv) show the business and recruitment routes and their observed access states. The [remaining verification queue](remaining-verification.csv) contains 74 unresolved rows after the 1 December follow-ups.
 
 ## Discovery routes and operational evidence
 

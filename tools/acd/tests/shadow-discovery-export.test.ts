@@ -82,7 +82,8 @@ test("exports a dated official recheck without inventing a content revision or s
     checks: [{ sourceId, boardUrl: board.url, checkedAt, result: "partially_successful", listed: 10, boardTotal: 20,
       detailAttempts: 1, note: "Bounded sample.", postings: [{ key: "official-key", url: vacancyUrl,
         title: "Investment Analyst", location: "Nairobi", country: "Kenya", duties: [duty], context: "Role detail.",
-        retainPriorText: true, application: { check: "role-specific-sign-in", url: "https://example.test/roles/1/login", note: "Same role ID." } }] },
+        retainPriorText: true, investmentLegalReview: true,
+        application: { check: "role-specific-sign-in", url: "https://example.test/roles/1/login", note: "Same role ID." } }] },
     { sourceId: failed.id, boardUrl: failed.url, checkedAt, result: "blocked", listed: null, boardTotal: null,
       detailAttempts: 0, note: "Public monitor blocked.", postings: [] }],
   };
@@ -92,6 +93,7 @@ test("exports a dated official recheck without inventing a content revision or s
   assert.equal(partial.result.observations[0].existingOpportunityId, "ACD-FIXTURE");
   assert.equal(partial.result.observations[0].contentHash, previous.checks[0].result.observations[0].contentHash);
   assert.equal(partial.vacancies[0].availability, "available");
+  assert.equal(partial.vacancies[0].investmentLegalReview, true);
   assert.match(partial.result.issues[0], /10 of 20.*1 verified/);
   assert.equal(failure.result.outcome, "failed");
   assert.deepEqual(failure.vacancies, []);
@@ -102,6 +104,9 @@ test("exports a dated official recheck without inventing a content revision or s
   const wrongLocation = structuredClone(input);
   wrongLocation.checks[0].postings[0].location = "Kampala";
   assert.throws(() => buildOfficialShadowBatch(wrongLocation, rawCatalogue, rawPrevious, [board, failed]), /does not match prior/);
+  const unresolvedLegalReview = structuredClone(input);
+  delete unresolvedLegalReview.checks[0].postings[0].investmentLegalReview;
+  assert.throws(() => buildOfficialShadowBatch(unresolvedLegalReview, rawCatalogue, rawPrevious, [board, failed]), /Investment Legal review explicitly/);
   input.checks[0].checkedAt = "2026-11-30T22:59:00Z";
   assert.throws(() => buildOfficialShadowBatch(input, rawCatalogue, rawPrevious, [board, failed]), /Invalid dated check/);
 });

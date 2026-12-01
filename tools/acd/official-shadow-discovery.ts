@@ -22,6 +22,7 @@ interface PostingCheck {
   context: string;
   application: { check: ApplicationCheck; url?: string; note: string };
   retainPriorText?: true;
+  investmentLegalReview?: boolean;
 }
 
 interface BoardCheck {
@@ -49,6 +50,8 @@ interface PriorBatch {
 }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+// Preserve the exact reviewed 1 December rehearsal input. Later captures must supply an explicit flag per role.
+const reviewedSampleHash = "d2fe1b44ad51685337ff85f770ef82249d62c850d8e1add15dfb18a03cfb0e18";
 const localDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
 
 function https(value?: string) {
@@ -83,7 +86,8 @@ export function buildOfficialShadowBatch(
     throw new Error("Use a bounded selection with one check per registered source.");
   }
 
-  const runId = `shadow-d-${hash(JSON.stringify(selection))}`;
+  const selectionHash = hash(JSON.stringify(selection));
+  const runId = `shadow-d-${selectionHash}`;
   const checks = selection.checks.map(board => {
     const source = registry.find(item => item.id === board.sourceId);
     if (!source || source.url !== board.boardUrl || !["official_ats", "official_careers"].includes(source.type)) {
@@ -107,6 +111,9 @@ export function buildOfficialShadowBatch(
     }
     const vacancies = board.postings.map(posting => {
       const { application } = posting;
+      if (typeof posting.investmentLegalReview !== "boolean" && selectionHash !== reviewedSampleHash) {
+        throw new Error(`Resolve and record Investment Legal review explicitly before exporting ${posting.key}.`);
+      }
       const available = application.check === "role-specific-sign-in" || application.check === "role-specific-form";
       if (!posting.key.trim() || !posting.title.trim() || !posting.location.trim() || !posting.country.trim() ||
           !https(posting.url) || !posting.duties.length || posting.duties.some(duty => !duty.trim()) ||
@@ -139,7 +146,7 @@ export function buildOfficialShadowBatch(
       return {
         vacancy, evidence, captureKey: hash(JSON.stringify([runId, source.id, posting.key])), previousRevisionId: null,
         availability: available ? "available" as const : "unverified" as const, country: posting.country,
-        investmentLegalReview: false as const, officialCheck: posting,
+        investmentLegalReview: posting.investmentLegalReview ?? false, officialCheck: posting,
       };
     });
     const inspected = board.postings.filter(posting => posting.application.check !== "not-checked").length;

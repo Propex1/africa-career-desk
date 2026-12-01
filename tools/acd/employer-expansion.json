@@ -5463,6 +5463,32 @@
       "manualReviewNotes": "Company site and Kenya CMA license confirm the operating brokerage and advisory firm. Check official announcements fortnightly. The client application portal is unrelated to hiring.",
       "workbookId": 83,
       "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-439-attijari-capital-management",
+      "displayName": "Attijari Capital Management",
+      "aliases": ["Attijari Capital Management"],
+      "inclusionDecision": "Include",
+      "priority": "P1",
+      "batchId": "batch-21",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm the hiring entity for group announcements.",
+      "googleQueries": ["Attijari Capital Management Maroc recrutement offres emploi"],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-439-attijari-capital-management-official",
+          "type": "other_verified",
+          "url": "https://www.attijariwafabank.com/en/media-space/news/attijariwafa-bank-launches-moroccos-first-investment-fund-dedicated-energy",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-01"
+        }
+      ],
+      "sourceStatus": "Official group records corroborate the separate fund manager. Manual announcement watch; recruitment remains unverified.",
+      "manualReviewNotes": "Group reporting identifies the AMMC-approved fund manager and its agriculture and energy efficiency mandates. Watch official group announcements fortnightly and require Attijari Capital Management on each role. Preserve the separate Attijari Finances Corp identity.",
+      "workbookId": 87,
+      "workbookSource": "Employer Prospects"
     }
   ],
   "updates": {
