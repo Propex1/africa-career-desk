@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import { localPool } from "./local.ts";
 
-export type RestrictedRole = "acd_phase1_reader" | "acd_phase1_proposer" | "acd_phase1_history_reader";
+export type RestrictedRole = "acd_phase1_reader" | "acd_phase1_proposer" | "acd_phase1_history_reader" | "acd_phase3_editor";
 
 export async function restrictedLogin(admin: Pool, role: RestrictedRole, actorId?: string, databaseUrl = process.env.ACD_PHASE1_DATABASE_URL) {
   const username = `phase1_test_${randomBytes(12).toString("hex")}`;
@@ -20,9 +20,10 @@ export async function restrictedLogin(admin: Pool, role: RestrictedRole, actorId
   };
   await formatRole("CREATE ROLE %I LOGIN PASSWORD %L IN ROLE %I", [username, password, role]);
   const pool = localPool(url.toString());
+  const principals = role === "acd_phase3_editor" ? "editor_principals" : "proposal_principals";
   try {
     if (actorId) {
-      await admin.query("INSERT INTO acd.proposal_principals SELECT oid, $2 FROM pg_roles WHERE rolname = $1", [username, actorId]);
+      await admin.query(`INSERT INTO acd.${principals} SELECT oid, $2 FROM pg_roles WHERE rolname = $1`, [username, actorId]);
     }
     const { rows: [identity] } = await pool.query(
       "SELECT session_user AS login, current_user AS role, rolsuper FROM pg_roles WHERE rolname = session_user",
@@ -36,7 +37,9 @@ export async function restrictedLogin(admin: Pool, role: RestrictedRole, actorId
     pool,
     async close() {
       await pool.end();
-      await admin.query("DELETE FROM acd.proposal_principals WHERE login_oid = (SELECT oid FROM pg_roles WHERE rolname = $1)", [username]);
+      if (actorId) await admin.query(
+        `DELETE FROM acd.${principals} WHERE login_oid = (SELECT oid FROM pg_roles WHERE rolname = $1)`, [username],
+      );
       await formatRole("DROP ROLE %I", [username]);
     },
   };

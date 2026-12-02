@@ -106,3 +106,7 @@ ACD_PHASE2_RESTORED_URL="$ACD_RESTORE_LOCAL_URL" npm run acd:backend:recovery-ch
 The restore target must be a fresh cluster with no ACD schema or ACD group roles. The script uses a custom-format `pg_dump` archive, bootstraps the four non-login roles, then restores the schema and data in a single transaction with owners and grants. Use only a trusted archive. Apply current migrations before provisioning logins when recovering an older archive. The check compares table digests, sequence state, historical revisions, proposals, publication states and selection/audit records. It also connects with distinct restricted logins to check effective grants and verify an authorised idempotent proposal retry after rebinding.
 
 Login accounts and proposal-principal bindings are provisioned separately. Bindings are deliberately omitted because PostgreSQL role OIDs are cluster-local. Historical proposal attribution is preserved as stored. A restored proposer stays unbound until a local operator verifies its identity and registers a new binding. The rehearsal covers a logical restore on PostgreSQL 17. Point-in-time recovery, backup retention, production credentials, monitoring and measured recovery objectives require separate operational review.
+
+## Phase 3 editorial workflow
+
+See the [private editorial workflow guide](EDITORIAL.md) for editor and producer logins, CLI commands, the Agent A and frontend handoff, shadow-cycle monitoring and historical SQLite recovery. Phase 3 backup tests also verify that editor bindings stay out of the archive.

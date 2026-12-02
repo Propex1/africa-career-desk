@@ -4,8 +4,8 @@ set -euo pipefail
 command=${1:-}
 container=${2:-}
 archive=${3:-}
-if [[ $# != 3 || ! $container =~ ^acd-phase2-[A-Za-z0-9_.-]+$ || ! $command =~ ^(backup|restore)$ ]]; then
-  echo 'Usage: recovery.sh backup|restore acd-phase2-LOCAL_CONTAINER ARCHIVE' >&2
+if [[ $# != 3 || ! $container =~ ^acd-phase[23]-[A-Za-z0-9_.-]+$ || ! $command =~ ^(backup|restore)$ ]]; then
+  echo 'Usage: recovery.sh backup|restore acd-phase2-or-phase3-LOCAL_CONTAINER ARCHIVE' >&2
   exit 2
 fi
 
@@ -15,7 +15,7 @@ if [[ $command == backup ]]; then
   trap 'rm -f -- "$temporary"' EXIT
   docker exec "$container" pg_dump -U postgres --no-password -d acd_phase1 \
     --format=custom --strict-names --schema=acd \
-    --exclude-table-data=acd.proposal_principals >"$temporary"
+    --exclude-table-data=acd.proposal_principals --exclude-table-data=acd.editor_principals >"$temporary"
   ln -T -- "$temporary" "$archive"
   exit 0
 fi
@@ -24,7 +24,11 @@ if [[ ! -f $archive ]]; then
   echo 'Supply a trusted Phase 2 archive from the backup command.' >&2
   exit 2
 fi
-docker exec -i "$container" psql -X -U postgres -d acd_phase1 --no-password -v ON_ERROR_STOP=1 <<'SQL'
+# Old Phase 2 archives rely on migrations to create Phase 3 roles later.
+archive_entries=$(docker exec -i "$container" pg_restore --list < "$archive")
+editorial_roles=false
+if [[ $archive_entries == *"FUNCTION acd editorial_inspect("* ]]; then editorial_roles=true; fi
+docker exec -i "$container" psql -X -U postgres -d acd_phase1 --no-password -v ON_ERROR_STOP=1 -v editorial_roles="$editorial_roles" <<'SQL'
 BEGIN;
 DO $$
 BEGIN
@@ -40,6 +44,10 @@ CREATE ROLE acd_phase1_reader NOLOGIN;
 CREATE ROLE acd_phase1_history_reader NOLOGIN;
 CREATE ROLE acd_phase1_proposer NOLOGIN;
 CREATE ROLE acd_phase1_proposal_executor NOLOGIN;
+\if :editorial_roles
+CREATE ROLE acd_phase3_editor NOLOGIN;
+CREATE ROLE acd_phase3_editorial_executor NOLOGIN;
+\endif
 COMMIT;
 SQL
 

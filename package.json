@@ -22,7 +22,9 @@
     "acd:backend:import": "tsx tools/acd/backend/import.ts",
     "acd:backend:test": "tsx --test --test-concurrency=1 tools/acd/backend/*.test.ts",
     "acd:backend:shadow": "tsx tools/acd/backend/shadow.ts",
-    "acd:backend:recovery-check": "tsx --test tools/acd/backend/recovery-check.ts"
+    "acd:backend:recovery-check": "tsx --test tools/acd/backend/recovery-check.ts",
+    "acd:backend:editorial": "tsx tools/acd/backend/editorial-cli.ts",
+    "acd:backend:web": "tsx tools/acd/backend/editorial-web-cli.ts"
   },
   "dependencies": {
     "next": "16.2.9",
