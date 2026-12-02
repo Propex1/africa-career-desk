@@ -420,13 +420,16 @@ test("daily shadow routes evidence, records review and holds every morning propo
     updated.vacancy = { ...updated.vacancy, description: duty, evidence: duty };
     updated.evidence = { ...updated.evidence, responsibilities: [duty] };
 
-    // A source that fails on day two already has an observed vacancy in the ledger.
+    // Incomplete checks give no evidence about vacancies omitted from the response.
+    const omitted = vacancy("Previously observed on the partial source");
+    const priorOmitted = await ingestCollectedVacancy(storage, omitted, registry);
     const unreachable = vacancy("Previously observed on the failed source");
     unreachable.vacancy = { ...unreachable.vacancy, sourceId: inaccessible.id, employerId: inaccessible.employerId };
     const priorUnreachable = await ingestCollectedVacancy(storage, unreachable, registry);
+    const partial = bundle([updated, expired, duplicate], source, secondCheckAt);
     const failure = bundle([], inaccessible, secondCheckAt);
     const next = { ...args, day: tomorrow, now: secondEvening, checks: [
-      bundle([updated, expired, duplicate], source, secondCheckAt),
+      { ...partial, result: { ...partial.result, outcome: "partial" as const, issues: ["incomplete response"] } },
       { ...failure, result: { ...failure.result, outcome: "failed" as const, issues: ["source check failed"] } },
     ] };
     await setDailyInferencePause(storage, true, "Hold the second-day fixture before classification");
@@ -441,12 +444,15 @@ test("daily shadow routes evidence, records review and holds every morning propo
     assert.equal(second.observed, 3);
     assert.deepEqual(second.routing, { accepted: 1, excluded: 0, review: 0, blocked: 2 });
     assert.deepEqual(second.blockers, { "deadline-passed": 1, "duplicate-identity": 1 });
-    assert.equal(second.sourceChecks[1].outcome, "failed");
-    const { rows: [unreachableCase] } = await storage.query<{ current_revision: string }>(
-      "SELECT current_revision FROM acd.editorial_discoveries WHERE source_id=$1 AND source_key=$2",
-      [inaccessible.id, unreachable.vacancy.sourceKey],
-    );
-    assert.equal(unreachableCase.current_revision, priorUnreachable.revisionId);
+    assert.deepEqual(second.sourceChecks.map(check => [check.outcome, check.observations]), [["partial", 3], ["failed", 0]]);
+    for (const original of [priorOmitted, priorUnreachable]) {
+      const { rows: [retained] } = await storage.query<{ current_revision: string; availability: string }>(`
+        SELECT d.current_revision, r.payload->>'availability' AS availability
+        FROM acd.editorial_discoveries d JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
+        WHERE 'discovery:' || d.id = $1
+      `, [original.caseId]);
+      assert.deepEqual(retained, { current_revision: original.revisionId, availability: "available" });
+    }
 
     const [secondRoute] = second.policyRoutes;
     const oldRoute = review.policyRoutes.find(route => route.caseId === acceptedId);

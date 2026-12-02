@@ -4,6 +4,13 @@ import { publicationDay } from "../../../src/lib/job-freshness.ts";
 import { transaction } from "./database.ts";
 import { canonicalJson, jsonHash } from "./revisions.ts";
 
+export interface RetainedListingProvenance {
+  sourceId: string;
+  observedAt: string;
+  deadline?: string;
+  applicationUrl?: string;
+}
+
 export interface DiscoveryProvenance {
   employerId: string;
   registrySourceUrl: string;
@@ -15,6 +22,7 @@ export interface DiscoveryProvenance {
   officialPostedAt?: string;
   officialDeadline?: string;
   routeStatus?: string;
+  retainedListing?: RetainedListingProvenance;
 }
 
 export interface DiscoveryInput {
@@ -49,6 +57,7 @@ export async function recordDiscovery(pool: Pool, source: DiscoveryInput) {
   const input = JSON.parse(canonicalJson(source)) as DiscoveryInput;
   const { sourceId, sourceKey, captureKey, previousRevisionId, title, company, sourceUrl, evidence, applyUrl, deadlineDate,
     availability, investmentLegalReview, country, locationDisplay, provenance } = input;
+  const retainedListing = provenance?.retainedListing;
   if (![sourceId, sourceKey, captureKey, title, company].every(value => typeof value === "string" && value.trim() && value.length <= 500)
     || (previousRevisionId !== null && (typeof previousRevisionId !== "string" || !/^[a-f0-9-]{36}$/.test(previousRevisionId)))
     || !webUrl(sourceUrl) || (applyUrl !== undefined && !webUrl(applyUrl))
@@ -62,6 +71,11 @@ export async function recordDiscovery(pool: Pool, source: DiscoveryInput) {
         .every(value => typeof value === "string" && value.trim())
       || !Number.isFinite(Date.parse(provenance.discoveredAt))
     ))
+    || (retainedListing !== undefined && (!retainedListing
+      || ![retainedListing.sourceId, retainedListing.observedAt].every(value => typeof value === "string" && value.trim())
+      || !/(?:Z|[+-]\d\d:\d\d)$/i.test(retainedListing.observedAt) || !Number.isFinite(Date.parse(retainedListing.observedAt))
+      || (retainedListing.deadline !== undefined && typeof retainedListing.deadline !== "string")
+      || (retainedListing.applicationUrl !== undefined && !webUrl(retainedListing.applicationUrl))))
     || typeof evidence?.summary !== "string" || typeof evidence?.aboutRole !== "string"
     || ![evidence.responsibilities, evidence.requirements].every(list => Array.isArray(list) && list.every(value => typeof value === "string"))) {
     throw new Error("Invalid discovery. Supply a source key, recorded evidence, availability and HTTP(S) source URL.");
@@ -92,12 +106,16 @@ export async function recordDiscovery(pool: Pool, source: DiscoveryInput) {
     } };
     const payload = { classificationInput, country, locationDisplay, applyUrl, deadlineDate, availability,
       investmentLegalReview, provenance, boardSection: "Jobs" };
-    const { rows: [stored] } = await client.query<{ id: string; payload: unknown; previous_revision: string | null }>(`
+    const { rows: [stored] } = await client.query<{ id: string; payload: typeof payload; previous_revision: string | null }>(`
       SELECT id, payload, previous_revision FROM acd.editorial_discovery_revisions
       WHERE discovery_id = $1 AND capture_key = $2
     `, [row.id, captureKey]);
     if (stored) {
-      if (stored.previous_revision !== previousRevisionId || canonicalJson(stored.payload) !== canonicalJson(payload)) {
+      const storedPayload = canonicalJson(stored.payload);
+      // Older sealed captures omitted the audit fields. Replay leaves them intact.
+      const matchesLegacy = retainedListing !== undefined && stored.payload.provenance?.retainedListing === undefined
+        && storedPayload === canonicalJson({ ...payload, provenance: { ...provenance, retainedListing: undefined } });
+      if (stored.previous_revision !== previousRevisionId || (storedPayload !== canonicalJson(payload) && !matchesLegacy)) {
         throw new Error("Discovery capture key reused with conflicting data");
       }
       return { caseId, revisionId: stored.id, disposition: "already-exists" };

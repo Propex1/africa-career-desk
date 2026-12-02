@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import { publicationDay } from "../../../src/lib/job-freshness.ts";
 import type { ClassificationEvidence } from "../../../src/contracts/acd-v2.ts";
 import type { CollectedVacancy, Employer, Source } from "../types.ts";
-import { recordDiscovery, type DiscoveryInput } from "./discovery.ts";
+import { recordDiscovery, type DiscoveryInput, type RetainedListingProvenance } from "./discovery.ts";
 
 export interface CollectionHandoff {
   vacancy: CollectedVacancy;
@@ -12,6 +12,7 @@ export interface CollectionHandoff {
   availability?: DiscoveryInput["availability"];
   country?: string;
   investmentLegalReview: boolean;
+  retainedListing?: RetainedListingProvenance;
 }
 
 /** Uses the existing collector record and canonical registry. This function does no collection. */
@@ -40,6 +41,7 @@ export async function ingestCollectedVacancy(
       sourceType: vacancy.sourceType, sourceEvidence: vacancy.evidence, description: vacancy.description,
       requisitionId: vacancy.requisitionId, officialPostedAt: vacancy.publishedAt,
       officialDeadline: vacancy.deadline, routeStatus: vacancy.applicationRouteStatus,
+      retainedListing: handoff.retainedListing,
     },
   });
 }

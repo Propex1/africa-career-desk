@@ -322,4 +322,36 @@ test("Phase 4 integration via authenticated HTTP, collector and mocked Agent A",
     assert.equal((await editor.inspect(original.caseId))?.proposals.length, 0);
     assert.equal((await classify(original.caseId)).status, "stored");
   });
+
+  await t.test("retained listing facts remain audit-only and replay preserves sealed captures", async () => {
+    const input = { ...handoff, vacancy: { ...vacancy, sourceKey: "retained-" + randomUUID(),
+      applyUrl: undefined, applicationRouteStatus: "unknown" as const } };
+    const retainedListing = { sourceId: "original-feed", observedAt: "2026-11-29T10:00:00Z",
+      deadline: "2026-12-31", applicationUrl: "https://example.invalid/recorded-apply" };
+    const read = async (id: string) => (await admin.query(
+      "SELECT payload, source_revision FROM acd.editorial_discovery_revisions WHERE id = $1", [id],
+    )).rows[0];
+    const legacy = await ingest(input);
+    const legacyPayload = await read(legacy.revisionId);
+    assert.deepEqual(await ingest({ ...input, retainedListing }),
+      { ...legacy, disposition: "already-exists" });
+    assert.deepEqual(await read(legacy.revisionId), legacyPayload);
+    await assert.rejects(ingest({ ...input, retainedListing, vacancy: { ...input.vacancy, title: "Different role" } }),
+      /capture key reused with conflicting data/);
+
+    const next = { ...input, captureKey: "retained", previousRevisionId: legacy.revisionId, retainedListing };
+    const revision = await ingest(next);
+    const { payload, source_revision } = await read(revision.revisionId);
+    assert.deepEqual(payload.provenance.retainedListing, retainedListing);
+    assert.equal(payload.provenance.officialDeadline, undefined);
+    assert.equal(payload.deadlineDate, undefined);
+    assert.equal(payload.applyUrl, undefined);
+    assert.equal(payload.availability, "unverified");
+    assert.equal(source_revision, legacyPayload.source_revision);
+    assert.deepEqual(await ingest(next), { ...revision, disposition: "already-exists" });
+    await assert.rejects(ingest({ ...next, retainedListing: { ...retainedListing, deadline: "2027-01-01" } }),
+      /capture key reused with conflicting data/);
+    await assert.rejects(ingest({ ...next, retainedListing: { ...retainedListing, observedAt: "2026-11-29" } }),
+      /Invalid discovery/);
+  });
 });
