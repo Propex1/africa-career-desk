@@ -2,6 +2,8 @@
 
 The [coordinator assignment](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7330894140) asks for a ranking of the 22 configured routes skipped by the retained ten-source private pilot. Their October observations are historical. Proposed priority combines target hiring relevance, adapter reuse, known scope and expected validation effort. [Measured source inventory](2026-12-02-source-coverage.csv)
 
+The [two-source approval packet](BAMBOOHR-APPROVAL.md) gives the scope, observed linkage, capacity gates, acceptance tests and stop conditions for ranks 1 and 2.
+
 | Rank | Skipped source | Existing adapter | First check and blocker |
 |---:|---|---|---|
 | 1 | `climate-fund-managers-bamboohr` | BambooHR | High target fit. Compare public listing IDs, each visible detail and exact Apply destination for a finance sample. |
