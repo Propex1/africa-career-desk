@@ -308,6 +308,9 @@ test("daily shadow routes evidence, records review and holds every morning propo
     await assert.rejects(otherEditor.query("INSERT INTO acd.daily_shadow_morning_checks DEFAULT VALUES"), { code: "42501" });
     await assert.rejects(async () => append({ ...auto, requisitionId: "different-requisition" }), /does not match the registered official posting/);
     await assert.rejects(async () => append({ ...auto, checkedAt: tomorrow + "T07:11:00Z" }), /actual source and Apply result/);
+    const reversed = check(acceptedId, accepted, "apply-before-official-detail", 1, 2);
+    reversed.checkedAt = reversed.verification!.sourceCheckedAt;
+    await assert.rejects(append(reversed), /Invalid source or Apply proof or check time/);
     const ageLimit = check(acceptedId, accepted, "source-exactly-24h-old", 0);
     ageLimit.verification!.sourceCheckedAt = day + "T07:10:00Z";
     await append(ageLimit);
@@ -318,6 +321,15 @@ test("daily shadow routes evidence, records review and holds every morning propo
     for (const result of attempts) if (result.status === "rejected") assert.match(String(result.reason), /Another daily shadow operation/);
     assert.deepEqual(await append(auto), { disposition: "already-exists", outcome: "verified" });
     await assert.rejects(append({ ...auto, reason: "Different check under the same key" }), /reused with conflicting evidence/);
+    const setArchivedApplyTime = (checkedAt: string) => storage.query(
+      "UPDATE acd.daily_shadow_morning_checks SET attestation=jsonb_set(attestation, '{verification,applyCheckedAt}', to_jsonb($4::text))"
+      + " WHERE day=$1 AND case_id=$2 AND check_key=$3",
+      [day, acceptedId, auto.checkKey, checkedAt],
+    );
+    assert.equal((await setArchivedApplyTime(reversed.verification!.applyCheckedAt)).rowCount, 1);
+    assert.ok(!(await proposed()).some(item => item.caseId === acceptedId));
+    await setArchivedApplyTime(auto.verification!.applyCheckedAt);
+    assert.ok((await proposed()).some(item => item.caseId === acceptedId));
     await append(human);
     await append(check(unconfirmedId, unconfirmed, "editor-without-prior-proof", 2));
     await append(check(expiringId, expiring, "available-but-deadline-passed", 2));

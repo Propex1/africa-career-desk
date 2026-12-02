@@ -514,8 +514,8 @@ export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMornin
       const proof = check.verification;
       const sourceAt = timestamp(proof.sourceCheckedAt);
       const applyAt = timestamp(proof.applyCheckedAt);
-      if ([sourceAt, applyAt].some(at => at < row.checked_at)
-        || checkedAt.getTime() !== Math.max(sourceAt.getTime(), applyAt.getTime())
+      if (sourceAt < row.checked_at || applyAt < sourceAt
+        || checkedAt.getTime() !== applyAt.getTime()
         || !https(proof.sourceUrl) || !https(proof.applyUrl) || !/^[a-f0-9]{64}$/.test(proof.contentHash)
         || !(proof.deadline === null || (typeof proof.deadline === "string" && publicationDay(proof.deadline) !== null))) {
         throw new Error("Invalid source or Apply proof or check time");
@@ -545,6 +545,7 @@ function hasFreshMorningEvidence(row: ReportRow, now: Date) {
     const negativeAt = row.last_negative_check?.getTime() ?? -Infinity;
     return outcome === "verified" && !row.requires_current_review && matchesMorningBinding(attestation, row) && !!proof
       && fresh(proof.sourceCheckedAt) && fresh(proof.applyCheckedAt)
+      && Date.parse(proof.applyCheckedAt) >= Date.parse(proof.sourceCheckedAt)
       && Date.parse(proof.sourceCheckedAt) > negativeAt && Date.parse(proof.applyCheckedAt) > negativeAt;
   }
   const review = row.source_review;
