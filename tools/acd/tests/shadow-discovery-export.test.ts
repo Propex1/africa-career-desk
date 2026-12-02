@@ -106,6 +106,47 @@ test("retained intake preserves feed observations, provenance and unverified App
   assert.throws(() => buildRetainedShadowBatch(snapshot, inputCatalogue, { ...retained, expectedNewIdentities: 2 }, [board]), /new identities/);
 });
 
+test("private-new intake keeps selected source denominators, partial evidence and the parser failure", () => {
+  const report = JSON.parse(raw);
+  report.candidates[0].event = "new";
+  report.candidates[0].job.firstSeen = checkedAt;
+  report.sources[0].count = 2;
+  report.candidates.push({
+    event: "unchanged", job: {
+      ...report.candidates[0].job, id: "unchanged-key", title: "Other retained vacancy", detailUrl: "https://example.test/roles/2",
+    },
+  });
+  const snapshot = JSON.stringify(report);
+  const retained = {
+    day, reportSha256: createHash("sha256").update(snapshot).digest("hex"), expectedNewIdentities: 1,
+    cohort: "private-new" as const,
+    sources: [
+      { upstreamSourceId: "upstream-board", registeredSourceId: sourceId, expectedListings: 2, expectedSelectedListings: 1, investmentLegalRequisitions: [] },
+      { upstreamSourceId: failed.id, registeredSourceId: failed.id, expectedListings: 0, expectedSelectedListings: 0, investmentLegalRequisitions: [] },
+    ],
+  };
+  const inputCatalogue = JSON.stringify({ records: catalogue });
+  const output = buildRetainedShadowBatch(snapshot, inputCatalogue, retained, [board, failed]);
+  const [check, failure] = output.checks;
+  assert.equal(check.result.outcome, "partial");
+  assert.match(check.result.issues.at(-1)!, /selected 1 of 2/);
+  assert.deepEqual(check.result.observations.map(item => item.sourceVacancyKey), ["official-key"]);
+  assert.equal(check.result.observations[0].sourceText, "Investment Analyst");
+  assert.equal(check.vacancies[0].vacancy.description, undefined);
+  assert.equal(check.vacancies[0].retainedListing.deadline, "2026-12-30");
+  assert.equal(failure.result.outcome, "failed");
+  assert.match(failure.result.issues[0], /No explicit empty marker/);
+  assert.deepEqual(failure.vacancies, []);
+  assert.equal(output.manifest.results[0].outcome, "success");
+  assert.equal(output.manifest.intake?.[0].reportedCount, 2);
+  assert.equal(output.manifest.intake?.[0].selectedCount, 1);
+
+  assert.throws(() => buildRetainedShadowBatch(snapshot, inputCatalogue, { ...retained, sources: retained.sources.slice(1) }, [board, failed]), /every reported new identity/);
+  const wrongCount = structuredClone(retained);
+  wrongCount.sources[0].expectedSelectedListings = 2;
+  assert.throws(() => buildRetainedShadowBatch(snapshot, inputCatalogue, wrongCount, [board, failed]), /Selected listing count/);
+});
+
 test("exports a dated official recheck without inventing a content revision or source coverage", () => {
   const rawCatalogue = JSON.stringify({ records: catalogue });
   const previous = buildShadowDiscoveryBatch(raw, catalogue, selection, [board, failed]);
