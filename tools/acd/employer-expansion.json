@@ -6715,6 +6715,156 @@
       "manualReviewNotes": "The asset manager names itself as a subsidiary of registered SGI Bénin. Keep that ID and the asset manager's dedicated issuer route distinct; shared hiring remains unverified.",
       "workbookSource": "Employer Prospects",
       "workbookId": 218
+    },
+    {
+      "id": "employer-477-irg-asset-management",
+      "displayName": "IRG Asset Management",
+      "aliases": [],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm exact hiring entity before attributing group announcements.",
+      "googleQueries": [
+        "IRG Asset Management official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-477-irg-asset-management-business",
+          "type": "other_verified",
+          "url": "https://www.irg-am.ma/nos-opcvm/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-477-irg-asset-management-context",
+          "type": "other_verified",
+          "url": "https://www.irg-am.ma/qui-sommes-nous/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Exact official business or issuer identity corroborated; recruiting route unverified.",
+      "manualReviewNotes": "The issuer displays its own Moroccan fund range and fund data dated 20 November 2026. Watch official announcements. No current recruiting channel has been verified.",
+      "workbookId": 134,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-478-brm-asset-management-senegal",
+      "displayName": "BRM Asset Management Senegal",
+      "aliases": [
+        "BRM-AM"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Senegal",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm exact hiring entity before attributing group announcements.",
+      "googleQueries": [
+        "BRM Asset Management Senegal official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-478-brm-asset-management-senegal-business",
+          "type": "other_verified",
+          "url": "https://www.brmbank.com/brmam.html",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-478-brm-asset-management-senegal-context",
+          "type": "other_verified",
+          "url": "https://www.brvm.org/fr/pays-sgo/senegal",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Exact official business or issuer identity corroborated; recruiting route unverified.",
+      "manualReviewNotes": "BRM Bank identifies this named fund manager and its third-party asset-management mandate. Use group news for the exact manager. Bank vacancies require entity confirmation.",
+      "workbookId": 142,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-479-sterling-reit-asset-management-kenya",
+      "displayName": "Sterling REIT Asset Management Kenya",
+      "aliases": [
+        "Sterling REIT Asset Management Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm exact hiring entity before attributing group announcements.",
+      "googleQueries": [
+        "Sterling REIT Asset Management Kenya official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-479-sterling-reit-asset-management-kenya-business",
+          "type": "other_verified",
+          "url": "https://licensees.cma.or.ke/licenses/11/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-479-sterling-reit-asset-management-kenya-context",
+          "type": "other_verified",
+          "url": "https://reit.streadproperties.com/about",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Exact official business or issuer identity corroborated; recruiting route unverified.",
+      "manualReviewNotes": "Kenya CMA identifies the exact REIT manager, licence 097. The related corporate page confirms its association with Sterling Capital. The regulator-listed site timed out. Use official issuer and regulator notices and require the licensed hiring name on each vacancy.",
+      "workbookId": 126,
+      "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-480-abc-capital-kenya",
+      "displayName": "ABC Capital Kenya",
+      "aliases": [
+        "ABC Capital Limited Kenya"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Confirm exact hiring entity before attributing group announcements.",
+      "googleQueries": [
+        "ABC Capital Kenya official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-480-abc-capital-kenya-business",
+          "type": "other_verified",
+          "url": "https://www.abccapital.co.ke/newsroom/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-480-abc-capital-kenya-context",
+          "type": "other_verified",
+          "url": "https://abccapital.co.ke/wp-content/uploads/2024/08/unaudited_accounts_3oth_june_2024.pdf",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Exact official business or issuer identity corroborated; recruiting route unverified.",
+      "manualReviewNotes": "The employer-hosted financial statements identify the broker alongside the CMA register. Its newsroom yielded a readable indexed view and a later timeout. Monitor for dated official notices with regulator fallback.",
+      "workbookId": 187,
+      "workbookSource": "Employer Prospects"
     }
   ],
   "updates": {
