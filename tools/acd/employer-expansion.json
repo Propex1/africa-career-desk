@@ -10,7 +10,9 @@
     "batch-18": "Batch 18 — Official announcements and sector watch",
     "batch-19": "Batch 19 — Official announcements and sector watch",
     "batch-20": "Batch 20 — Official announcements and sector watch",
-    "batch-21": "Batch 21 — Priority specialist employer announcements"
+    "batch-21": "Batch 21 — Priority specialist employer announcements",
+    "batch-22": "Batch 22 — Official recruitment and issuer notices",
+    "batch-23": "Batch 23 — West African issuer announcements"
   },
   "employers": [
     {
@@ -5945,9 +5947,808 @@
       "manualReviewNotes": "The official brokerage site identifies SGI Global Capital in Mali. Monitor official announcements in French. Confirm exact company and avoid a collision with SGI Mali.",
       "workbookId": 192,
       "workbookSource": "Employer Prospects"
+    },
+    {
+      "id": "employer-453-bridge-securities-cote-divoire",
+      "displayName": "Bridge Securities (Côte d’Ivoire)",
+      "aliases": [
+        "Bridge Securities"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Côte d’Ivoire",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "careersUrl": "https://www.bridge-securities.com/carrieres/offres-demplois",
+      "googleQueries": [
+        "Bridge Securities (Côte d’Ivoire) official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-453-bridge-securities-cote-divoire-careers",
+          "type": "official_careers",
+          "url": "https://www.bridge-securities.com/carrieres/offres-demplois",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-453-bridge-securities-cote-divoire-context",
+          "type": "other_verified",
+          "url": "https://www.bridge-securities.com/notre-societe/qui-sommes-nous",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official careers with archived vacancies and continuous application; current named openings unverified.",
+      "manualReviewNotes": "Official careers page mixes dated expired jobs and a continuing candidate pool. Two finance adverts retained expired dates. Separate from Bridge Asset Management; use deadline and exact employer checks.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 179
+    },
+    {
+      "id": "employer-454-orient-asset-managers-kenya",
+      "displayName": "Orient Asset Managers Kenya",
+      "aliases": [
+        "Orient Asset Managers Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "careersUrl": "https://www.orientasset.co.ke/copy-of-careers",
+      "googleQueries": [
+        "Orient Asset Managers Kenya official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-454-orient-asset-managers-kenya-careers",
+          "type": "official_careers",
+          "url": "https://www.orientasset.co.ke/copy-of-careers",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-454-orient-asset-managers-kenya-context",
+          "type": "other_verified",
+          "url": "https://www.orientasset.co.ke/ourstory",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official careers displayed explicit zero-opening message.",
+      "manualReviewNotes": "The company links an official vacancy page with an explicit empty state. Track future exact postings and preserve empty-state evidence.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 125
+    },
+    {
+      "id": "employer-455-apt-securities-and-funds",
+      "displayName": "APT Securities and Funds",
+      "aliases": [
+        "APT Securities & Funds",
+        "APT Securities and Funds Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Nigeria",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "careersUrl": "https://www.aptsecurities.com/careers.php",
+      "googleQueries": [
+        "APT Securities and Funds official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-455-apt-securities-and-funds-careers",
+          "type": "official_careers",
+          "url": "https://www.aptsecurities.com/careers.php",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Readable official careers page; list scope and current openings unverified.",
+      "manualReviewNotes": "Official careers route for the Nigerian broker is readable. A current named job or explicit vacancy count was not established.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 193
+    },
+    {
+      "id": "employer-456-apel-asset",
+      "displayName": "Apel Asset",
+      "aliases": [
+        "Apel Asset Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Nigeria",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "careersUrl": "https://www.apel.com.ng/careers",
+      "googleQueries": [
+        "Apel Asset official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-456-apel-asset-careers",
+          "type": "official_careers",
+          "url": "https://www.apel.com.ng/careers",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-456-apel-asset-context",
+          "type": "other_verified",
+          "url": "https://asset.apel.com.ng/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official group careers mailbox; exact job Apply unverified.",
+      "manualReviewNotes": "The group links a shared careers mailbox and Apel Asset has a dedicated company site. Check the legal employer and any named opening. No current role-specific Apply was verified.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 196
+    },
+    {
+      "id": "employer-457-atlas-capital-management",
+      "displayName": "Atlas Capital Management",
+      "aliases": [],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "careersUrl": "https://atlascapital.ma/carrieres/",
+      "googleQueries": [
+        "Atlas Capital Management official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-457-atlas-capital-management-careers",
+          "type": "official_careers",
+          "url": "https://atlascapital.ma/carrieres/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-457-atlas-capital-management-context",
+          "type": "other_verified",
+          "url": "https://www.ammc.ma/en/node/29675",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official group careers with spontaneous route; exact affiliate coverage unverified.",
+      "manualReviewNotes": "AMMC identifies the asset manager. The group careers view shows a spontaneous application, with no named vacancy verified. Check the hiring subsidiary and keep Atlas Capital Private Equity distinct.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 131
+    },
+    {
+      "id": "employer-458-attijari-asset-management-senegal",
+      "displayName": "Attijari Asset Management Senegal",
+      "aliases": [
+        "Attijari Asset Management UEMOA"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P1",
+      "batchId": "batch-22",
+      "geography": "Senegal",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Attijari Asset Management Senegal official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-458-attijari-asset-management-senegal-business",
+          "type": "other_verified",
+          "url": "https://www.brvm.org/fr/attijari-patrimoine",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-458-attijari-asset-management-senegal-context",
+          "type": "other_verified",
+          "url": "https://www.cbaobank.com/fr/nos-partenaires-votre-service",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official exchange and group sources corroborate manager; separate vacancy route unverified.",
+      "manualReviewNotes": "BRVM names Attijari Asset Management as the fund manager in Senegal and CBAO identifies the UEMOA affiliate. The CBAO recruitment page does not establish asset-manager hiring coverage; confirm the employer on any notice.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 31
+    },
+    {
+      "id": "employer-459-financia-asset-management-gabon",
+      "displayName": "Financia Asset Management Gabon",
+      "aliases": [
+        "Financia Asset Management"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Libreville, Gabon",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Financia Asset Management Gabon official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-459-financia-asset-management-gabon-business",
+          "type": "other_verified",
+          "url": "https://financiacapital.net/group-financia/financia-asset-management/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-459-financia-asset-management-gabon-context",
+          "type": "other_verified",
+          "url": "https://financia-am.net/wp-content/uploads/2024/05/FAM-Presentation-EN.pdf",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official group corroborates affiliate; recruitment page interstitial.",
+      "manualReviewNotes": "The Financia group expressly names the asset-management subsidiary. The issuer presentation locates it in Libreville. The group recruitment route rendered an interstitial; vacancy coverage remains unknown.",
+      "workbookSource": "Priority Omissions"
+    },
+    {
+      "id": "employer-460-cpf-capital-advisory-kenya",
+      "displayName": "CPF Capital and Advisory Kenya",
+      "aliases": [
+        "CPF Capital Advisory"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "CPF Capital and Advisory Kenya official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-460-cpf-capital-advisory-kenya-business",
+          "type": "other_verified",
+          "url": "https://www.cpfcapitaladvisory.co.ke/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Own site identifies the Kenyan advisory business. CPF Group careers exposed dated November notices, with no named Capital Advisory hire verified. Use the company announcement route pending group hiring attribution.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 122
+    },
+    {
+      "id": "employer-461-ad-capital-asset-management",
+      "displayName": "AD Capital Asset Management",
+      "aliases": [],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "AD Capital Asset Management official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-461-ad-capital-asset-management-business",
+          "type": "other_verified",
+          "url": "https://www.adcapital.ma/about",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "AMMC names AD Capital Group as the controlling shareholder and links the corporate site. Watch official company announcements and retain the regulated hiring identity.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 128
+    },
+    {
+      "id": "employer-462-sterling-asset-management-morocco",
+      "displayName": "Sterling Asset Management Morocco",
+      "aliases": [
+        "Sterling Asset Management Maroc"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Sterling Asset Management Morocco official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-462-sterling-asset-management-morocco-business",
+          "type": "other_verified",
+          "url": "https://sterlingassetmanagement.ma/societe.html",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Moroccan corporate and AMMC issuer sources identify the Casablanca OPCVM manager. Keep separate from Sterling Capital Kenya and the Kenyan REIT lead.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 137
+    },
+    {
+      "id": "employer-463-wineo-gestion",
+      "displayName": "Winéo Gestion",
+      "aliases": [
+        "Wineo Gestion"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Morocco",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Winéo Gestion official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-463-wineo-gestion-business",
+          "type": "other_verified",
+          "url": "https://www.wineo.ma/wineo-gestion",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "The group and AMMC identify Winéo Gestion as the asset manager. Use exact affiliate attribution and keep Winéo Capital identities separate.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 139
+    },
+    {
+      "id": "employer-464-cornerstone-asset-managers-uganda",
+      "displayName": "Cornerstone Asset Managers Uganda",
+      "aliases": [
+        "Cornerstone Asset Managers Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Uganda",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Cornerstone Asset Managers Uganda official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-464-cornerstone-asset-managers-uganda-business",
+          "type": "other_verified",
+          "url": "https://www.cornerstone.co.ug/about-us/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official Ugandan fund manager page documents investment management. Its investor forms do not establish recruiting. Track employer announcements.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 159
+    },
+    {
+      "id": "employer-465-francis-drummond-and-company",
+      "displayName": "Francis Drummond & Company",
+      "aliases": [
+        "Francis Drummond & Co. Ltd"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Francis Drummond & Company official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-465-francis-drummond-and-company-business",
+          "type": "other_verified",
+          "url": "https://drummond.co.ke/contact-us/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official Kenyan brokerage site and exchange regulator give identifiable business context. The trading portal is a client route; current hiring unverified.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 188
+    },
+    {
+      "id": "employer-466-suntra-investments-kenya",
+      "displayName": "Suntra Investments Kenya",
+      "aliases": [
+        "Suntra Investments Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Kenya",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Suntra Investments Kenya official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-466-suntra-investments-kenya-business",
+          "type": "other_verified",
+          "url": "https://suntra.co.ke/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official Kenyan investment firm site supports the identity and securities business. Use company notices for recruitment or a separately verified exact vacancy.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 190
+    },
+    {
+      "id": "employer-467-sirius-capital-cote-divoire",
+      "displayName": "Sirius Capital (Côte d’Ivoire)",
+      "aliases": [
+        "Sirius Capital Abidjan"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Côte d’Ivoire",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Sirius Capital (Côte d’Ivoire) official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-467-sirius-capital-cote-divoire-business",
+          "type": "other_verified",
+          "url": "https://siriuscapital.ci/actualites/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official SGI site describes regulated intermediation and financial engineering and links its news. Business opportunities and client account links do not establish vacancy coverage.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 186
+    },
+    {
+      "id": "employer-468-oragroup-securities",
+      "displayName": "Oragroup Securities",
+      "aliases": [],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Côte d’Ivoire",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Oragroup Securities official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-468-oragroup-securities-business",
+          "type": "other_verified",
+          "url": "https://oragroupsecurities.net/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official SGI site identifies the brokerage and financial-engineering business. The dedicated source is preferable to generic Orabank postings until a vacancy names the brokerage.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 183
+    },
+    {
+      "id": "employer-469-capstone-capital-ghana",
+      "displayName": "Capstone Capital Ghana",
+      "aliases": [
+        "Capstone Capital Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Ghana",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Capstone Capital Ghana official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-469-capstone-capital-ghana-business",
+          "type": "other_verified",
+          "url": "https://capstoneghana.com/about",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official Ghana firm profile and SEC licensing support the investment manager. Verify vacancies through dated employer announcements.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 104
+    },
+    {
+      "id": "employer-470-first-atlantic-asset-management-ghana",
+      "displayName": "First Atlantic Asset Management Ghana",
+      "aliases": [
+        "First Atlantic Asset Management"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Ghana",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "First Atlantic Asset Management Ghana official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-470-first-atlantic-asset-management-ghana-business",
+          "type": "other_verified",
+          "url": "https://faam.com.gh/company-overview/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official site identifies the licensed fund manager in the First Atlantic group. Use the dedicated official route and confirm the employing entity separately from the bank.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 109
+    },
+    {
+      "id": "employer-471-investeye-capital-partners-ghana",
+      "displayName": "InvestEye Capital Partners Ghana",
+      "aliases": [
+        "InvestEye Capital Partners Limited"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Ghana",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "InvestEye Capital Partners Ghana official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-471-investeye-capital-partners-ghana-business",
+          "type": "other_verified",
+          "url": "https://investeyecapital.com/home/our-company/background/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official corporate profile and Ghana SEC identify the fund manager. No exact current job route was established.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 111
+    },
+    {
+      "id": "employer-472-phoenix-capital-management-abidjan",
+      "displayName": "Phoenix Capital Management (Abidjan)",
+      "aliases": [
+        "Phoenix Capital Management Côte d’Ivoire"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-22",
+      "geography": "Côte d’Ivoire",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Phoenix Capital Management (Abidjan) official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-472-phoenix-capital-management-abidjan-business",
+          "type": "other_verified",
+          "url": "https://phoenixafricaholding.com/pcm/presentation-phoenix-capital-management/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official group site identifies the securities broker. Keep it distinct from PhoenixAfrica Asset Management. Treat public recruitment leads as unverified until current role and employer are confirmed.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 184
+    },
+    {
+      "id": "employer-473-everest-finance-senegal",
+      "displayName": "Everest Finance Senegal",
+      "aliases": [
+        "Everest Finance",
+        "Everest Finances"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Senegal",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Everest Finance Senegal official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-473-everest-finance-senegal-business",
+          "type": "other_verified",
+          "url": "https://everestfin.com/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official Senegalese broker uses the singular Everest Finance brand. Watch official announcements and require the broker name on exact vacancies.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 198
+    },
+    {
+      "id": "employer-474-sbif-burkina-faso",
+      "displayName": "SBIF Burkina Faso",
+      "aliases": [
+        "SGI SBIF"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Burkina Faso",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "SBIF Burkina Faso official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-474-sbif-burkina-faso-business",
+          "type": "other_verified",
+          "url": "https://sbif.site/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official site identifies the Burkina Faso investment intermediary and its activities. The trading and account routes serve clients; monitor company notices for hiring.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 176
+    },
+    {
+      "id": "employer-475-bsic-capital-cote-divoire",
+      "displayName": "BSIC Capital (Côte d’Ivoire)",
+      "aliases": [
+        "BSIC Capital SA"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P2",
+      "batchId": "batch-23",
+      "geography": "Côte d’Ivoire",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "BSIC Capital (Côte d’Ivoire) official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-475-bsic-capital-cote-divoire-business",
+          "type": "other_verified",
+          "url": "https://bsiccapital.com/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "Official BSIC Capital site and SGI directory corroborate the broker. Some template links are present. Use independently named official announcements and distinguish the bank.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 178
+    },
+    {
+      "id": "employer-476-saphir-asset-management-benin",
+      "displayName": "Saphir Asset Management Benin",
+      "aliases": [
+        "Saphir Asset Management"
+      ],
+      "inclusionDecision": "Include",
+      "priority": "P3",
+      "batchId": "batch-23",
+      "geography": "Benin",
+      "opportunityTypes": [],
+      "inclusionRule": "Capture official vacancy evidence broadly. Retain the named hiring entity for each group posting.",
+      "googleQueries": [
+        "Saphir Asset Management Benin official careers recrutement vacancies"
+      ],
+      "otherVerifiedSources": [
+        {
+          "id": "employer-476-saphir-asset-management-benin-business",
+          "type": "other_verified",
+          "url": "https://www.saphiram.com/a-propos",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official business or issuer source verified; recruitment route unverified.",
+      "manualReviewNotes": "The asset manager names itself as a subsidiary of registered SGI Bénin. Keep that ID and the asset manager's dedicated issuer route distinct; shared hiring remains unverified.",
+      "workbookSource": "Employer Prospects",
+      "workbookId": 218
     }
   ],
   "updates": {
+    "employer-045-ninety-one": {
+      "careersUrl": "https://ninetyone.com/en/south-africa/careers",
+      "additionalSources": [
+        {
+          "id": "employer-045-ninety-one-sa-careers",
+          "type": "official_careers",
+          "url": "https://ninetyone.com/en/south-africa/careers",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-045-ninety-one-experienced-ats",
+          "type": "official_ats",
+          "url": "https://externalcareers.ninetyone.com/experienced-hires/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        },
+        {
+          "id": "employer-045-ninety-one-graduate-ats",
+          "type": "official_ats",
+          "url": "https://externalcareers.ninetyone.com/graduates/",
+          "required": false,
+          "accessMethod": "web_page",
+          "lastVerified": "2026-12-02"
+        }
+      ],
+      "sourceStatus": "Official Ninety One careers and employer-linked ATS views checked. Client rendering limits listing parity.",
+      "manualReviewNotes": "Review the experienced and early-career boards for Africa remit. Sanlam's former South African single-managed active asset business is routed here after the completed transaction. Confirm the exact hiring team and keep retained Sanlam businesses separate."
+    },
     "employer-052-norfund": {
       "careersUrl": "https://www.norfund.no/career-and-culture/",
       "manualReviewNotes": "Good source for investment roles across Africa. Needs refreshed source check before launch. Norfund lists roles on its careers page. Some roles are Norway-based.",
