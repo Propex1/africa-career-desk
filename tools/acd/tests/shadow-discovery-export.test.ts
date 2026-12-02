@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { buildOfficialShadowBatch } from "../official-shadow-discovery.ts";
+import { buildRetainedShadowBatch } from "../retained-shadow-discovery.ts";
 import { buildShadowDiscoveryBatch } from "../shadow-discovery-export.ts";
 import type { Source } from "../types.ts";
 
@@ -68,6 +69,41 @@ test("rejects a mismatched feed, missing duty citation, or unbound private expor
   const invalid = structuredClone(selection);
   invalid.sources[0].details[0].responsibilities = ["No such duty in the detail."];
   assert.throws(() => buildShadowDiscoveryBatch(raw, catalogue, invalid, [board, failed]), /absent from retained vacancy text/);
+});
+
+test("retained intake preserves feed observations, provenance and unverified Apply routes", () => {
+  const report = JSON.parse(raw);
+  const job = report.candidates[0].job;
+  const applyUrl = "https://example.test/roles/1/apply";
+  report.candidates[0].event = "new";
+  Object.assign(job, { firstSeen: checkedAt, requisitionId: "REQ-1", applicationUrl: applyUrl, description: duty });
+  report.sources[0].count = 1;
+  const snapshot = JSON.stringify(report);
+  const retained = {
+    day, reportSha256: createHash("sha256").update(snapshot).digest("hex"), expectedNewIdentities: 1,
+    sources: [{ upstreamSourceId: "upstream-board", registeredSourceId: sourceId, expectedListings: 1, investmentLegalRequisitions: ["REQ-1"] }],
+  };
+  const inputCatalogue = JSON.stringify({ records: catalogue });
+  const output = buildRetainedShadowBatch(snapshot, inputCatalogue, retained, [board]);
+  assert.deepEqual(output, buildRetainedShadowBatch(snapshot, inputCatalogue, retained, [board]));
+  const [check] = output.checks;
+  const [handoff] = check.vacancies;
+  assert.equal(check.result.checkedAt, checkedAt);
+  assert.equal(check.result.outcome, "success");
+  assert.equal(handoff.vacancy.sourceId, sourceId);
+  assert.equal(handoff.vacancy.description, duty);
+  assert.equal(handoff.vacancy.applicationRouteStatus, "unknown");
+  assert.equal(handoff.vacancy.applyUrl, applyUrl);
+  assert.equal(handoff.vacancy.deadline, undefined);
+  assert.equal(handoff.retainedListing.deadline, "2026-12-30");
+  assert.equal(handoff.availability, "unverified");
+  assert.equal(handoff.retainedListing.sourceId, "upstream-board");
+  assert.equal(handoff.investmentLegalReview, true);
+  assert.deepEqual(handoff.evidence.responsibilities, []);
+  assert.deepEqual(output.manifest.privateNewIdentities[0].exactCatalogueIds, ["ACD-FIXTURE"]);
+  assert.equal(output.manifest.results[1].outcome, "failed");
+  assert.throws(() => buildRetainedShadowBatch(snapshot, inputCatalogue, retained, [{ ...board, active: true }]), /inactive official/);
+  assert.throws(() => buildRetainedShadowBatch(snapshot, inputCatalogue, { ...retained, expectedNewIdentities: 2 }, [board]), /new identities/);
 });
 
 test("exports a dated official recheck without inventing a content revision or source coverage", () => {

@@ -7,6 +7,7 @@ import { scatecIcimsEvidenceCli } from "./icims-evidence.ts";
 import { monitoringResult } from "./monitoring-result.ts";
 import { officialShadowExportCli } from "./official-shadow-discovery.ts";
 import { sources } from "./registry.ts";
+import { retainedShadowExportCli } from "./retained-shadow-discovery.ts";
 import type { CollectedVacancy, Source } from "./types.ts";
 
 type CatalogueRecord = Pick<Opportunity, "id" | "sourceUrl" | "applyUrl">;
@@ -141,6 +142,7 @@ export function buildShadowDiscoveryBatch(
 export function shadowDiscoveryExportCli(args: string[]) {
   if (args[0] === "--scatec-icims") return scatecIcimsEvidenceCli(args.slice(1));
   if (args[0] === "--official") return officialShadowExportCli(args.slice(1));
+  if (args[0] === "--retained") return retainedShadowExportCli(args.slice(1));
   const [reportPath, cataloguePath, selectionPath] = args;
   if (!reportPath || !cataloguePath || !selectionPath || args.length !== 3) {
     throw new Error("Usage: npm run acd:discover:shadow-batch -- <private-report.json> <catalogue.json> <detail-checks.json>");
