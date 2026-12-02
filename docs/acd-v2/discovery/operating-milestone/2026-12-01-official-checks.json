@@ -1,0 +1,289 @@
+{
+  "day": "2026-12-01",
+  "catalogueSha256": "0435399b470e20d673af5f68bd4200e96c6da3724ed76466b42f3f8aebbc103f",
+  "priorBatchSha256": "02baefde346fb71af961da35065291b002080d9798987f383a542dce8a3aff92",
+  "checks": [
+    {
+      "sourceId": "registry-employer-309-scatec-careers",
+      "boardUrl": "https://www.scatec.com/en/career/vacant-positions/",
+      "checkedAt": "2026-12-01T00:09:51Z",
+      "result": "partially_successful",
+      "listed": 63,
+      "boardTotal": null,
+      "detailAttempts": 4,
+      "note": "Counted the employer page’s first 63 iCIMS links. Load more remained visible, so the board total is unknown. Four Cape/Free State details were sampled. No explicit closing dates were observed.",
+      "postings": [
+        {
+          "key": "2578",
+          "url": "https://careers-scatec.icims.com/jobs/2578/project-cost-controller---12-month-contract/job",
+          "title": "Project Cost Controller - 12 Month Contract",
+          "location": "Cape Town",
+          "country": "South Africa",
+          "requisitionId": "2026-2578",
+          "duties": [
+            "develop and maintain the project cost forecast on an ongoing basis"
+          ],
+          "context": "Finance and project controlling for Sub-Saharan solar construction. This posting was a known outside-pilot lead and is newly included in the handoff.",
+          "application": {
+            "check": "role-specific-sign-in",
+            "note": "The public Apply action led to the iCIMS sign-in page carrying the same posting ID. The flow was not continued after sign-in.",
+            "url": "https://careers-scatec.icims.com/jobs/2578/project-cost-controller---12-month-contract/login"
+          }
+        },
+        {
+          "key": "2629",
+          "url": "https://careers-scatec.icims.com/jobs/2629/project-development-manager/job",
+          "title": "Project Development Manager",
+          "location": "Cape Town",
+          "country": "South Africa",
+          "requisitionId": "2026-2629",
+          "duties": [
+            "Lead the process of securing project equity and debt financing"
+          ],
+          "context": "Renewable energy development role with regional project acquisitions, deal financing and activities to reach financial close.",
+          "application": {
+            "check": "role-specific-sign-in",
+            "note": "The public Apply action led to the iCIMS sign-in page carrying the same posting ID. The flow was not continued after sign-in.",
+            "url": "https://careers-scatec.icims.com/jobs/2629/project-development-manager/login"
+          }
+        },
+        {
+          "key": "2630",
+          "url": "https://careers-scatec.icims.com/jobs/2630/asset-ownership-analyst/job",
+          "title": "Asset Ownership Analyst",
+          "location": "Cape Town",
+          "country": "South Africa",
+          "requisitionId": "2026-2630",
+          "duties": [
+            "Support the management of Scatec’s equity investments and investment business cases"
+          ],
+          "context": "Renewable project and portfolio ownership with equity investment, cash-flow and debt responsibilities.",
+          "application": {
+            "check": "role-specific-sign-in",
+            "note": "The public Apply action led to the iCIMS sign-in page carrying the same posting ID. The flow was not continued after sign-in.",
+            "url": "https://careers-scatec.icims.com/jobs/2630/asset-ownership-analyst/login"
+          }
+        },
+        {
+          "key": "2612",
+          "url": "https://careers-scatec.icims.com/jobs/2612/site-document-controller-(noko-project-12-month-contract)/job?in_iframe=1",
+          "title": "Site Document Controller (Noko Project 12-Month Contract)",
+          "location": "Free State",
+          "country": "South Africa",
+          "requisitionId": "2026-2612",
+          "duties": [
+            "Receive, check, upload, distribute, and maintain external documents and drawings"
+          ],
+          "context": "Construction-site role focused on document handling and records. The employer list and framed description were readable. The standalone detail returned 410 during the same check.",
+          "application": {
+            "check": "unverified",
+            "note": "The framed Apply action showed a role-specific sign-in page. The standalone vacancy detail returned 410, so current application availability is unresolved."
+          }
+        }
+      ]
+    },
+    {
+      "sourceId": "bii-changeworknow-external",
+      "boardUrl": "https://isw.changeworknow.co.uk/bii/vms/e/careers/search/new",
+      "checkedAt": "2026-12-01T00:05:02Z",
+      "result": "partially_successful",
+      "listed": 6,
+      "boardTotal": 6,
+      "detailAttempts": 3,
+      "note": "Six entries on the external public board. The BII corporate landing page could not be opened through the public web check. The branded ATS supplied the listings and three details; its internal portal was excluded.",
+      "postings": [
+        {
+          "key": "bHTgXIRArmiyxfkf5cE2Dc",
+          "url": "https://isw.changeworknow.co.uk/bii/vms/e/careers/positions/bHTgXIRArmiyxfkf5cE2Dc",
+          "title": "Investment Executive, Financial Services, Debt",
+          "location": "London",
+          "country": "United Kingdom",
+          "deadline": "2026-12-02",
+          "duties": [
+            "Originating debt investment opportunities"
+          ],
+          "context": "Debt origination and fintech transaction execution in a development finance institution. Specific geography should be assessed with the original role context.",
+          "application": {
+            "check": "unverified",
+            "note": "The ATS sent the public reader to an application stage without a verified form for the same role. The transient destination is omitted."
+          }
+        },
+        {
+          "key": "dB0ZFMzKHapRCwIiy78-2J",
+          "url": "https://isw.changeworknow.co.uk/bii/vms/e/careers/positions/dB0ZFMzKHapRCwIiy78-2J",
+          "title": "Investment Associate, Financial Services, Debt",
+          "location": "Mumbai or Bengaluru",
+          "country": "India",
+          "deadline": "2026-12-03",
+          "duties": [
+            "assisting in the preparation of waiver documents when required"
+          ],
+          "context": "Supporting loan execution and portfolio monitoring. The stated office is India; Africa remit was not verified.",
+          "application": {
+            "check": "not-checked",
+            "note": "The official detail showed an Apply control. Its destination was not followed."
+          }
+        },
+        {
+          "key": "bSaWOR66HfZQo_HLozsRzX",
+          "url": "https://isw.changeworknow.co.uk/bii/vms/e/careers/positions/bSaWOR66HfZQo_HLozsRzX",
+          "title": "Experienced Summer Intern - Manufacturing, Agriculture and Food Africa (MBA, MSc or equivalent)",
+          "location": "London",
+          "country": "United Kingdom",
+          "deadline": "2026-12-06",
+          "duties": [
+            "Support financial modelling, valuation, cash flow and sensitivity analysis"
+          ],
+          "context": "Named Africa team. Public detail describes work on live transactions and screening, including equity, debt and fund investments.",
+          "application": {
+            "check": "not-checked",
+            "note": "The official detail showed an Apply control. Its destination was not followed."
+          }
+        }
+      ]
+    },
+    {
+      "sourceId": "afdb-successfactors-regular-staff",
+      "boardUrl": "https://afdb.jobs2web.com/go/Regular-Staff/3626201/",
+      "checkedAt": "2026-12-01T00:05:02Z",
+      "result": "partially_successful",
+      "listed": 6,
+      "boardTotal": 6,
+      "detailAttempts": 3,
+      "note": "Regular Staff displayed six roles. Generic ATS search returned zero in a separate view. The official site’s indexed 6-role list was a different mix and its direct open returned 402. The two PSF roles below explicitly name PSF as employer and AfDB as advertiser. Use official position numbers to pair routes.",
+      "postings": [
+        {
+          "key": "1457791233",
+          "url": "https://afdb.jobs2web.com/job/Abidjan-PRINCIPAL-RISK-MANAGEMENT-OFFICER,-PSF/1457791233/",
+          "title": "Principal Risk Management Officer, PSF",
+          "location": "Abidjan",
+          "country": "Côte d’Ivoire",
+          "requisitionId": "50100552",
+          "deadline": "2026-12-06",
+          "publishedAt": "2026-11-16",
+          "duties": [
+            "Design and conduct stress tests and scenario analyses to assess portfolio resilience"
+          ],
+          "context": "PSF portfolio risk position advertised by AfDB on behalf of PSF.",
+          "application": {
+            "check": "generic-redirect",
+            "note": "The role-specific SuccessFactors Apply href redirected to the generic AfDB jobs home in the public check.",
+            "url": "https://afdb.jobs2web.com/talentcommunity/apply/1457791233/?locale=en_US"
+          }
+        },
+        {
+          "key": "1457790633",
+          "url": "https://afdb.jobs2web.com/job/Abidjan-Treasury-Risk-Analyst-%28TA%29%2C-PSF/1457790633/",
+          "title": "Treasury Risk Analyst (TA), PSF",
+          "location": "Abidjan",
+          "country": "Côte d’Ivoire",
+          "requisitionId": "50115030",
+          "deadline": "2026-12-06",
+          "publishedAt": "2026-11-16",
+          "duties": [
+            "Develop, maintain and enhance treasury risk models and analytical tools"
+          ],
+          "context": "The employer site’s indexed Senior Treasury Risk Analyst and the ATS Treasury Risk Analyst (TA) share position number 50115030. The official escaped posting link is also an exact match for a live catalogue record. The ATS title is retained.",
+          "application": {
+            "check": "generic-redirect",
+            "note": "The role-specific SuccessFactors Apply href redirected to the generic AfDB jobs home in the public check.",
+            "url": "https://afdb.jobs2web.com/talentcommunity/apply/1457790633/?locale=en_US"
+          }
+        },
+        {
+          "key": "1456369133",
+          "url": "https://afdb.jobs2web.com/job/Abidjan-Division-Manager-Corporate-and-Finance-Audit-(PAGL_1)/1456369133/",
+          "title": "Division Manager - Corporate and Finance Audit (PAGL.1)",
+          "location": "Abidjan",
+          "country": "Côte d’Ivoire",
+          "requisitionId": "50092358",
+          "deadline": "2026-12-02",
+          "publishedAt": "2026-11-11",
+          "duties": [
+            "Lead a dynamic, risk-based portfolio of assurance and advisory engagements"
+          ],
+          "context": "AfDB role within the Office of the Auditor General, with responsibility for corporate and finance audits.",
+          "application": {
+            "check": "generic-redirect",
+            "note": "The role-specific SuccessFactors Apply href redirected to the generic AfDB jobs home in the public check.",
+            "url": "https://afdb.jobs2web.com/talentcommunity/apply/1456369133/?locale=en_US"
+          }
+        }
+      ]
+    },
+    {
+      "sourceId": "ebrd-successfactors",
+      "boardUrl": "https://jobs.ebrd.com/search/?q=",
+      "checkedAt": "2026-12-01T00:05:02Z",
+      "result": "partially_successful",
+      "listed": 25,
+      "boardTotal": 39,
+      "detailAttempts": 2,
+      "note": "Both roles appeared on page 1, which showed 25 of 39. The separate page 2 response claimed 44 total. The reports are inconsistent, so their counts were not combined. This is a recheck of two prior roles; no new source vacancy keys were created.",
+      "postings": [
+        {
+          "key": "4f373a2fb0d5ed1d39ee750c14599be5f74d4ce6b82c7ffe3093887407145abf",
+          "url": "https://jobs.ebrd.com/job/London-Analyst-Sustainable-Infrastructure-Middle-East-&-Africa/1459601433",
+          "title": "Analyst - Sustainable Infrastructure Middle East & Africa",
+          "location": "London",
+          "country": "United Kingdom",
+          "retainPriorText": true,
+          "requisitionId": "1459601433",
+          "publishedAt": "2026-11-23",
+          "deadline": "2026-12-07",
+          "duties": [
+            "analyse and evaluate potential risks related to the proposed project"
+          ],
+          "context": "Page still showed the closing date and an infrastructure mandate in the Southern and Eastern Mediterranean.",
+          "application": {
+            "check": "generic-redirect",
+            "note": "The original Apply action again redirected to the generic EBRD jobs home.",
+            "url": "https://jobs.ebrd.com/talentcommunity/apply/1459601433/?locale=en_GB"
+          }
+        },
+        {
+          "key": "d75f9ee5e5fca1045c14a5fa5571451789be8b51d2a296b81ebee5e14f5056d3",
+          "url": "https://jobs.ebrd.com/job/London-Analyst%2C-Fund-Investments/1461506033",
+          "title": "Analyst, Fund Investments",
+          "location": "London",
+          "country": "United Kingdom",
+          "retainPriorText": true,
+          "requisitionId": "1461506033",
+          "publishedAt": "2026-11-27",
+          "deadline": "2026-12-11",
+          "duties": [
+            "participating in comprehensive due diligence, including financial, market, integrity and EBRD policy compliance"
+          ],
+          "context": "Official detail visible again with the same dates. Specific Africa mandate requires corroboration.",
+          "application": {
+            "check": "generic-redirect",
+            "note": "The original Apply action again redirected to the generic EBRD jobs home.",
+            "url": "https://jobs.ebrd.com/talentcommunity/apply/1461506033/?locale=en_GB"
+          }
+        }
+      ]
+    },
+    {
+      "sourceId": "partech-workable",
+      "boardUrl": "https://apply.workable.com/partechpartners/jobs.md",
+      "checkedAt": "2026-12-01T00:05:02Z",
+      "result": "inaccessible",
+      "listed": null,
+      "boardTotal": null,
+      "detailAttempts": 0,
+      "note": "Public reader could not open markdown; the official Workable human board provided no readable listing or explicit valid empty marker. Partech’s separate portfolio board lists investee employers and is not evidence of Partech Africa’s own hiring. The prior archived parser failure remains distinct.",
+      "postings": []
+    },
+    {
+      "sourceId": "m-kopa-ashby-pilot",
+      "boardUrl": "https://api.ashbyhq.com/posting-api/job-board/M-KOPA",
+      "checkedAt": "2026-12-01T00:05:02Z",
+      "result": "blocked",
+      "listed": null,
+      "boardTotal": null,
+      "detailAttempts": 0,
+      "note": "Direct Cloud request received a destination-policy 403 at CONNECT. The public web tool did not return the JSON feed and the human Ashby shell yielded no listing denominator. Cached indexed role pages alone were not used as fresh vacancies.",
+      "postings": []
+    }
+  ]
+}

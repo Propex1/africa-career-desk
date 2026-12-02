@@ -18,7 +18,7 @@ export interface RegistryEmployer {
   linkedInCompanyUrl?: string;
   linkedInJobsUrl?: string;
   googleQueries: string[];
-  otherVerifiedSources: Array<{ id: string; type: "official_careers" | "other_verified"; url: string; required: boolean; accessMethod: "web_page" }>;
+  otherVerifiedSources: Array<{ id: string; type: "official_careers" | "official_ats" | "other_verified"; url: string; required: boolean; accessMethod: "web_page"; lastVerified?: string }>;
   sourceStatus: string;
   manualReviewNotes: string;
   workbookId?: number;
@@ -27,7 +27,50 @@ export interface RegistryEmployer {
 
 interface RegistryFile { batchSize: number; batchNames?: Record<string, string>; employers: RegistryEmployer[]; sourceWorkbook: string; sourceSheet: string; }
 
-export const employerRegistry = JSON.parse(readFileSync(resolve(import.meta.dirname, "employer-registry.json"), "utf8")) as RegistryFile;
+interface SourceUpdate {
+  sourceStatus?: string;
+  careersUrl?: string;
+  manualReviewNotes: string;
+  additionalAliases?: string[];
+  additionalSources?: RegistryEmployer["otherVerifiedSources"];
+  supersededSourceIds?: string[];
+}
+
+interface EmployerExpansion {
+  batchNames: NonNullable<RegistryFile["batchNames"]>;
+  employers: RegistryEmployer[];
+  updates: Record<string, SourceUpdate>;
+}
+
+const baseRegistry = JSON.parse(readFileSync(resolve(import.meta.dirname, "employer-registry.json"), "utf8")) as RegistryFile;
+const expansion = JSON.parse(readFileSync(resolve(import.meta.dirname, "employer-expansion.json"), "utf8")) as EmployerExpansion;
+
+for (const id of Object.keys(expansion.updates)) {
+  if (!baseRegistry.employers.some((employer) => employer.id === id)) throw new Error(`Unknown employer in expansion: ${id}`);
+}
+
+function applySourceUpdate(employer: RegistryEmployer): RegistryEmployer {
+  const update = expansion.updates[employer.id];
+  if (!update) return employer;
+  const { additionalAliases = [], additionalSources = [], supersededSourceIds = [], ...fields } = update;
+  return {
+    ...employer,
+    ...fields,
+    aliases: [...employer.aliases, ...additionalAliases],
+    otherVerifiedSources: [
+      ...employer.otherVerifiedSources.map((source) =>
+        supersededSourceIds.includes(source.id) ? { ...source, required: false } : source
+      ),
+      ...additionalSources,
+    ],
+  };
+}
+
+export const employerRegistry: RegistryFile = {
+  ...baseRegistry,
+  batchNames: { ...baseRegistry.batchNames, ...expansion.batchNames },
+  employers: [...baseRegistry.employers.map(applySourceUpdate), ...expansion.employers],
+};
 
 export const batches = [...new Set(employerRegistry.employers.map((employer) => employer.batchId))].map((id, index) => ({
   id,

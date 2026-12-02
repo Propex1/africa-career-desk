@@ -1,0 +1,16 @@
+employer,method,source_url,observed_on_board,details_in_posting_sample,coverage_outcome,notes
+Acumen,manual official board,https://job-boards.greenhouse.io/acumen,8,4,partial_sample,Global board. Two sampled India postings excluded from the new Africa-vacancy count.
+CrossBoundary Group,manual official board,https://crossboundary.applytojob.com/,21,7,partial_sample,Group and subsidiary postings coexist. Reviewed seven official details.
+CIC Group,manual official board,https://cicgroup.applytojob.com/,17,4,partial_sample,Legacy JazzHR board retains expired notices. Primary official board requires rendering.
+CIC Group,manual primary board,https://careers.cicinsurancegroup.com/,,,rendering_required,Requires JavaScript to enumerate current listings.
+Scatec,manual official board,https://www.scatec.com/en/career/vacant-positions/,65,2,partial_sample,Global board with Africa and non-Africa listings. Two Cape Town details sampled.
+Allan Gray,manual official board,https://www.allangray.co.za/careers/,,1,partial_sample,Landing-page sample. SuccessFactors detail shows 2 December 2026 deadline.
+Prescient Investment Management,manual official board,https://www.prescient.co.za/our-people/vacancies/,,1,partial_sample,Group board mixes entities. Checked one Prescient Investment Management posting.
+Co-op Trust Investment Services,manual employer-linked details,https://www.co-opbank.co.ke/careers/,,2,partial_sample,Explicit CISL affiliate roles. Both sampled deadlines had passed.
+NCBA Group,manual employer-linked detail,https://ncbagroup.com/careers/,,1,partial_sample,Senior Analyst detail was still accessible after its closing date.
+M-KOPA,manual employer ATS detail,https://www.m-kopa.com/careers,,2,rendering_required,Official career route and two indexed Ashby details. Current detail state could not be confirmed through the text view.
+Standard Bank Group,manual employer board,https://www.standardbank.com/sbg/standard-bank-group/careers/apply/jobs/view-all-jobs,,,partial_sample,Official job search and provider route confirmed. Kenya pagination and vacancies not counted here.
+Camco,manual official career page,https://www.camco.fm/careers,,,partial_sample,Official careers context confirmed. No postings individually verified.
+Acumen,opt-in JSON collector,https://boards-api.greenhouse.io/v1/boards/acumen/jobs?content=true,,,inaccessible,Direct Cloud fetch failed. No vacancies retrieved.
+M-KOPA,opt-in JSON collector,https://api.ashbyhq.com/posting-api/job-board/M-KOPA,,,inaccessible,Direct Cloud fetch failed. No vacancies retrieved.
+Standard Bank Group,opt-in JSON collector,https://api.smartrecruiters.com/v1/companies/StandardBankGroup/postings?country=ke,,,inaccessible,Direct Cloud fetch failed at offset zero. No vacancies retrieved.
