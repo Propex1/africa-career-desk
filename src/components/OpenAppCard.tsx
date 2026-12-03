@@ -1,9 +1,7 @@
-"use client";
-
 import type { Opportunity } from "@/types";
 import LogoContainer from "./LogoContainer";
 import NewOpportunityBadge from "./NewOpportunityBadge";
-import { trackApplyClicked } from "@/lib/analytics";
+import Link from "next/link";
 
 interface OpenAppCardProps {
   item: Opportunity;
@@ -47,14 +45,11 @@ export default function OpenAppCard({ item }: OpenAppCardProps) {
         {item.summary}
       </p>
 
-      <a
-        href={item.applyUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => trackApplyClicked(item)}
+      <Link
+        href={`/open-applications/${item.slug}/`}
         className="mt-5 w-full inline-flex items-center justify-center gap-2 bg-white text-acd-green border-[1.5px] border-acd-border-hover rounded-[11px] px-[13px] py-3 text-[14.5px] font-semibold hover:bg-acd-green hover:text-white hover:border-acd-green transition-colors duration-150 no-underline"
       >
-        {item.applyButtonText}
+        View details
         <svg
           width="16"
           height="16"
@@ -65,9 +60,9 @@ export default function OpenAppCard({ item }: OpenAppCardProps) {
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M7 17L17 7M9 7h8v8" />
+          <path d="M5 12h14M13 6l6 6-6 6" />
         </svg>
-      </a>
+      </Link>
     </div>
   );
 }

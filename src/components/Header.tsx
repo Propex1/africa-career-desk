@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { trackNewsletterCtaClicked } from "@/lib/analytics";
 import { NEWSLETTER_ENABLED } from "@/lib/features";
@@ -15,27 +16,35 @@ const NAV_LINKS = [
   { label: "Jobs", href: "/" },
   { label: "Programmes", href: "/programmes" },
   { label: "Open Applications", href: "/open-applications" },
-  { label: "About", href: "/about" },
+  { label: "For Employers", href: "/for-employers" },
 ];
 
-function AcdMark({ compact }: { compact?: boolean }) {
-  const dim = compact
-    ? { w: 42, h: 34, text: "text-[12px]", radius: "rounded-[9px]", borderW: "border-[1.4px]", linePos: "left-[6px] right-[6px] bottom-[6px] h-[1.6px]" }
-    : { w: 54, h: 44, text: "text-base", radius: "rounded-[11px]", borderW: "border-[1.5px]", linePos: "left-[9px] right-[9px] bottom-[9px] h-0.5" };
-  return (
-    <span
-      className={`relative inline-flex items-center justify-center ${dim.borderW} border-acd-navy ${dim.radius} font-serif font-semibold ${dim.text} tracking-[0.5px] text-acd-navy`}
-      style={{ width: dim.w, height: dim.h }}
-    >
-      ACD
-      <span className={`absolute ${dim.linePos} bg-acd-green rounded-sm`} />
-    </span>
-  );
-}
+const CANDIDATE_LINKS = [
+  { label: "For You", href: "/account/for-you" },
+  { label: "My Jobs", href: "/account/my-jobs" },
+  { label: "My Profile", href: "/account/profile" },
+  { label: "Account Settings", href: "/account/settings" },
+];
 
 export default function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+
+  const [session, setSession] = useState<"guest" | "setup" | "candidate" | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    const controller = new AbortController();
+    fetch("/account/session/", { signal: controller.signal })
+      .then(async response => { if (response.ok) setSession((await response.json()).state); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [pathname]);
+
+  const publicLinks = session === "candidate" ? NAV_LINKS.filter(link => link.href !== "/for-employers") : NAV_LINKS;
+  const accountLinks = session === "candidate" ? CANDIDATE_LINKS : session ? [
+    { label: "Log in", href: "/account/start/" },
+    { label: "Sign up", href: "/account/start/?mode=signup" },
+  ] : [];
 
   function isActive(href: string) {
     if (href === "/") return pathname === "/" || pathname.startsWith("/jobs");
@@ -63,22 +72,19 @@ export default function Header() {
 
   return (
     <header className="border-b border-acd-border sticky top-0 z-40 bg-[rgba(251,251,248,0.9)] backdrop-saturate-[140%] backdrop-blur-[6px]">
-      <div className="max-w-[1180px] mx-auto px-4 sm:px-8 py-[18px] flex items-center justify-between gap-3 sm:gap-6">
+      <div className="max-w-[1180px] mx-auto px-4 sm:px-8 min-h-[74px] flex items-center justify-between gap-3 sm:gap-6">
         {/* Logo */}
         <Link href="/" className="flex items-center gap-3 no-underline shrink-0 focus:outline-none focus-visible:shadow-[0_0_0_2px_rgba(22,82,42,0.28)] focus-visible:rounded-[11px]">
-          <span className="sm:hidden"><AcdMark compact /></span>
-          <span className="hidden sm:inline-flex"><AcdMark /></span>
-          <span className="font-serif font-semibold text-[19px] sm:text-[22px] tracking-[-0.2px] text-acd-navy whitespace-nowrap">
-            Africa Career Desk
-          </span>
+          <Image src="/brand/logo-arch-light.svg" alt="Africa Career Desk" width={224} height={36} priority className="h-auto w-[175px] sm:w-[224px]" />
         </Link>
 
         {/* Desktop nav */}
-        <nav className="hidden lg:flex items-center gap-[30px]">
-          {NAV_LINKS.map(({ label, href }) => (
+        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-[30px]">
+          {publicLinks.map(({ label, href }) => (
             <Link
               key={label}
               href={href}
+              aria-current={isActive(href) ? "page" : undefined}
               className={`text-[15.5px] font-medium no-underline pb-[6px] pt-[6px] border-b-[2px] transition-colors focus:outline-none ${
                 isActive(href)
                   ? "text-acd-navy border-acd-green"
@@ -88,7 +94,19 @@ export default function Header() {
               {label}
             </Link>
           ))}
-          {NEWSLETTER_ENABLED && (
+          {accountLinks.length > 0 && (session === "candidate" ? (
+            <details key={pathname} className="relative">
+              <summary className="flex min-h-11 cursor-pointer items-center rounded-[10px] bg-acd-green-pale px-3 font-semibold text-acd-green">Account</summary>
+              <div className="absolute right-0 z-50 grid min-w-44 rounded-xl border border-acd-border bg-white p-2 shadow-sm">
+                {accountLinks.map(link => <Link key={link.href} href={link.href} className="rounded-lg px-3 py-2 hover:bg-acd-green-pale">{link.label}</Link>)}
+              </div>
+            </details>
+          ) : (
+            <div className="flex items-center gap-2">
+              {accountLinks.map(link => <Link key={link.href} href={link.href} className={`inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold ${link.label === "Sign up" ? "bg-acd-green text-white" : "text-acd-green"}`}>{link.label}</Link>)}
+            </div>
+          ))}
+          {NEWSLETTER_ENABLED && !session && (
             <button
               type="button"
               onClick={openNewsletter}
@@ -124,11 +142,12 @@ export default function Header() {
 
       {/* Mobile menu dropdown */}
       {menuOpen && (
-        <div id="mobile-navigation" className="lg:hidden absolute top-full left-0 right-0 bg-acd-surface border-b border-acd-border shadow-[0_16px_32px_-18px_rgba(20,43,63,0.28)] px-4 pb-4 pt-2 flex flex-col gap-1 z-50">
-          {NAV_LINKS.map(({ label, href }) => (
+        <div id="mobile-navigation" className="lg:hidden absolute top-full left-0 right-0 bg-acd-surface border-b border-acd-border shadow-[0_16px_32px_-18px_rgba(20,43,63,0.28)] px-4 pb-4 pt-2 flex max-h-[calc(100dvh-74px)] flex-col gap-1 overflow-y-auto z-50">
+          {publicLinks.map(({ label, href }) => (
             <Link
               key={label}
               href={href}
+              aria-current={isActive(href) ? "page" : undefined}
               onClick={() => setMenuOpen(false)}
               className={`text-left no-underline text-[16px] font-medium px-3 py-[13px] rounded-[9px] transition-colors focus:outline-none ${
                 isActive(href)
@@ -139,7 +158,9 @@ export default function Header() {
               {label}
             </Link>
           ))}
-          {NEWSLETTER_ENABLED && (
+          {accountLinks.map(link => <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)}
+            className="flex min-h-11 items-center rounded-lg px-3 font-semibold text-acd-green hover:bg-acd-green-pale">{link.label}</Link>)}
+          {NEWSLETTER_ENABLED && !session && (
             <button
               type="button"
               onClick={openNewsletter}

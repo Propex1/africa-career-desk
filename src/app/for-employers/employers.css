@@ -1,0 +1,31 @@
+@reference "../globals.css";
+
+.employer-primary {
+  @apply inline-flex min-h-11 items-center justify-center rounded-[10px] bg-acd-green px-4 text-sm font-semibold text-white hover:bg-acd-green-dark disabled:opacity-60;
+}
+
+.employer-link {
+  @apply inline-flex min-h-11 items-center text-sm font-semibold text-acd-green hover:underline;
+}
+
+.employer-dialog {
+  @apply fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-[520px] overflow-auto rounded-[18px] border border-acd-border bg-white p-5 text-acd-navy sm:p-7;
+}
+
+.employer-dialog::backdrop {
+  background: rgb(20 43 63 / 45%);
+}
+
+.employer-dialog label {
+  @apply grid gap-1 text-sm font-semibold;
+}
+
+.employer-dialog :is(input, select, textarea) {
+  @apply min-h-11 w-full rounded-[10px] border border-acd-control bg-white px-3 py-2 text-base font-normal;
+}
+
+@media (max-width: 639px) {
+  .employer-dialog {
+    @apply mt-auto mb-0 w-full max-w-none rounded-b-none;
+  }
+}

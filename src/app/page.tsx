@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import JobsBoard from "@/components/JobsBoard";
 import ExploreOpportunities from "@/components/ExploreOpportunities";
 import SectionViewTracker from "@/components/analytics/SectionViewTracker";
-import { canonicalPath } from "@/lib/seo";
+import { withCareerPreviewProposals } from "@/lib/career-preview";
 import { localCalendarDay } from "@/lib/job-freshness";
+import { canonicalPath } from "@/lib/seo";
 import {
   JOBS,
   JOB_REGIONS,
@@ -34,13 +35,15 @@ export const metadata: Metadata = {
 };
 
 export default function JobsPage() {
+  const careerPreview = process.env.VERCEL_ENV === "preview" && process.env.ACD_CAREER_PREVIEW === "true";
   return (
     <>
       <SectionViewTracker section="Jobs" />
       <JobsBoard
         explore={<ExploreOpportunities />}
         initialToday={localCalendarDay()}
-        jobs={JOBS}
+        jobs={careerPreview ? withCareerPreviewProposals(JOBS) : JOBS}
+        careerPreview={careerPreview}
         regions={JOB_REGIONS}
         countries={JOB_COUNTRIES}
         roleTypes={JOB_ROLE_TYPES}

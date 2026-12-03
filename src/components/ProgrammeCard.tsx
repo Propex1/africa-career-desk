@@ -1,9 +1,7 @@
-"use client";
-
 import type { Opportunity } from "@/types";
 import LogoContainer from "./LogoContainer";
 import NewOpportunityBadge from "./NewOpportunityBadge";
-import { trackApplyClicked } from "@/lib/analytics";
+import Link from "next/link";
 
 interface ProgrammeCardProps {
   programme: Opportunity;
@@ -52,11 +50,8 @@ export default function ProgrammeCard({ programme, showDetails = false }: Progra
         </div>
       )}
 
-      <a
-        href={programme.applyUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={() => trackApplyClicked(programme)}
+      <Link
+        href={`/programmes/${programme.slug}/`}
         className="inline-flex items-center gap-2 bg-white text-acd-green border-[1.5px] border-acd-border-hover rounded-[11px] px-[18px] py-3 text-[14.5px] font-semibold hover:bg-acd-green hover:text-white hover:border-acd-green transition-colors duration-150 no-underline shrink-0 whitespace-nowrap"
       >
         View programme
@@ -72,7 +67,7 @@ export default function ProgrammeCard({ programme, showDetails = false }: Progra
         >
           <path d="M5 12h14M13 6l6 6-6 6" />
         </svg>
-      </a>
+      </Link>
       {showDetails && (
         <details className="w-full border-t border-acd-border pt-5 text-acd-green-body">
           <summary className="cursor-pointer text-[15px] font-semibold text-acd-green">

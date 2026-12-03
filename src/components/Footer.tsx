@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export default function Footer() {
   return (
@@ -6,23 +7,15 @@ export default function Footer() {
       <div className="max-w-[1180px] mx-auto px-8 py-5">
         <div className="flex items-center justify-between gap-6 flex-wrap">
           <Link href="/" className="flex items-center gap-2 no-underline">
-            <span
-              className="relative inline-flex items-center justify-center border-[1.3px] border-acd-navy-soft rounded-[7px] font-serif font-semibold text-[11px] tracking-[0.3px] text-acd-navy-soft"
-              style={{ width: 32, height: 28 }}
-            >
-              ACD
-              <span className="absolute left-[5px] right-[5px] bottom-[5px] h-[1.4px] bg-acd-green rounded-sm" />
-            </span>
-            <span className="font-serif font-semibold text-[15px] text-acd-navy-soft">
-              Africa Career Desk
-            </span>
+            <Image src="/brand/logo-arch-light.svg" alt="Africa Career Desk" width={180} height={29} />
           </Link>
 
-          <nav className="flex gap-6 flex-wrap">
+          <nav aria-label="Footer navigation" className="flex gap-6 flex-wrap">
             {[
               { label: "Jobs", href: "/" },
               { label: "Programmes", href: "/programmes" },
               { label: "Open Applications", href: "/open-applications" },
+              { label: "For Employers", href: "/for-employers" },
               { label: "About", href: "/about" },
             ].map(({ label, href }) => (
               <Link
@@ -38,7 +31,7 @@ export default function Footer() {
 
         <div data-nosnippet className="mt-4 pt-4 border-t border-[#EEEEE7] flex items-center justify-between gap-4 flex-wrap">
           <p className="m-0 text-[12.5px] text-acd-dimmer">
-            Curated Africa finance, investment and infrastructure opportunities.
+            Curated, not scraped. Each role links to its employer or documented recruitment source.
           </p>
           <p className="m-0 text-[12.5px] text-acd-dimmer">
             &copy; 2026 Africa Career Desk

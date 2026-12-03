@@ -8,6 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "acd:discover": "node --experimental-strip-types tools/acd/cli.ts discover",
+    "acd:discover:shadow-batch": "node --experimental-strip-types tools/acd/cli.ts discover:shadow-batch",
+    "acd:discover:replay": "node --experimental-strip-types tools/acd/cli.ts discover:replay",
+    "acd:discover:pilot": "node --experimental-strip-types tools/acd/cli.ts discover:pilot",
     "acd:resume": "node --experimental-strip-types tools/acd/cli.ts resume",
     "acd:review": "node --experimental-strip-types tools/acd/cli.ts review",
     "acd:status": "node --experimental-strip-types tools/acd/cli.ts status",
@@ -17,7 +20,14 @@
     "acd:research:preview": "node --experimental-strip-types tools/acd/cli.ts research:preview",
     "acd:research:import": "node --experimental-strip-types tools/acd/cli.ts research:import",
     "acd:test": "node --experimental-strip-types tools/acd/tests/run.ts",
-    "acd:content:check": "node --experimental-strip-types tools/acd/content-check.mjs"
+    "acd:content:check": "node --experimental-strip-types tools/acd/content-check.mjs",
+    "acd:v2:preflight": "node tools/acd/v2-preflight.mjs",
+    "acd:backend:import": "tsx tools/acd/backend/import.ts",
+    "acd:backend:test": "tsx --test --test-concurrency=1 tools/acd/backend/*.test.ts",
+    "acd:backend:shadow": "tsx tools/acd/backend/shadow.ts",
+    "acd:backend:recovery-check": "tsx --test tools/acd/backend/recovery-check.ts",
+    "acd:backend:editorial": "tsx tools/acd/backend/editorial-cli.ts",
+    "acd:backend:web": "tsx tools/acd/backend/editorial-web-cli.ts"
   },
   "dependencies": {
     "next": "16.2.9",
@@ -28,11 +38,14 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
+    "pg": "^8.23.1",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

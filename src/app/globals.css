@@ -34,6 +34,10 @@
   --color-acd-chip-text: #1f5132;
   --color-acd-chip-remove: #d8e6dc;
   --color-acd-verified-bg: #e7f0e9;
+  --color-acd-control: #879399;
+  --color-acd-green-tint: #dceadc;
+  --color-acd-caution: #806000;
+  --color-acd-caution-bg: #fff8e1;
   --color-acd-green-pale: #f4f7f4;
   --color-acd-green-pale-border: #e1eae2;
   --color-acd-logo-bg: #f3f6f2;
@@ -77,9 +81,11 @@ body {
 
   button:focus-visible,
   input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
   a:focus-visible {
-    outline: 2px solid rgba(22, 82, 42, 0.35);
-    outline-offset: 3px;
+    outline: 2px solid var(--color-acd-green);
+    outline-offset: 2px;
     border-radius: 4px;
   }
 }
