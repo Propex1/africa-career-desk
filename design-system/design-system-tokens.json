@@ -1,0 +1,1064 @@
+{
+  "name": "Africa Career Desk 2.0",
+  "version": 1,
+  "meta": {
+    "source": "github",
+    "repo": "Propex1/africa-career-desk",
+    "ref": "acd-v2@688e81e",
+    "package": ".",
+    "paths": {
+      "tokens": [
+        "src/app/globals.css",
+        "src/app/jobs-preview.css",
+        "src/components/*.tsx",
+        "src/app/**/page.tsx"
+      ],
+      "fonts": [
+        "src/app/fonts.css",
+        "public/fonts/acd/"
+      ],
+      "assets": [
+        "src/app/icon.png",
+        "src/app/apple-icon.png",
+        "inline SVG icons in src/components and src/app"
+      ],
+      "docs": [
+        "README.md",
+        "AGENTS.md",
+        "docs/acd-v2/README.md",
+        "docs/job-description-standard.md"
+      ]
+    },
+    "website": "https://www.africacareerdesk.com/ (inspected 2026-11-29; matches acd-v2 except the Role Type filter, which acd-v2 replaces with CareerAreaFilter)",
+    "components": {
+      "Header": "src/components/Header.tsx",
+      "AcdMark": "src/components/Header.tsx",
+      "Footer": "src/components/Footer.tsx",
+      "CompactJobCard": "src/components/CompactJobCard.tsx",
+      "JobCard": "src/components/JobCard.tsx",
+      "ProgrammeCard": "src/components/ProgrammeCard.tsx",
+      "OpenAppCard": "src/components/OpenAppCard.tsx",
+      "RelatedJobs": "src/components/RelatedJobs.tsx",
+      "LogoContainer": "src/components/LogoContainer.tsx",
+      "NewOpportunityBadge": "src/components/NewOpportunityBadge.tsx",
+      "BeehiivNewsletterSection": "src/components/BeehiivNewsletterSection.tsx",
+      "CareerAreaFilter": "src/components/CareerAreaFilter.tsx",
+      "FilterDropdown": "src/components/JobsBoard.tsx",
+      "ActiveChip": "src/components/JobsBoard.tsx",
+      "JobSearch": "src/components/JobsBoard.tsx",
+      "ExploreOpportunities": "src/components/ExploreOpportunities.tsx",
+      "BackButton": "src/components/BackButton.tsx",
+      "DemoBanner": "src/components/DemoBanner.tsx",
+      "ApplyPanel": "src/app/jobs/[slug]/page.tsx",
+      "EmptyState": "src/components/JobsBoard.tsx",
+      "Button": "pattern across components",
+      "Tag": "pattern across components",
+      "SectionIntro": "pattern across src/app pages"
+    },
+    "synced": "2026-11-29",
+    "revisions": [
+      {
+        "date": "2026-11-29",
+        "note": "Accessibility and consolidation: text contrast, control borders and focus, 64 colours to 22, 14 radii to 5. Georgia vs Newsreader pending. See Changes from the live site."
+      },
+      {
+        "date": "2026-11-29",
+        "note": "Revision 3: the approved ACD 2.0 logo (Direction 02, The Arch, variation 01) replaces the bordered ACD mark. Adds color-acd-sage and four logo sizes; removes the wordmark type style. See AcdMark and Changes from the live site."
+      }
+    ]
+  },
+  "color": {
+    "themes": [
+      {
+        "id": "light",
+        "name": "Light"
+      }
+    ],
+    "tokens": [
+      {
+        "name": "color-acd-surface",
+        "value": "#fbfbf8",
+        "usage": "Page background. Cards, panels, inputs and menus sit on it in `color-acd-white`."
+      },
+      {
+        "name": "color-acd-white",
+        "value": "#ffffff",
+        "usage": "Cards, panels, inputs, menus and dropdowns; text on `color-acd-green` and `color-acd-green-dark` fills (9.2:1, 12:1)."
+      },
+      {
+        "name": "color-acd-navy",
+        "value": "#142b3f",
+        "usage": "Primary ink: headings, titles, values, and the letters of the logo on light grounds. 14.0:1 on surface, 14.5:1 on white."
+      },
+      {
+        "name": "color-acd-green-body",
+        "value": "#46555e",
+        "usage": "Body copy and secondary headings: job and programme descriptions, deadline values, empty-state heading, unselected filter options, region pills. 7.4:1 on surface, 7.7:1 on white, 7.0:1 on `color-acd-tag-muted-bg`."
+      },
+      {
+        "name": "color-acd-muted",
+        "value": "#5a6b73",
+        "usage": "All secondary text: descriptions, locations, inactive nav, footer links and captions, meta labels, deadline labels, placeholders, apply footnote, muted tags, counts; also chevrons and location pins. 5.4:1 on surface, 5.6:1 on white, 5.0:1 on `color-acd-tag-muted-bg`, 5.1:1 on `color-acd-green-pale`, 4.8:1 on `color-acd-tag-green-bg`. The lightest text colour in the system."
+      },
+      {
+        "name": "color-acd-green",
+        "value": "#16522a",
+        "usage": "Brand green: primary fills, links, eyebrows, employer names, selected states, chip and pill text, status dots, the arch of the logo's A on light grounds. 8.9:1 on surface, 9.2:1 on white, 8.0:1 on `color-acd-tag-green-bg`, 7.4:1 on `color-acd-green-tint`."
+      },
+      {
+        "name": "color-acd-green-dark",
+        "value": "#123f20",
+        "usage": "Hover and pressed fill for every green button. White text on it is 12:1."
+      },
+      {
+        "name": "color-acd-sage",
+        "value": "#8dc29f",
+        "usage": "Logo only: the arch of the A in the reversed logo, the favicon, the app icons and the social avatar, always on `color-acd-navy` (7.2:1). Never text, fills or interface."
+      },
+      {
+        "name": "color-acd-tag-green-text",
+        "value": "#2c5340",
+        "usage": "Category tag text on `color-acd-tag-green-bg` (7.6:1) or `color-acd-green-tint` (7.0:1)."
+      },
+      {
+        "name": "color-acd-tag-green-bg",
+        "value": "#eaf1ec",
+        "usage": "Every light green fill that labels something: category tags, verification and role pills, New badge, active-filter chips, the Career Area trigger at rest, the in-board newsletter panel."
+      },
+      {
+        "name": "color-acd-green-tint",
+        "value": "#dceadc",
+        "usage": "The stronger green tint for active states: Career Area trigger when open or selected, its icon square, the remove disc inside a chip."
+      },
+      {
+        "name": "color-acd-green-pale",
+        "value": "#f4f7f4",
+        "usage": "Quiet green panels (application notes, About proof panel and closing CTA, newsletter confirmation) and the hover fill of menu rows and mobile nav links."
+      },
+      {
+        "name": "color-acd-tag-muted-bg",
+        "value": "#f4f4ee",
+        "usage": "Neutral fill for experience and language tags, count pills and region pills."
+      },
+      {
+        "name": "color-acd-border",
+        "value": "#ecece4",
+        "usage": "The one neutral hairline: header and footer rules, card edges (all card types), panels, menus, dividers, logo frames. Decorative only; never the sole boundary of a control."
+      },
+      {
+        "name": "color-acd-border-control",
+        "value": "#879399",
+        "usage": "Boundary of every control at rest: search field, filter triggers, the Date added select, the mobile menu button, unchecked checkboxes. 3.0:1 on surface, 3.1:1 on white."
+      },
+      {
+        "name": "color-acd-border-green",
+        "value": "#d7e2da",
+        "usage": "Green hairlines: outline-button borders, green panel borders, the board card's View role cue, Explore link underlines. Decorative: the label carries the meaning."
+      },
+      {
+        "name": "color-acd-border-hover",
+        "value": "#8eaf98",
+        "usage": "Card border on hover (all card types), remove-disc hover, soft bullets."
+      },
+      {
+        "name": "color-acd-focus",
+        "value": "{color-acd-green}",
+        "usage": "Keyboard focus: a solid 2px outline, 2px outside the element (`size-focus-ring`, `size-focus-offset`). 8.9:1 on surface. On green fills use `color-acd-white` instead."
+      },
+      {
+        "name": "color-acd-caution",
+        "value": "#806000",
+        "usage": "Caution text: \"Current application intake needs confirmation.\", the preview-build banner. 5.9:1 on white, 5.5:1 on `color-acd-caution-bg`."
+      },
+      {
+        "name": "color-acd-caution-bg",
+        "value": "#fff8e1",
+        "usage": "Preview-build banner fill."
+      },
+      {
+        "name": "color-acd-caution-border",
+        "value": "#f5e08a",
+        "usage": "Preview-build banner rule."
+      },
+      {
+        "name": "logo-frame-mtn",
+        "value": "#ffcb05",
+        "usage": "LogoContainer frame for the MTN logo only (employer brand colour)."
+      },
+      {
+        "name": "logo-frame-visa",
+        "value": "#1434cb",
+        "usage": "LogoContainer frame for the Visa wordmark only (employer brand colour)."
+      }
+    ]
+  },
+  "type": {
+    "fonts": [
+      {
+        "family": "Newsreader",
+        "file": "fonts/eb251072d3b5478c-s.woff2",
+        "weight": "400",
+        "style": "italic",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/e92f802bb57ccffe-s.woff2",
+        "weight": "400",
+        "style": "italic",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/4b9bb515ce6d026f-s.p.woff2",
+        "weight": "400",
+        "style": "italic",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/eb251072d3b5478c-s.woff2",
+        "weight": "500",
+        "style": "italic",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/e92f802bb57ccffe-s.woff2",
+        "weight": "500",
+        "style": "italic",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/4b9bb515ce6d026f-s.p.woff2",
+        "weight": "500",
+        "style": "italic",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/eb251072d3b5478c-s.woff2",
+        "weight": "600",
+        "style": "italic",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/e92f802bb57ccffe-s.woff2",
+        "weight": "600",
+        "style": "italic",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/4b9bb515ce6d026f-s.p.woff2",
+        "weight": "600",
+        "style": "italic",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/7088c2b12ccac062-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/665e920483964785-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/5611c55482296524-s.p.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/7088c2b12ccac062-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/665e920483964785-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/5611c55482296524-s.p.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/7088c2b12ccac062-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/665e920483964785-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "Newsreader",
+        "file": "fonts/5611c55482296524-s.p.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/7b19b489dc6743ba-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+460-52F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/28793f5c5e3d822d-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/c9c3823090ec8b55-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+370-377, U+37A-37F, U+384-38A, U+38C, U+38E-3A1, U+3A3-3FF"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/b3bf17a9041d9433-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/2801417b65625cf5-s.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/26d4368bf94c0ec4-s.p.woff2",
+        "weight": "400",
+        "style": "normal",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/7b19b489dc6743ba-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+460-52F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/28793f5c5e3d822d-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/c9c3823090ec8b55-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+370-377, U+37A-37F, U+384-38A, U+38C, U+38E-3A1, U+3A3-3FF"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/b3bf17a9041d9433-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/2801417b65625cf5-s.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/26d4368bf94c0ec4-s.p.woff2",
+        "weight": "500",
+        "style": "normal",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/7b19b489dc6743ba-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+460-52F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/28793f5c5e3d822d-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/c9c3823090ec8b55-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+370-377, U+37A-37F, U+384-38A, U+38C, U+38E-3A1, U+3A3-3FF"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/b3bf17a9041d9433-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+102-103, U+110-111, U+128-129, U+168-169, U+1A0-1A1, U+1AF-1B0, U+300-301, U+303-304, U+308-309, U+323, U+329, U+1EA0-1EF9, U+20AB"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/2801417b65625cf5-s.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+100-2BA, U+2BD-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-2FF, U+304, U+308, U+329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF"
+      },
+      {
+        "family": "IBM Plex Sans",
+        "file": "fonts/26d4368bf94c0ec4-s.p.woff2",
+        "weight": "600",
+        "style": "normal",
+        "unicodeRange": "U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+304, U+308, U+329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD"
+      }
+    ],
+    "families": {
+      "sans": "\"IBM Plex Sans\", \"IBM Plex Sans Fallback\", Arial, sans-serif",
+      "serif": "\"Newsreader\", \"Newsreader Fallback\", \"Times New Roman\", serif",
+      "board-serif": "Georgia, serif"
+    },
+    "groups": [
+      {
+        "name": "Display",
+        "family": "serif",
+        "styles": [
+          {
+            "name": "display-xl",
+            "fontSize": "57px",
+            "lineHeight": 1.04,
+            "fontWeight": 500,
+            "letterSpacing": "-1.2px",
+            "sample": "Built for serious Africa finance & investment careers",
+            "usage": "About page h1. In code: clamp(38px, 4.8vw, 57px)."
+          },
+          {
+            "name": "display-lg",
+            "fontSize": "54px",
+            "lineHeight": 1.05,
+            "fontWeight": 500,
+            "letterSpacing": "-1px",
+            "sample": "Graduate programmes & fellowships",
+            "usage": "Programmes and Open Applications h1. In code: clamp(34px, 5.5vw, 54px)."
+          },
+          {
+            "name": "display-md",
+            "fontSize": "42px",
+            "lineHeight": 1.08,
+            "fontWeight": 500,
+            "letterSpacing": "-0.8px",
+            "sample": "Our curation approach",
+            "usage": "About section h2 (Why ACD exists, Our curation approach). In code: clamp(30px, 3.5vw, 42px)."
+          },
+          {
+            "name": "job-title",
+            "fontSize": "38px",
+            "lineHeight": 1.1,
+            "fontWeight": 500,
+            "letterSpacing": "-0.5px",
+            "sample": "Investment Analyst",
+            "usage": "Job detail h1."
+          },
+          {
+            "name": "metric",
+            "fontSize": "38px",
+            "lineHeight": 1,
+            "fontWeight": 500,
+            "letterSpacing": "-0.8px",
+            "sample": "114",
+            "usage": "About platform metrics (Live roles, Employers)."
+          },
+          {
+            "name": "promo-title",
+            "fontSize": "30px",
+            "lineHeight": 1.08,
+            "fontWeight": 500,
+            "letterSpacing": "-0.35px",
+            "sample": "The best Africa investment jobs — every week",
+            "usage": "Newsletter banner heading on md+ (24px on mobile)."
+          },
+          {
+            "name": "section-title",
+            "fontSize": "28px",
+            "lineHeight": 1.25,
+            "fontWeight": 600,
+            "letterSpacing": "-0.4px",
+            "sample": "Similar opportunities",
+            "usage": "Similar opportunities heading on the job detail page."
+          },
+          {
+            "name": "heading-md",
+            "fontSize": "23px",
+            "lineHeight": 1.25,
+            "fontWeight": 600,
+            "sample": "Key requirements",
+            "usage": "Job detail h2 (Summary, About the role, Key requirements)."
+          },
+          {
+            "name": "card-title-lg",
+            "fontSize": "21px",
+            "lineHeight": 1.25,
+            "fontWeight": 600,
+            "letterSpacing": "-0.2px",
+            "sample": "Graduate Programme",
+            "usage": "ProgrammeCard title."
+          },
+          {
+            "name": "card-title",
+            "fontSize": "20px",
+            "lineHeight": 1.25,
+            "fontWeight": 600,
+            "letterSpacing": "-0.2px",
+            "sample": "Senior Investment Officer",
+            "usage": "JobCard title on md+ (18px, leading 1.12 on mobile)."
+          },
+          {
+            "name": "list-heading",
+            "fontSize": "19px",
+            "lineHeight": 1.25,
+            "fontWeight": 500,
+            "sample": "Explore opportunities",
+            "usage": "Explore opportunities heading; OpenAppCard title (600)."
+          }
+        ]
+      },
+      {
+        "name": "Job board (Georgia)",
+        "family": "board-serif",
+        "styles": [
+          {
+            "name": "board-title",
+            "fontSize": "37px",
+            "lineHeight": 1.14,
+            "fontWeight": 400,
+            "letterSpacing": "-0.7px",
+            "sample": "Curated Africa finance & investment opportunities",
+            "usage": "Job board hero h1 (jobs-preview.css). 29px on mobile. Set in Georgia, not Newsreader. Typeface decision pending: Georgia (current) or Newsreader; see Proposals and decisions."
+          },
+          {
+            "name": "board-card-title",
+            "fontSize": "19px",
+            "lineHeight": 1.23,
+            "fontWeight": 600,
+            "sample": "Investment Analyst",
+            "usage": "CompactJobCard role title on the board (jobs-preview.css). Georgia. 13.5px sans on mobile. Typeface decision pending: Georgia (current) or Newsreader; see Proposals and decisions."
+          },
+          {
+            "name": "board-promo-title",
+            "fontSize": "23px",
+            "lineHeight": 1.15,
+            "fontWeight": 400,
+            "sample": "The best Africa investment jobs — every week",
+            "usage": "Newsletter panel heading when it sits inside the board (jobs-preview.css). Typeface decision pending: Georgia (current) or Newsreader; see Proposals and decisions."
+          }
+        ]
+      },
+      {
+        "name": "Text",
+        "family": "sans",
+        "styles": [
+          {
+            "name": "lead",
+            "fontSize": "18px",
+            "lineHeight": 1.65,
+            "fontWeight": 400,
+            "sample": "Africa Career Desk is a curated discovery platform for high-quality, Africa-focused opportunities.",
+            "usage": "About intro and page intros under display headings (19px on md+ About)."
+          },
+          {
+            "name": "body-lg",
+            "fontSize": "16px",
+            "lineHeight": 1.7,
+            "fontWeight": 400,
+            "sample": "The analyst will support the investment team in sourcing, evaluating and executing investment opportunities.",
+            "usage": "Job detail body copy and requirement lists (1.6 for list items)."
+          },
+          {
+            "name": "body",
+            "fontSize": "15px",
+            "lineHeight": 1.65,
+            "fontWeight": 400,
+            "sample": "Roles are selected for relevance and career quality.",
+            "usage": "Panel copy, application notes, About descriptions."
+          },
+          {
+            "name": "board-description",
+            "fontSize": "15px",
+            "lineHeight": 1.5,
+            "fontWeight": 400,
+            "sample": "Private equity, investment banking, infrastructure, development finance, corporate strategy & more.",
+            "usage": "Job board hero description (14px on mobile)."
+          },
+          {
+            "name": "nav",
+            "fontSize": "15.5px",
+            "lineHeight": 1.5,
+            "fontWeight": 500,
+            "sample": "Programmes",
+            "usage": "Header navigation links."
+          },
+          {
+            "name": "label-strong",
+            "fontSize": "15px",
+            "lineHeight": 1.5,
+            "fontWeight": 600,
+            "sample": "LinkedIn company post",
+            "usage": "Values in the detail meta grid and apply panel; company line on ProgrammeCard."
+          },
+          {
+            "name": "button",
+            "fontSize": "14px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "sample": "Weekly Job Alerts",
+            "usage": "Default button label (14.5-15.5px on larger CTAs)."
+          },
+          {
+            "name": "company",
+            "fontSize": "14px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "sample": "Aruwa Capital Management",
+            "usage": "Company name on the board card (green)."
+          },
+          {
+            "name": "meta",
+            "fontSize": "13px",
+            "lineHeight": 1.4,
+            "fontWeight": 400,
+            "sample": "Lagos State, Nigeria",
+            "usage": "Location and secondary lines on cards; filter trigger labels."
+          },
+          {
+            "name": "caption",
+            "fontSize": "12.5px",
+            "lineHeight": 1.5,
+            "fontWeight": 400,
+            "sample": "Opens the linked application page in a new tab.",
+            "usage": "Footer captions, apply-panel footnote."
+          },
+          {
+            "name": "tag",
+            "fontSize": "12px",
+            "lineHeight": 1.4,
+            "fontWeight": 400,
+            "sample": "Private Equity, VC & Private Credit",
+            "usage": "Board card category and experience tags (600 on JobCard role tags)."
+          },
+          {
+            "name": "legal",
+            "fontSize": "11.5px",
+            "lineHeight": 1.625,
+            "fontWeight": 400,
+            "sample": "Company names and logos are used only to identify listed opportunities.",
+            "usage": "Footer independence disclaimer."
+          }
+        ]
+      },
+      {
+        "name": "Labels",
+        "family": "sans",
+        "styles": [
+          {
+            "name": "eyebrow",
+            "fontSize": "13px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "letterSpacing": "2.4px",
+            "sample": "STRUCTURED PATHWAYS",
+            "usage": "Section eyebrows above display headings. UPPERCASE, green."
+          },
+          {
+            "name": "eyebrow-sm",
+            "fontSize": "12px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "letterSpacing": "2px",
+            "sample": "KEEP EXPLORING",
+            "usage": "Keep exploring / newsletter eyebrows. UPPERCASE, 2px-2.3px tracking."
+          },
+          {
+            "name": "board-eyebrow",
+            "fontSize": "11px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "letterSpacing": "1.3px",
+            "sample": "AFRICA FINANCE & INVESTMENT CAREERS",
+            "usage": "Job board hero eyebrow (jobs-preview.css). UPPERCASE, green."
+          },
+          {
+            "name": "meta-label",
+            "fontSize": "12px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "letterSpacing": "0.5px",
+            "sample": "LAST CHECKED",
+            "usage": "Detail meta and apply-panel labels. UPPERCASE."
+          },
+          {
+            "name": "metric-label",
+            "fontSize": "13px",
+            "lineHeight": 1.4,
+            "fontWeight": 400,
+            "letterSpacing": "1.7px",
+            "sample": "LIVE ROLES",
+            "usage": "About metric labels. UPPERCASE."
+          },
+          {
+            "name": "badge",
+            "fontSize": "11px",
+            "lineHeight": 1.4,
+            "fontWeight": 600,
+            "letterSpacing": "0.44px",
+            "sample": "New",
+            "usage": "New badge. 0.04em tracking."
+          }
+        ]
+      }
+    ]
+  },
+  "spacing": {
+    "note": "The code has no spacing scale of its own: it uses Tailwind v4's 4px unit (--spacing: 0.25rem) plus many exact px values. These are the recurring layout values.",
+    "tokens": [
+      {
+        "name": "space-page-x",
+        "value": "32px",
+        "usage": "Page gutter from md (px-8): header, footer, content pages, board."
+      },
+      {
+        "name": "space-page-x-mobile",
+        "value": "20px",
+        "usage": "Page gutter on mobile for content pages (px-5)."
+      },
+      {
+        "name": "space-board-x-mobile",
+        "value": "12px",
+        "usage": "Job board gutter at ≤700px (jobs-preview.css)."
+      },
+      {
+        "name": "space-header-y",
+        "value": "18px",
+        "usage": "Header vertical padding."
+      },
+      {
+        "name": "space-board-top",
+        "value": "22px",
+        "usage": "Job board top padding (jobs-preview.css)."
+      },
+      {
+        "name": "space-page-y",
+        "value": "56px",
+        "usage": "Content page top/bottom padding (py-14); 54px on md+ for Programmes and Open Applications."
+      },
+      {
+        "name": "space-section",
+        "value": "80px",
+        "usage": "Gap between About sections on md+ (pt-20); 56px on mobile (pt-14)."
+      },
+      {
+        "name": "space-card-x",
+        "value": "19px",
+        "usage": "CompactJobCard horizontal padding (17px vertical). 12-13px on mobile."
+      },
+      {
+        "name": "space-card-y",
+        "value": "17px",
+        "usage": "CompactJobCard vertical padding."
+      },
+      {
+        "name": "space-card-lg-x",
+        "value": "32px",
+        "usage": "JobCard horizontal padding on md+ (28px vertical); 16px on mobile."
+      },
+      {
+        "name": "space-panel",
+        "value": "26px",
+        "usage": "OpenAppCard and apply panel padding; detail meta grid horizontal padding."
+      },
+      {
+        "name": "space-note-x",
+        "value": "22px",
+        "usage": "Application-note panel horizontal padding (18px vertical)."
+      },
+      {
+        "name": "gap-list",
+        "value": "9px",
+        "usage": "Gap between board cards (7px on mobile)."
+      },
+      {
+        "name": "gap-programme-list",
+        "value": "14px",
+        "usage": "Gap between ProgrammeCards."
+      },
+      {
+        "name": "gap-card",
+        "value": "16px",
+        "usage": "Column gap inside CompactJobCard; gap between OpenAppCards."
+      },
+      {
+        "name": "gap-filter",
+        "value": "10px",
+        "usage": "Gap between filter controls."
+      },
+      {
+        "name": "gap-nav",
+        "value": "30px",
+        "usage": "Gap between header nav links."
+      },
+      {
+        "name": "gap-tags",
+        "value": "5px",
+        "usage": "Gap between tags on the board card (6-8px on JobCard)."
+      }
+    ]
+  },
+  "radius": {
+    "note": "Five steps. The logo files carry their own geometry, including the favicon tile's corners: never apply these radii to them.",
+    "tokens": [
+      {
+        "name": "radius-sm",
+        "value": "6px",
+        "usage": "Tags, menu and filter option rows, checkboxes-adjacent rows."
+      },
+      {
+        "name": "radius-md",
+        "value": "10px",
+        "usage": "Buttons (all sizes), inputs, filter triggers, the Date added select, the mobile menu button, mobile nav rows, the board card's logo frame and View role cue, the Career Area icon square."
+      },
+      {
+        "name": "radius-lg",
+        "value": "14px",
+        "usage": "Board cards (CompactJobCard), menus, panels (detail facts grid, application note, in-board newsletter), RelatedJobs cards, logo frames, JobCard on mobile."
+      },
+      {
+        "name": "radius-xl",
+        "value": "18px",
+        "usage": "Cards (JobCard, ProgrammeCard, OpenAppCard), the apply panel, the empty state, the newsletter banner and modal."
+      },
+      {
+        "name": "radius-pill",
+        "value": "9999px",
+        "usage": "Chips, pills, the New badge, counts, status dots."
+      }
+    ]
+  },
+  "shadow": {
+    "note": "Navy-tinted, soft, mostly negative-spread shadows. Borders do most of the separation; shadows mark hover and floating layers. Focus is an outline, not a shadow (see `color-acd-focus`).",
+    "tokens": [
+      {
+        "name": "shadow-card",
+        "value": "0 1px 3px rgba(20,43,63,0.04)",
+        "usage": "JobCard and RelatedJobs card at rest."
+      },
+      {
+        "name": "shadow-card-hover",
+        "value": "0 8px 28px -16px rgba(20,43,63,0.22)",
+        "usage": "JobCard, ProgrammeCard and OpenAppCard on hover."
+      },
+      {
+        "name": "shadow-related-hover",
+        "value": "0 8px 24px -18px rgba(20,43,63,0.28)",
+        "usage": "RelatedJobs card on hover."
+      },
+      {
+        "name": "shadow-compact",
+        "value": "0 1px 2px #182f2410",
+        "usage": "CompactJobCard at rest (jobs-preview.css)."
+      },
+      {
+        "name": "shadow-compact-hover",
+        "value": "0 3px 12px #183b2110",
+        "usage": "CompactJobCard on hover."
+      },
+      {
+        "name": "shadow-input",
+        "value": "0 1px 2px rgba(20,43,63,0.04)",
+        "usage": "Search field."
+      },
+      {
+        "name": "shadow-menu",
+        "value": "0 14px 34px -16px rgba(20,43,63,0.22)",
+        "usage": "Filter dropdown menu."
+      },
+      {
+        "name": "shadow-career-menu",
+        "value": "0 14px 34px -16px #142b3f55",
+        "usage": "CareerAreaFilter menu (jobs-preview.css)."
+      },
+      {
+        "name": "shadow-mobile-menu",
+        "value": "0 16px 32px -18px rgba(20,43,63,0.28)",
+        "usage": "Mobile navigation drop-down."
+      },
+      {
+        "name": "shadow-panel",
+        "value": "0 10px 36px -22px rgba(20,43,63,0.3)",
+        "usage": "Job detail apply panel."
+      },
+      {
+        "name": "shadow-promo",
+        "value": "0 18px 42px -28px rgba(20,43,63,0.6)",
+        "usage": "Newsletter banner (green)."
+      },
+      {
+        "name": "shadow-modal",
+        "value": "0 24px 70px rgba(20,43,63,0.28)",
+        "usage": "Newsletter modal sheet."
+      },
+      {
+        "name": "shadow-toast",
+        "value": "0 18px 40px rgba(20,43,63,0.18)",
+        "usage": "Newsletter confirmation toast."
+      }
+    ]
+  },
+  "size": {
+    "note": "Container widths and component dimensions.",
+    "tokens": [
+      {
+        "name": "size-container",
+        "value": "1180px",
+        "usage": "Max width of header, footer and content pages."
+      },
+      {
+        "name": "size-board",
+        "value": "1216px",
+        "usage": "Max width of the job board (.jobs-page)."
+      },
+      {
+        "name": "size-prose",
+        "value": "780px",
+        "usage": "Max width of programme detail copy."
+      },
+      {
+        "name": "size-apply-panel",
+        "value": "330px",
+        "usage": "Job detail apply panel width (sticky at top 104px from md)."
+      },
+      {
+        "name": "size-control",
+        "value": "48px",
+        "usage": "Height of board search and filter controls (min-height 44px for buttons)."
+      },
+      {
+        "name": "size-touch",
+        "value": "44px",
+        "usage": "Minimum touch target for buttons and mobile controls."
+      },
+      {
+        "name": "size-brand-logo",
+        "value": "44px",
+        "usage": "Height of the primary logo in the header from 640px (273px wide). The logo's height is its file's full height."
+      },
+      {
+        "name": "size-brand-logo-mobile",
+        "value": "36px",
+        "usage": "Height of the primary logo in the header below 640px (223px wide)."
+      },
+      {
+        "name": "size-brand-logo-footer",
+        "value": "32px",
+        "usage": "Height of the primary logo in the footer (198px wide), and the smallest it is ever shown: smaller, use the monogram."
+      },
+      {
+        "name": "size-brand-monogram-min",
+        "value": "20px",
+        "usage": "Smallest height of the ACD monogram (58px wide). Smaller, use the favicon (`acd-favicon.svg`)."
+      },
+      {
+        "name": "size-logo-compact",
+        "value": "76px",
+        "usage": "Board card logo frame width (60px tall); 65×56 at tablet, 40×36 on mobile."
+      },
+      {
+        "name": "size-logo-md",
+        "value": "104px",
+        "usage": "JobCard logo frame on md+ (84px tall; 80×64 on mobile)."
+      },
+      {
+        "name": "size-logo-lg",
+        "value": "128px",
+        "usage": "Job detail logo frame (88px tall)."
+      },
+      {
+        "name": "size-logo-sm",
+        "value": "90px",
+        "usage": "ProgrammeCard, OpenAppCard and RelatedJobs logo frame (64px tall)."
+      },
+      {
+        "name": "size-focus-ring",
+        "value": "2px",
+        "usage": "Width of the focus outline on every interactive element."
+      },
+      {
+        "name": "size-focus-offset",
+        "value": "2px",
+        "usage": "Gap between an element and its focus outline."
+      }
+    ]
+  },
+  "breakpoint": {
+    "note": "Viewport widths the code switches layout at.",
+    "tokens": [
+      {
+        "name": "bp-sm",
+        "value": "640px",
+        "usage": "Tailwind sm: header gutter and logo size step (`size-brand-logo-mobile` below it)."
+      },
+      {
+        "name": "bp-board-mobile",
+        "value": "700px",
+        "usage": "jobs-preview.css mobile layout (max-width 700px): stacked card, filter toggle."
+      },
+      {
+        "name": "bp-md",
+        "value": "768px",
+        "usage": "Tailwind md: cards go horizontal, detail page goes two-column."
+      },
+      {
+        "name": "bp-lg",
+        "value": "1024px",
+        "usage": "Tailwind lg: desktop nav replaces the hamburger."
+      },
+      {
+        "name": "bp-board-tablet",
+        "value": "1100px",
+        "usage": "jobs-preview.css tablet layout (701-1100px): 3-column filters, 3-column card."
+      }
+    ]
+  }
+}

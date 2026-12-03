@@ -1,0 +1,139 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-11-29T23:55:00Z"
+ },
+ "title": "Africa Career Desk 2.0 — Interactive prototype",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · Public site (guest)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Candidate.dc.html": {
+   "x": 1520,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · Signed-in candidate (For You)",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Employers.dc.html": {
+   "x": 3040,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · For Employers",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "Editorial.dc.html": {
+   "x": 4560,
+   "y": 0,
+   "w": 1440,
+   "h": 900,
+   "title": "Desktop · Private editorial workspace",
+   "expand": "fill",
+   "is_interactive": true
+  },
+  "MobileGuest.dc.html": {
+   "x": 0,
+   "y": 1280,
+   "w": 390,
+   "h": 844,
+   "title": "Mobile · Guest job board",
+   "is_interactive": true
+  },
+  "MobileSignup.dc.html": {
+   "x": 470,
+   "y": 1280,
+   "w": 390,
+   "h": 844,
+   "title": "Mobile · New candidate sign-up",
+   "is_interactive": true
+  },
+  "MobileCandidate.dc.html": {
+   "x": 940,
+   "y": 1280,
+   "w": 390,
+   "h": 844,
+   "title": "Mobile · Signed-in candidate",
+   "is_interactive": true
+  },
+  "MobileEmployers.dc.html": {
+   "x": 1410,
+   "y": 1280,
+   "w": 390,
+   "h": 844,
+   "title": "Mobile · For Employers",
+   "is_interactive": true
+  },
+  "Handoff.dc.html": {
+   "x": 1960,
+   "y": 1280,
+   "w": 1280,
+   "h": 3900,
+   "title": "Handoff · page map, journeys & decisions",
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "Candidate.dc.html",
+  "Employers.dc.html",
+  "Editorial.dc.html",
+  "MobileGuest.dc.html",
+  "MobileSignup.dc.html",
+  "MobileCandidate.dc.html",
+  "MobileEmployers.dc.html",
+  "Handoff.dc.html"
+ ],
+ "notes": {
+  "row1": {
+   "x": 0,
+   "y": -300,
+   "text": "ACD 2.0 · desktop entry points (one connected prototype)",
+   "kind": "title1",
+   "maxW": 6000
+  },
+  "row2": {
+   "x": 0,
+   "y": 980,
+   "text": "Mobile · 390 px, and implementation handoff",
+   "kind": "title1",
+   "maxW": 3240
+  },
+  "howto": {
+   "x": -560,
+   "y": 0,
+   "w": 460,
+   "text": "How to review\n\nPress Play on any frame, ideally in full window. Every frame runs the same prototype from a different starting point.\n\nThe amber Prototype bar switches between guest, signed-in candidate, new candidate, employer and editor, and previews loading, error and empty board states. It is review tooling, not part of ACD.\n\nAll jobs, employers and people are illustrative. Nothing is sent, published or stored.",
+   "fill": "orange"
+  },
+  "testids": {
+   "x": -560,
+   "y": 660,
+   "w": 460,
+   "text": "Test data\n\nLog in: amina.diallo@example.com with any password of 8+ characters.\nSign up with the same email to see the existing-account message.\nEmployer forms: a company name containing “fail” previews a failed submission.\nDashed amber outlines mark proposals awaiting owner review; turn them off in the Prototype bar.",
+   "fill": "gray"
+  }
+ },
+ "designSystems": [
+  {
+   "title": "Africa Career Desk 2.0",
+   "namespace": "acd",
+   "version": "1795993322-1cb2",
+   "copiedAt": "2026-11-29T23:47:27Z"
+  }
+ ]
+}

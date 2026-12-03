@@ -1,0 +1,100 @@
+NOTE: First handoff from 30 Nov 2026. Partly superseded by ACD-2.0-design-handoff.md (see section 12 there).
+
+ACD 2.0 prototype handoff 
+Prototype handoff · 30 Nov 2026 
+ACD 2.0 interactive prototype: page map, journeys & decisions 
+For the product owner, Agent C (frontend), Agent B (backend) and the coordinator. One connected prototype covers the public site, candidate accounts, the employer page and the private editorial workspace. It is a design blueprint only: it changes nothing in production, GitHub or any agent branch, and all data is illustrative. 
+Sources used 
+Design system “Africa Career Desk 2.0”: revision 2 tokens, revision 3 Arch logo files, Newsreader and IBM Plex Sans. Installed on this canvas. 
+Repository, branch acd-v2 at 688e81e (read-only clone): JobsBoard, CompactJobCard, CareerAreaFilter, career taxonomy (7 areas, 23 subcategories), job functions, job detail, Programmes, Open Applications, Header, Footer, ACD 2.0 data-interface docs. 
+Live site africacareerdesk.com: header, hero copy, filters, cards, newsletter copy and footer. 
+Roadmap issue #25 and the 29 Nov owner clarification, read from the public issue page. 
+Not available 
+The ACD Product Overview PDF and owner screenshots were not attached. 
+GitHub API access wasn't enabled for this session, so later coordination comments on #25 were not read one by one. 
+No protected preview was accessed. Real employer logos weren't used; cards show the existing initials fallback. 
+Page map 
+Pages, access and routes 
+Routes are illustrative. Keep existing live URLs and redirects when implementing. 
+ Page or view Access Route In the prototype 
+ Jobs board Everyone / (existing) Search, six filters, chips, sort, cards, bookmark, account invitation, newsletter 
+ For You / All Jobs Signed-in candidate / (two views) For You is the default after log-in and setup; All Jobs keeps every filter 
+ Job detail Everyone /jobs/[slug] (existing) Apply transition, save, pending and closed states, similar roles, back to results 
+ Programmes and detail Everyone /programmes (existing) Four programmes, including one with intake needing confirmation 
+ Open Applications and detail Everyone /open-applications (existing) Four channels, clearly not live vacancies 
+ For Employers Everyone /for-employers (proposed) Hero, four services, audience, final call to action; no prices or accounts 
+ Submit a vacancy · Partner with us Everyone Dialogs on /for-employers Validation, submitting, success and retryable failure 
+ Sign up · Log in · Reset password Guests /signup, /login, /login/reset (proposed) Simulated; missing fields, invalid email, existing account, failed sign-in 
+ Preferences (step 2, required) New candidate /onboarding (proposed) No skip; validation per section; live count of matching roles 
+ About you (step 3, optional) New candidate /onboarding/profile (proposed) Skip for now, or save any fields 
+ My Jobs: Saved · Applied · Archived Candidate /account/jobs (proposed) Manual status changes with Undo; closed role kept with no apply action 
+ Job Alerts Candidate /account/alerts (proposed) One page for preferences and frequency; unsaved-changes handling 
+ Sample alert email · unsubscribe Candidate Email · /alerts/unsubscribe (proposed) Labelled sample, never sent; one-click unsubscribe keeps preferences 
+ My Profile · Account Settings Candidate /account/profile, /account/settings (proposed) Private optional fields; separate newsletter toggle; careful delete confirmation 
+ About · Privacy Policy · Terms Everyone /about (existing) · legal pages (to be supplied) About shortened; legal pages are marked placeholders 
+ Editorial workspace Authorised editors /admin/editorial (proposed, private) Queue groups, case review, readiness, separate publication approval, audit trail 
+Clickable journeys 
+Where to start each journey 
+ A Guest discovers a job. Public site: search or filter, open a card, Apply (labelled transition), then Back to results restores filters and scroll. 
+ B New candidate. Sign up: account, required preferences, optional profile or Skip for now, then For You. 
+ C Guest saves a job. Bookmark any card, create an account or log in, finish setup if new, and return to the same place with the job saved. 
+ D Returning candidate. Log in as amina.diallo@example.com, land on For You, switch to All Jobs, open or save a role. 
+ E Application tracking. My Jobs › Saved › Mark as applied › Applied › Archive › Restore. Apply never marks a role as applied by itself. 
+ F Edit preferences. For You › Edit preferences › add South Africa › Save. For You grows from 4 to 6 roles. 
+ G Manage alerts. Account menu › Job Alerts › No email alerts › Save. Preferences and For You are kept. 
+ H Professional profile. My Profile: add, edit or remove optional employer and education details, then Save. Never shown to employers. 
+ I Employer submits a vacancy. For Employers › Submit a vacancy: receipt confirmation, never “published”. 
+ J Partnership enquiry. For Employers › Partner with us (or Get in touch): confirmation, no account or payment. 
+ K Newsletter. Board panel or footer: email, then “check your inbox to confirm”. No account is created and alerts are unaffected. 
+ L Editorial review. Editorial workspace › C-1041 › In scope › Accept proposal › readiness › Approve for publication, a separate simulated action. 
+ M Unhappy paths. Over-narrow filters (recovery actions); Prototype bar › Board state: Loading, Load error, No For You matches; invalid forms; “Candidate, setup incomplete”; closed role (My Jobs › Saved › Graduate Investment Analyst); stale revision (C-1044), duplicate (C-1047), failed source (C-1048), thin evidence (C-1045), Investment Legal (C-1043), French source with translation (C-1042). 
+What was preserved, changed and simulated 
+Preserved from ACD 
+Brand tokens, the approved Arch logo, Newsreader and IBM Plex Sans; Georgia on the board until decided. 
+Board composition: hero, search, Region, Country, Career Area, Experience, Language and Date added, chips, result count, compact cards, newsletter after the 8th card, Explore, trust line. 
+Career Area behaviour: a parent includes its children, deselecting a child narrows it, Private Markets expanded by default, Awaiting classification kept separate. 
+Card hierarchy, “Deadline not stated”, “Added today”, detail layout with the 330px apply panel, Source verified and Verification pending. 
+Programmes and Open Applications as separate sections with their existing intros; copy rules (British English, no salary, no N/A). 
+Changed or added 
+Header: Jobs, Programmes, Open Applications, For Employers, Log in, Sign up. About moves to the footer; the header newsletter button gives way to accounts. 
+Bookmark on cards and detail; For You and All Jobs on the existing board; account menu and saved shortcut. 
+A Sort control exposes the existing curated, recent and deadline sorts. 
+Mobile card title set to 15.5px IBM Plex Sans 600 (the current preview uses 13.5px). 
+Footer adds For Employers, Privacy Policy, Terms and a newsletter field. 
+Simulated 
+Authentication, accounts, preferences, saves, alerts, emails, newsletter, employer submissions, AI proposals, source checks and publication approval. 
+Apply shows a labelled transition instead of opening the employer page. 
+All employers, roles, programmes and people are fictional; links use .example hosts. State lives in memory and resets on reload. 
+Assumptions made in the prototype 
+Matching is OR within a dimension and AND across dimensions. “All” removes that dimension's constraint. 
+“All African markets” also includes international roles with an Africa mandate; “International roles with an Africa mandate” is a separate option for people who pick specific countries. 
+When a level is chosen, roles with no stated experience level are left out of For You, with a visible note linking to All Jobs. 
+Unclassified roles appear in For You only with All career areas. 
+Candidates who haven't finished setup can browse and apply; For You, My Jobs, Job Alerts and saving ask them to finish first. 
+Experience levels follow the registry (Analyst, Associate, Mid-level, Senior, Leadership). The README's “Intern / Graduate” isn't in the registry, so it wasn't used. 
+The design system has no error colour, so validation uses caution amber with an icon and text. 
+Employer forms are dialogs on desktop and bottom sheets on mobile. 
+The header saved count shows Saved roles only, not Applied or Archived. 
+Open decisions for the owner 
+Saved, Applied and Archived transitions and the route names. 
+Matching details for missing experience metadata and international roles. 
+Email and password, Google or another sign-in provider; alert delivery provider, timing and sender address. 
+Board typeface: Georgia or Newsreader (toggle in the Prototype bar), and the mobile title size. 
+Employer copy and which promotional services launch (marked “Confirm scope”); whether and when to show measured audience figures. 
+Optional subcategory refinement in preferences (marked “Proposal”). 
+Whether saves and alerts extend to Programmes and Open Applications. 
+Editorial queue groupings against backend states; the production identity bridge; publication policy. 
+Privacy Policy and Terms text before accounts launch. 
+A dedicated validation colour, if amber isn't acceptable. 
+Component and token reference 
+Existing components reused 
+Header, Footer, JobSearch, FilterDropdown, CareerAreaFilter, ActiveChip, CompactJobCard, JobDetailHeader, ApplyPanel, ApplicationNote, RelatedJobs, ProgrammeCard, OpenAppCard, BeehiivNewsletterSection (in-board), EmptyState, SectionIntro, Button, Tag, LogoContainer, DemoBanner styling for the prototype bar. 
+New components 
+BookmarkButton, ViewTabs, PreferenceSummary, AccountMenu, SavedShortcut, AuthCard with StepIndicator, PreferenceEditor (AreaTiles, CountryPicker, LevelPills, FrequencyCards), ProfileForm, MyJobsRow and Tabs, Toast with Undo, Dialog and mobile sheet, EmployerForms, AlertEmail, and the editorial QueueGroups, QueueItem, EvidencePanel, ProposalPanel, DecisionControls, ReadinessChecklist and AuditTrail. 
+Tokens applied 
+Surface #fbfbf8, navy #142b3f, body #46555e, muted #5a6b73, green #16522a and #123f20, green tints, border #ecece4, control #879399, caution #806000. Radii 6, 10, 14, 18 and pill. Focus 2px green, 2px offset. Touch targets 44px. Container 1180px, board 1216px. 
+The prototype stylesheet mirrors the color-acd-* tokens one to one. Agent C should build with the existing Tailwind tokens and components, not this stylesheet. 
+Limits of this prototype 
+Accessibility is designed for (real controls, labels, focus rings, AA token pairs, 44px targets) but hasn't been tested with screen readers, keyboards end to end or across browsers. Nothing here certifies compliance. 
+The whole product runs as one prototype component with in-memory state. It isn't production code and shouldn't be copied as such. 
+Editorial states are display groupings over mocked records, not a new backend state machine. Monitoring figures are mock values.

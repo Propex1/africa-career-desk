@@ -1,0 +1,39 @@
+/* ACD 2.0 design tokens as used by the approved prototype (prototype/styles/acd-prototype.css).
+ * Mirrors the design system's color-acd-* tokens one to one. For implementation use the repository's
+ * Tailwind theme; this file is a reference. */
+:root{
+  --surface:#fbfbf8;
+  --white:#ffffff;
+  --navy:#142b3f;
+  --body:#46555e;
+  --muted:#5a6b73;
+  --green:#16522a;
+  --green-dark:#123f20;
+  --tag-green-text:#2c5340;
+  --tag-green-bg:#eaf1ec;
+  --green-tint:#dceadc;
+  --green-pale:#f4f7f4;
+  --tag-muted-bg:#f4f4ee;
+  --border:#ecece4;
+  --control:#879399;
+  --border-green:#d7e2da;
+  --border-hover:#8eaf98;
+  --caution:#806000;
+  --caution-bg:#fff8e1;
+  --caution-border:#f5e08a;
+  --sans:"IBM Plex Sans",Arial,sans-serif;
+  --serif:"Newsreader","Times New Roman",serif;
+  --board-serif:Georgia,"Times New Roman",serif;
+  /* Additional values used by the approved design */
+  --arch-on-dark:#8dc29f;
+  --brand-green-gradient:linear-gradient(160deg,#18592e 0%,#16522a 45%,#0f3a1d 100%);
+  --onboarding-background:linear-gradient(180deg,#f4f7f4 0%,#f7f9f6 38%,#fbfbf8 100%);
+  --radius-sm:6px;--radius-md:10px;--radius-lg:14px;--radius-xl:18px;--radius-pill:9999px;
+  --container:1180px;--container-board:1216px;--prose:780px;--apply-panel:330px;
+  --touch-target:44px;--control-height:48px;--header-height:74px;
+  --focus-ring:2px solid var(--green);--focus-offset:2px;
+  --shadow-card:0 1px 2px rgba(20,43,63,.04),0 12px 32px -26px rgba(20,43,63,.2);
+  --shadow-popover:0 24px 48px -20px rgba(20,43,63,.3);
+  --shadow-toast:0 18px 40px rgba(20,43,63,.18);
+  --duration-fast:150ms;
+}

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>ACD 2.0 prototype handoff</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="styles/acd-prototype.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&amp;display=swap">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div class="acd" style="font-family: 'IBM Plex Sans', Arial, sans-serif; color: #142b3f; background: #fbfbf8; min-height: 100vh;">
+<div style="max-width: 1180px; margin: 0 auto; padding: 48px 32px 72px; display: flex; flex-direction: column; gap: 44px;">
+
+<header style="display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid #ecece4; padding-bottom: 28px;">
+<img src="assets/logo-arch-light.svg" alt="Africa Career Desk" width="198" height="32" style="height: 32px; width: auto;">
+<p class="eyebrow" style="margin: 14px 0 0;">Prototype handoff · 30 Nov 2026</p>
+<h1 style="margin: 0; font: 500 44px/1.08 'Newsreader', 'Times New Roman', serif; letter-spacing: -0.8px; color: #142b3f;">ACD 2.0 interactive prototype: page map, journeys &amp; decisions</h1>
+<p style="margin: 0; font-size: 16px; line-height: 1.65; color: #46555e; max-width: 860px;">For the product owner, Agent C (frontend), Agent B (backend) and the coordinator. One connected prototype covers the public site, candidate accounts, the employer page and the private editorial workspace. It is a design blueprint only: it changes nothing in production, GitHub or any agent branch, and all data is illustrative.</p>
+</header>
+
+<section aria-labelledby="h-src" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 18px;">
+<div class="panel" style="margin: 0;">
+<h2 id="h-src">Sources used</h2>
+<ul style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.55; color: #46555e;">
+<li>Design system “Africa Career Desk 2.0”: revision 2 tokens, revision 3 Arch logo files, Newsreader and IBM Plex Sans. Installed on this canvas.</li>
+<li>Repository, branch acd-v2 at 688e81e (read-only clone): JobsBoard, CompactJobCard, CareerAreaFilter, career taxonomy (7 areas, 23 subcategories), job functions, job detail, Programmes, Open Applications, Header, Footer, ACD 2.0 data-interface docs.</li>
+<li>Live site africacareerdesk.com: header, hero copy, filters, cards, newsletter copy and footer.</li>
+<li>Roadmap issue #25 and the 29 Nov owner clarification, read from the public issue page.</li>
+</ul>
+</div>
+<div class="panel" style="margin: 0;">
+<h2>Not available</h2>
+<ul style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.55; color: #46555e;">
+<li>The ACD Product Overview PDF and owner screenshots were not attached.</li>
+<li>GitHub API access wasn't enabled for this session, so later coordination comments on #25 were not read one by one.</li>
+<li>No protected preview was accessed. Real employer logos weren't used; cards show the existing initials fallback.</li>
+</ul>
+</div>
+</section>
+
+<section aria-labelledby="h-map">
+<p class="eyebrow">Page map</p>
+<h2 id="h-map" class="sec-h2" style="font-size: 32px;">Pages, access and routes</h2>
+<p style="margin: 10px 0 0; font-size: 14.5px; color: #5a6b73;">Routes are illustrative. Keep existing live URLs and redirects when implementing.</p>
+<div style="margin-top: 18px; overflow-x: auto; border: 1px solid #ecece4; border-radius: 14px; background: #ffffff;">
+<table style="width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.45; min-width: 820px;">
+<thead><tr style="background: #f4f4ee; text-align: left;"><th scope="col" style="padding: 12px 16px; font-weight: 600;">Page or view</th><th scope="col" style="padding: 12px 16px; font-weight: 600;">Access</th><th scope="col" style="padding: 12px 16px; font-weight: 600;">Route</th><th scope="col" style="padding: 12px 16px; font-weight: 600;">In the prototype</th></tr></thead>
+<tbody style="color: #46555e;">
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Jobs board</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">/ (existing)</td><td style="padding: 11px 16px;">Search, six filters, chips, sort, cards, bookmark, account invitation, newsletter</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">For You / All Jobs</td><td style="padding: 11px 16px;">Signed-in candidate</td><td style="padding: 11px 16px;">/ (two views)</td><td style="padding: 11px 16px;">For You is the default after log-in and setup; All Jobs keeps every filter</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Job detail</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">/jobs/[slug] (existing)</td><td style="padding: 11px 16px;">Apply transition, save, pending and closed states, similar roles, back to results</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Programmes and detail</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">/programmes (existing)</td><td style="padding: 11px 16px;">Four programmes, including one with intake needing confirmation</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Open Applications and detail</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">/open-applications (existing)</td><td style="padding: 11px 16px;">Four channels, clearly not live vacancies</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">For Employers</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">/for-employers (proposed)</td><td style="padding: 11px 16px;">Hero, four services, audience, final call to action; no prices or accounts</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Submit a vacancy · Partner with us</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">Dialogs on /for-employers</td><td style="padding: 11px 16px;">Validation, submitting, success and retryable failure</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Sign up · Log in · Reset password</td><td style="padding: 11px 16px;">Guests</td><td style="padding: 11px 16px;">/signup, /login, /login/reset (proposed)</td><td style="padding: 11px 16px;">Simulated; missing fields, invalid email, existing account, failed sign-in</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Preferences (step 2, required)</td><td style="padding: 11px 16px;">New candidate</td><td style="padding: 11px 16px;">/onboarding (proposed)</td><td style="padding: 11px 16px;">No skip; validation per section; live count of matching roles</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">About you (step 3, optional)</td><td style="padding: 11px 16px;">New candidate</td><td style="padding: 11px 16px;">/onboarding/profile (proposed)</td><td style="padding: 11px 16px;">Skip for now, or save any fields</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">My Jobs: Saved · Applied · Archived</td><td style="padding: 11px 16px;">Candidate</td><td style="padding: 11px 16px;">/account/jobs (proposed)</td><td style="padding: 11px 16px;">Manual status changes with Undo; closed role kept with no apply action</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Job Alerts</td><td style="padding: 11px 16px;">Candidate</td><td style="padding: 11px 16px;">/account/alerts (proposed)</td><td style="padding: 11px 16px;">One page for preferences and frequency; unsaved-changes handling</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Sample alert email · unsubscribe</td><td style="padding: 11px 16px;">Candidate</td><td style="padding: 11px 16px;">Email · /alerts/unsubscribe (proposed)</td><td style="padding: 11px 16px;">Labelled sample, never sent; one-click unsubscribe keeps preferences</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">My Profile · Account Settings</td><td style="padding: 11px 16px;">Candidate</td><td style="padding: 11px 16px;">/account/profile, /account/settings (proposed)</td><td style="padding: 11px 16px;">Private optional fields; separate newsletter toggle; careful delete confirmation</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">About · Privacy Policy · Terms</td><td style="padding: 11px 16px;">Everyone</td><td style="padding: 11px 16px;">/about (existing) · legal pages (to be supplied)</td><td style="padding: 11px 16px;">About shortened; legal pages are marked placeholders</td></tr>
+<tr style="border-top: 1px solid #ecece4;"><td style="padding: 11px 16px; color: #142b3f; font-weight: 600;">Editorial workspace</td><td style="padding: 11px 16px;">Authorised editors</td><td style="padding: 11px 16px;">/admin/editorial (proposed, private)</td><td style="padding: 11px 16px;">Queue groups, case review, readiness, separate publication approval, audit trail</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="h-j">
+<p class="eyebrow">Clickable journeys</p>
+<h2 id="h-j" class="sec-h2" style="font-size: 32px;">Where to start each journey</h2>
+<ol style="margin-top: 18px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 0 32px; border-top: 1px solid #ecece4;">
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">A</b><span><b style="color: #142b3f;">Guest discovers a job.</b> Public site: search or filter, open a card, Apply (labelled transition), then Back to results restores filters and scroll.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">B</b><span><b style="color: #142b3f;">New candidate.</b> Sign up: account, required preferences, optional profile or Skip for now, then For You.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">C</b><span><b style="color: #142b3f;">Guest saves a job.</b> Bookmark any card, create an account or log in, finish setup if new, and return to the same place with the job saved.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">D</b><span><b style="color: #142b3f;">Returning candidate.</b> Log in as amina.diallo@example.com, land on For You, switch to All Jobs, open or save a role.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">E</b><span><b style="color: #142b3f;">Application tracking.</b> My Jobs › Saved › Mark as applied › Applied › Archive › Restore. Apply never marks a role as applied by itself.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">F</b><span><b style="color: #142b3f;">Edit preferences.</b> For You › Edit preferences › add South Africa › Save. For You grows from 4 to 6 roles.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">G</b><span><b style="color: #142b3f;">Manage alerts.</b> Account menu › Job Alerts › No email alerts › Save. Preferences and For You are kept.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">H</b><span><b style="color: #142b3f;">Professional profile.</b> My Profile: add, edit or remove optional employer and education details, then Save. Never shown to employers.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">I</b><span><b style="color: #142b3f;">Employer submits a vacancy.</b> For Employers › Submit a vacancy: receipt confirmation, never “published”.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">J</b><span><b style="color: #142b3f;">Partnership enquiry.</b> For Employers › Partner with us (or Get in touch): confirmation, no account or payment.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">K</b><span><b style="color: #142b3f;">Newsletter.</b> Board panel or footer: email, then “check your inbox to confirm”. No account is created and alerts are unaffected.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">L</b><span><b style="color: #142b3f;">Editorial review.</b> Editorial workspace › C-1041 › In scope › Accept proposal › readiness › Approve for publication, a separate simulated action.</span></li>
+<li style="display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #ecece4; font-size: 14px; line-height: 1.55; color: #46555e; grid-column: 1 / -1;"><b style="font: 500 17px/1.3 'Newsreader', serif; color: #16522a; min-width: 22px;">M</b><span><b style="color: #142b3f;">Unhappy paths.</b> Over-narrow filters (recovery actions); Prototype bar › Board state: Loading, Load error, No For You matches; invalid forms; “Candidate, setup incomplete”; closed role (My Jobs › Saved › Graduate Investment Analyst); stale revision (C-1044), duplicate (C-1047), failed source (C-1048), thin evidence (C-1045), Investment Legal (C-1043), French source with translation (C-1042).</span></li>
+</ol>
+</section>
+
+<section aria-labelledby="h-chg" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 18px;">
+<h2 id="h-chg" class="sr">What was preserved, changed and simulated</h2>
+<div class="panel" style="margin: 0;">
+<h2>Preserved from ACD</h2>
+<ul class="blist" style="margin-top: 10px; gap: 8px;">
+<li style="font-size: 14px; line-height: 1.55;">Brand tokens, the approved Arch logo, Newsreader and IBM Plex Sans; Georgia on the board until decided.</li>
+<li style="font-size: 14px; line-height: 1.55;">Board composition: hero, search, Region, Country, Career Area, Experience, Language and Date added, chips, result count, compact cards, newsletter after the 8th card, Explore, trust line.</li>
+<li style="font-size: 14px; line-height: 1.55;">Career Area behaviour: a parent includes its children, deselecting a child narrows it, Private Markets expanded by default, Awaiting classification kept separate.</li>
+<li style="font-size: 14px; line-height: 1.55;">Card hierarchy, “Deadline not stated”, “Added today”, detail layout with the 330px apply panel, Source verified and Verification pending.</li>
+<li style="font-size: 14px; line-height: 1.55;">Programmes and Open Applications as separate sections with their existing intros; copy rules (British English, no salary, no N/A).</li>
+</ul>
+</div>
+<div class="panel" style="margin: 0;">
+<h2>Changed or added</h2>
+<ul class="blist" style="margin-top: 10px; gap: 8px;">
+<li style="font-size: 14px; line-height: 1.55;">Header: Jobs, Programmes, Open Applications, For Employers, Log in, Sign up. About moves to the footer; the header newsletter button gives way to accounts.</li>
+<li style="font-size: 14px; line-height: 1.55;">Bookmark on cards and detail; For You and All Jobs on the existing board; account menu and saved shortcut.</li>
+<li style="font-size: 14px; line-height: 1.55;">A Sort control exposes the existing curated, recent and deadline sorts.</li>
+<li style="font-size: 14px; line-height: 1.55;">Mobile card title set to 15.5px IBM Plex Sans 600 (the current preview uses 13.5px).</li>
+<li style="font-size: 14px; line-height: 1.55;">Footer adds For Employers, Privacy Policy, Terms and a newsletter field.</li>
+</ul>
+</div>
+<div class="panel" style="margin: 0;">
+<h2>Simulated</h2>
+<ul class="blist" style="margin-top: 10px; gap: 8px;">
+<li style="font-size: 14px; line-height: 1.55;">Authentication, accounts, preferences, saves, alerts, emails, newsletter, employer submissions, AI proposals, source checks and publication approval.</li>
+<li style="font-size: 14px; line-height: 1.55;">Apply shows a labelled transition instead of opening the employer page.</li>
+<li style="font-size: 14px; line-height: 1.55;">All employers, roles, programmes and people are fictional; links use .example hosts. State lives in memory and resets on reload.</li>
+</ul>
+</div>
+</section>
+
+<section aria-labelledby="h-as" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 18px;">
+<div class="panel" style="margin: 0;">
+<h2 id="h-as">Assumptions made in the prototype</h2>
+<ol style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.55; color: #46555e; list-style: decimal; padding-left: 20px;">
+<li>Matching is OR within a dimension and AND across dimensions. “All” removes that dimension's constraint.</li>
+<li>“All African markets” also includes international roles with an Africa mandate; “International roles with an Africa mandate” is a separate option for people who pick specific countries.</li>
+<li>When a level is chosen, roles with no stated experience level are left out of For You, with a visible note linking to All Jobs.</li>
+<li>Unclassified roles appear in For You only with All career areas.</li>
+<li>Candidates who haven't finished setup can browse and apply; For You, My Jobs, Job Alerts and saving ask them to finish first.</li>
+<li>Experience levels follow the registry (Analyst, Associate, Mid-level, Senior, Leadership). The README's “Intern / Graduate” isn't in the registry, so it wasn't used.</li>
+<li>The design system has no error colour, so validation uses caution amber with an icon and text.</li>
+<li>Employer forms are dialogs on desktop and bottom sheets on mobile.</li>
+<li>The header saved count shows Saved roles only, not Applied or Archived.</li>
+</ol>
+</div>
+<div class="panel" style="margin: 0;">
+<h2>Open decisions for the owner</h2>
+<ol style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.55; color: #46555e; list-style: decimal; padding-left: 20px;">
+<li>Saved, Applied and Archived transitions and the route names.</li>
+<li>Matching details for missing experience metadata and international roles.</li>
+<li>Email and password, Google or another sign-in provider; alert delivery provider, timing and sender address.</li>
+<li>Board typeface: Georgia or Newsreader (toggle in the Prototype bar), and the mobile title size.</li>
+<li>Employer copy and which promotional services launch (marked “Confirm scope”); whether and when to show measured audience figures.</li>
+<li>Optional subcategory refinement in preferences (marked “Proposal”).</li>
+<li>Whether saves and alerts extend to Programmes and Open Applications.</li>
+<li>Editorial queue groupings against backend states; the production identity bridge; publication policy.</li>
+<li>Privacy Policy and Terms text before accounts launch.</li>
+<li>A dedicated validation colour, if amber isn't acceptable.</li>
+</ol>
+</div>
+</section>
+
+<section aria-labelledby="h-cmp" class="panel" style="margin: 0;">
+<h2 id="h-cmp">Component and token reference</h2>
+<div style="margin-top: 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 20px; font-size: 14px; line-height: 1.6; color: #46555e;">
+<div><p class="mlabel">Existing components reused</p><p style="margin-top: 6px;">Header, Footer, JobSearch, FilterDropdown, CareerAreaFilter, ActiveChip, CompactJobCard, JobDetailHeader, ApplyPanel, ApplicationNote, RelatedJobs, ProgrammeCard, OpenAppCard, BeehiivNewsletterSection (in-board), EmptyState, SectionIntro, Button, Tag, LogoContainer, DemoBanner styling for the prototype bar.</p></div>
+<div><p class="mlabel">New components</p><p style="margin-top: 6px;">BookmarkButton, ViewTabs, PreferenceSummary, AccountMenu, SavedShortcut, AuthCard with StepIndicator, PreferenceEditor (AreaTiles, CountryPicker, LevelPills, FrequencyCards), ProfileForm, MyJobsRow and Tabs, Toast with Undo, Dialog and mobile sheet, EmployerForms, AlertEmail, and the editorial QueueGroups, QueueItem, EvidencePanel, ProposalPanel, DecisionControls, ReadinessChecklist and AuditTrail.</p></div>
+<div><p class="mlabel">Tokens applied</p><p style="margin-top: 6px;">Surface #fbfbf8, navy #142b3f, body #46555e, muted #5a6b73, green #16522a and #123f20, green tints, border #ecece4, control #879399, caution #806000. Radii 6, 10, 14, 18 and pill. Focus 2px green, 2px offset. Touch targets 44px. Container 1180px, board 1216px.</p></div>
+</div>
+<p class="small" style="margin-top: 14px;">The prototype stylesheet mirrors the color-acd-* tokens one to one. Agent C should build with the existing Tailwind tokens and components, not this stylesheet.</p>
+</section>
+
+<section aria-labelledby="h-lim" class="panel" style="margin: 0;">
+<h2 id="h-lim">Limits of this prototype</h2>
+<ul class="blist" style="margin-top: 10px; gap: 8px;">
+<li style="font-size: 14px; line-height: 1.55;">Accessibility is designed for (real controls, labels, focus rings, AA token pairs, 44px targets) but hasn't been tested with screen readers, keyboards end to end or across browsers. Nothing here certifies compliance.</li>
+<li style="font-size: 14px; line-height: 1.55;">The whole product runs as one prototype component with in-memory state. It isn't production code and shouldn't be copied as such.</li>
+<li style="font-size: 14px; line-height: 1.55;">Editorial states are display groupings over mocked records, not a new backend state machine. Monitoring figures are mock values.</li>
+</ul>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":3900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

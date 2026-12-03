@@ -1,0 +1,3 @@
+*.png binary
+*.woff2 binary
+*.svg text eol=lf
