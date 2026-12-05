@@ -205,3 +205,26 @@ Both employer display names use the original green ACA group logo, as confirmed 
 - SHA-256: d90dd2b55e75c8f9fa543fc1d2620110507ad5b0dd33494bd069416a91f751ac
 
 Public display name for both ACA and Capital Alliance Nigeria Limited listings: **African Capital Alliance (ACA)**. Original hiring-entity names remain in the source evidence.
+
+
+## African Infrastructure Investment Managers (AIIM) — 5 December 2026
+
+Unmodified original employer logo: `public/logos/aiim.png`. White artwork is displayed on the existing navy logo frame; only transparent clear space is fitted. Retained for the employer even if its current vacancy expires.
+
+- Official page: https://www.aiimafrica.com/
+- Original asset: https://www.aiimafrica.com/media/2873/aiim-logo-bold.png
+- SHA-256: 324504d06fec99fe6f6b28be258f5728e0ab51ba5b0ecbb4e5319881e35b721d
+
+
+## STANLIB Namibia (Pty) Ltd — 5 December 2026
+
+Unmodified original employer logo: `public/logos/stanlib-namibia.png`. White artwork is displayed on the existing navy logo frame; only transparent clear space is fitted. Retained for the employer even if its current vacancy expires.
+
+- Official page: https://www.stanlib.com.na/
+- Original asset: https://www.stanlib.com.na/wp-content/uploads/2025/05/Stanlib-Namibia-Website-2025-07.png
+- SHA-256: 9f61b019817c51ea2d7a91f81228612b3dd102d195d5149f4a163e0461a4121c
+
+For compact job cards the original official AIIM favicon/brand mark is displayed instead of the very wide header lockup: https://www.aiimafrica.com/media/1108/favicon.ico. Its native largest (32×32) image was losslessly decoded to `public/logos/aiim-mark.png`; no recolouring, resizing or artwork edits. The complete header lockup is retained at `public/logos/aiim.png`.
+PNG SHA-256: 2977ee7f55a6f0031d20bdf99c6b3479c5c98dcc3e22965d232674998808cecd
+
+Final display uses the higher-resolution original header PNG, focusing its AIIM brand mark (the same mark independently confirmed in the official favicon). The small explanatory side text is outside the card crop; the full original lockup is retained unchanged. The native favicon extract is kept only as a supporting brand asset.

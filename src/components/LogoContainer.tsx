@@ -29,7 +29,7 @@ export default function LogoContainer({ company, initials, logoUrl, size = "md" 
     ? "border-[#1434CB] bg-[#1434CB]"
     : src === "/logos/f6-ventures-official.png"
     ? "border-black bg-black"
-    : src === "/logos/ebrd.svg" || src === "/logos/ithmar-capital-official.png"
+    : src === "/logos/ebrd.svg" || src === "/logos/ithmar-capital-official.png" || src === "/logos/aiim.png" || src === "/logos/stanlib-namibia.png"
     ? "border-acd-navy bg-acd-navy"
     : "border-[#ECEDE6] bg-white";
 
