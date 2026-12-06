@@ -47,7 +47,8 @@ export default async function CandidatePage({ params, searchParams }: { params: 
       }
       if (section === "settings") {
         const entryMode = await candidateEntryMode();
-        return <AccountSettings fixtureMode={entryMode === "fixture"} ownerEmailMode={entryMode === "owner-email"} />;
+        return <AccountSettings fixtureMode={entryMode === "fixture"}
+          ownerEmailMode={entryMode === "owner-email" || entryMode === "multi-account"} />;
       }
       const jobs = await service("candidate/my-jobs");
       if (jobs.status === 404) return <Link className="font-semibold text-acd-green underline" href="/account/profile/">Set up your job preferences</Link>;

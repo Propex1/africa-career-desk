@@ -11,7 +11,7 @@ const links = [
   { label: "For Employers", href: "/for-employers/" },
 ];
 
-export default function Footer({ newsletter }: { newsletter: boolean }) {
+export default function Footer({ newsletter, ownerEmailPreview }: { newsletter: boolean; ownerEmailPreview: boolean }) {
   return (
     <footer className="mt-5 border-t border-acd-border bg-acd-surface">
       <div className="mx-auto max-w-[1180px] px-4 pt-6 pb-5 sm:px-8 sm:pt-7 sm:pb-6">
@@ -33,6 +33,9 @@ export default function Footer({ newsletter }: { newsletter: boolean }) {
             <p className="text-sm font-semibold">The ACD newsletter</p>
             <p className="mt-1 mb-2.5 text-[13px] leading-normal text-acd-muted">Selected jobs and career insights, weekly. No account needed.</p>
             <BeehiivNewsletterSection variant="footer" />
+          </div> : ownerEmailPreview ? <div className="max-w-[420px] sm:col-span-2 lg:col-span-1">
+            <p className="text-sm font-semibold">The ACD newsletter</p>
+            <p className="mt-1 text-[13px] text-acd-muted">Newsletter subscriptions are unavailable in this preview.</p>
           </div> : <NewsletterRehearsalForm />}
         </div>
 

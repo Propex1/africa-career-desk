@@ -5,6 +5,7 @@ import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "../../../src/lib/candidate-password.ts";
 import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentity } from "./candidates.ts";
+import { previewCandidateMailbox } from "./preview-owner-mail.ts";
 
 const basePath = "/api/auth";
 const postRoutes = new Set([
@@ -32,14 +33,16 @@ type CandidateAuthOptions = {
   rateLimitStorage: "memory" | "database";
   linkLifetimeSeconds?: number;
   ownerEmail?: string;
+  multiAccount?: boolean;
   exclusive<T>(id: string, run: () => Promise<T>): Promise<T>;
 };
 
 export function candidateCredentialAuth(input: CandidateAuthInput, options: CandidateAuthOptions) {
-  const emailAllowed = (value: unknown) => options.ownerEmail
+  const emailAllowed = (value: unknown) => options.multiAccount ? Boolean(previewCandidateMailbox(value)) : options.ownerEmail
     ? typeof value === "string" && value.toLowerCase() === options.ownerEmail
     : syntheticEmail(value);
-  const emailDenied = () => errorResponse(400, options.ownerEmail ? "PREVIEW_EMAIL_RESTRICTED" : "SYNTHETIC_EMAIL_REQUIRED");
+  const emailDenied = () => errorResponse(400, options.multiAccount ? "INVALID_EMAIL"
+    : options.ownerEmail ? "PREVIEW_EMAIL_RESTRICTED" : "SYNTHETIC_EMAIL_REQUIRED");
   const binding = (user: { id: string; email: string }, authenticatedAt: Date): VerifiedCandidateIdentity => ({
     issuer: options.issuer, subject: user.id, verifiedEmail: user.email, authenticatedAt,
   });
@@ -65,7 +68,7 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
     logger: { disabled: true },
     telemetry: { enabled: false },
     session: { cookieCache: { enabled: false }, expiresIn: 60 * 60 * 12, disableSessionRefresh: true },
-    rateLimit: { enabled: true, storage: options.rateLimitStorage, customRules: options.ownerEmail ? {
+    rateLimit: { enabled: !options.multiAccount, storage: options.rateLimitStorage, customRules: options.ownerEmail ? {
       "/send-verification-email": { window: 1800, max: 1 },
       "/request-password-reset": { window: 1800, max: 1 },
     } : undefined },
@@ -87,7 +90,8 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
       resetPasswordTokenExpiresIn: options.linkLifetimeSeconds,
     },
     emailVerification: {
-      sendOnSignUp: true, autoSignInAfterVerification: false, sendVerificationEmail: deliver("verification"),
+      sendOnSignUp: !options.multiAccount, autoSignInAfterVerification: false,
+      sendVerificationEmail: options.multiAccount ? undefined : deliver("verification"),
       expiresIn: options.linkLifetimeSeconds,
       afterEmailVerification: async user => candidate(binding(user, new Date())).syncVerifiedEmail(),
     },
@@ -130,7 +134,7 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
           /^\/reset-password\/[a-zA-Z0-9_-]{1,128}$/.test(path)))) return errorResponse(404, "NOT_FOUND");
       if (method === "POST") {
         if (headers.get("origin") !== input.origin) return errorResponse(403, "UNTRUSTED_ORIGIN");
-        if (path === "/change-email" && options.ownerEmail) return errorResponse(404, "NOT_FOUND");
+        if (path === "/change-email" && (options.ownerEmail || options.multiAccount)) return errorResponse(404, "NOT_FOUND");
         if (["/sign-up/email", "/sign-in/email", "/send-verification-email", "/request-password-reset"].includes(path)
           && !emailAllowed(body?.email)) return emailDenied();
         if (path === "/change-email" && !emailAllowed(body?.newEmail)) return emailDenied();

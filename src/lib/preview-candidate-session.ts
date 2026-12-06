@@ -1,10 +1,12 @@
 import "server-only";
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { Pool } from "pg";
 import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentity } from "../../tools/acd/backend/candidates";
 import { candidateErrorStatus, candidateHttpAction } from "../../tools/acd/backend/candidate-http";
 import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd/backend/preview-candidate-auth";
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
+import { signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
 
 type PreviewConfig = NonNullable<ReturnType<typeof previewPostgresConfig>>;
 
@@ -39,14 +41,19 @@ async function connect(config: PreviewConfig) {
   const pools = [identity, candidate, lock];
   try {
     const [identityState, candidateState, lockState] = await Promise.all([
-      identity.query<{ role: string; schema: string }>("SELECT current_user AS role, current_schema() AS schema"),
+      identity.query<{ role: string; schema: string; mail_ready: boolean }>(
+        "SELECT current_user AS role, current_schema() AS schema, to_regclass('multi_account_mail') IS NOT NULL AND to_regclass('multi_account_budget') IS NOT NULL AS mail_ready",
+      ),
       candidate.query<{ role: string; ready: boolean }>("SELECT current_user AS role, acd.candidate_privacy_ready() AND EXISTS(SELECT 1 FROM acd.public_snapshot) AS ready"),
       lock.query<{ role: string }>("SELECT current_user AS role"),
     ]);
-    if (identityState.rows[0].role !== "acd_preview_identity_login" || identityState.rows[0].schema !== "acd_preview_identity"
+    if (identityState.rows[0].role !== config.identityRole || identityState.rows[0].schema !== config.identitySchema
+      || (config.multiMail && !identityState.rows[0].mail_ready)
       || candidateState.rows[0].role !== "acd_preview_candidate_login" || candidateState.rows[0].ready !== true
       || lockState.rows[0].role !== "acd_preview_lock_login") throw new Error("Preview identity or catalogue setup is incomplete");
-    return { candidate, auth: previewCandidateAuth({ ...config, authDatabase: identity, candidateDatabase: candidate, lockDatabase: lock }) };
+    return { candidate, auth: previewCandidateAuth({
+      ...config, authDatabase: identity, candidateDatabase: candidate, lockDatabase: lock, deferMail: after,
+    }) };
   } catch (error) {
     await Promise.allSettled(pools.map(pool => pool.end()));
     throw error;
@@ -61,18 +68,21 @@ async function previewRequest(method: string) {
     || !isPreviewCandidateRequest(new Request(config.origin, { method, headers: incoming }), { mode: "preview", origin: config.origin })) return null;
   const requestHeaders = new Headers();
   const cookies = (incoming.get("cookie") ?? "").split(";").map(value => value.trim())
-    .filter(value => value.startsWith(cookiePrefix) && value.length <= 4096);
+    .filter(value => value.length <= 4096 && (value.startsWith(cookiePrefix)
+      || (config.multiMail && value.startsWith(signupProofCookie + "="))));
   if (cookies.length) requestHeaders.set("cookie", cookies.join("; "));
   const origin = incoming.get("origin");
   if (origin) requestHeaders.set("origin", origin);
+  const client = config.multiMail && incoming.get("x-vercel-forwarded-for");
+  if (client) requestHeaders.set("x-vercel-forwarded-for", client);
   return { config, requestHeaders, sessionPresent: cookies.some(cookie => /^__Secure-acd_candidate\.session_token=[^";\s]+$/.test(cookie)) };
 }
 
-export async function previewCandidateEntry(): Promise<"credentials" | "owner-email" | null> {
+export async function previewCandidateEntry(): Promise<"credentials" | "owner-email" | "multi-account" | null> {
   const preview = await previewRequest("GET");
   if (!preview) return null;
   await previewRuntime(preview.config);
-  return preview.config.ownerMail ? "owner-email" : "credentials";
+  return preview.config.multiMail ? "multi-account" : preview.config.ownerMail ? "owner-email" : "credentials";
 }
 
 export async function withPreviewCandidateIdentity<T>(

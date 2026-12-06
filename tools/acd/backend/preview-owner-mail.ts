@@ -10,11 +10,27 @@ function mailbox(value: string | undefined) {
   return value.toLowerCase();
 }
 
+export function previewCandidateMailbox(value: unknown) {
+  const canonical = typeof value === "string" ? mailbox(value.trim()) : null;
+  return canonical && !/\.(?:invalid|test|localhost|example)$/.test(canonical) ? canonical : null;
+}
+
+export type PreviewMailSender = { from: string; apiKey: string };
 export type PreviewOwnerMailConfig = { recipient: string; from: string; apiKey: string };
+
+export function previewMultiMailConfig(environment: Record<string, string | undefined>, origin: string): PreviewMailSender | null {
+  if (environment.ACD_PREVIEW_CANDIDATE_MAIL_MODE !== "multi") return null;
+  const from = mailbox(environment.ACD_PREVIEW_RESEND_FROM);
+  const apiKey = environment.ACD_PREVIEW_RESEND_API_KEY;
+  if (origin !== ownerReviewOrigin || !from?.endsWith(`@${senderDomain}`) || !apiKey || !/^re_[a-zA-Z0-9_-]{12,}$/.test(apiKey)) {
+    throw new Error("Multi-account preview mail configuration is incomplete or invalid");
+  }
+  return { from, apiKey };
+}
 
 export function previewOwnerMailConfig(environment: Record<string, string | undefined>, origin: string): PreviewOwnerMailConfig | null {
   const mode = environment.ACD_PREVIEW_CANDIDATE_MAIL_MODE;
-  if (!mode || mode === "synthetic") return null;
+  if (!mode || mode === "synthetic" || mode === "multi") return null;
   const recipient = mailbox(environment.ACD_PREVIEW_OWNER_EMAIL);
   const from = mailbox(environment.ACD_PREVIEW_RESEND_FROM);
   const apiKey = environment.ACD_PREVIEW_RESEND_API_KEY;

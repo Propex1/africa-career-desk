@@ -7,7 +7,7 @@ import AccountEntry from "./AccountEntry";
 import StartSession from "./StartSession";
 import "./entry.css";
 
-export const metadata: Metadata = { title: "Candidate account", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Candidate account", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 export default async function StartPage({ searchParams }: {
   searchParams: Promise<{ mode?: string; token?: string }>;
@@ -17,7 +17,9 @@ export default async function StartPage({ searchParams }: {
   if (!entryMode) notFound();
 
   const { mode, token } = await searchParams;
-  const flow = mode === "signup" || mode === "recover" || mode === "reset" ? mode : "login";
+  const multiAccountMode = entryMode === "multi-account";
+  const flow = mode === "verify" && multiAccountMode ? "verify"
+    : mode === "signup" || mode === "recover" || mode === "reset" ? mode : "login";
   const signup = flow === "signup";
 
   return <section className="candidate-entry">
@@ -26,7 +28,8 @@ export default async function StartPage({ searchParams }: {
         <h1>Local rehearsal account</h1>
         <p>This replay uses a disposable test identity.</p>
         <StartSession />
-      </div> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"} token={typeof token === "string" ? token : undefined} />}
+      </div> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"}
+        multiAccountMode={multiAccountMode} token={!multiAccountMode && typeof token === "string" ? token : undefined} />}
     </div>
     <aside className="candidate-entry-panel" aria-label="Why create an account">
       <Image src="/brand/africa-map-dots-light.svg" alt="" width={536} height={569} />

@@ -1,4 +1,4 @@
-import { previewOwnerMailConfig } from "./preview-owner-mail.ts";
+import { previewMultiMailConfig, previewOwnerMailConfig } from "./preview-owner-mail.ts";
 
 export const reviewBranch = "acd2/owner-review";
 const pooledHost = "ep-blue-cloud-bcsdhj5c-pooler.c-16.us-east-1.aws.neon.tech";
@@ -57,8 +57,12 @@ export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
   const identityKey = Buffer.from(key, "base64url");
   if (identityKey.equals(Buffer.from(secret, "base64url"))) throw new Error("Preview identity secrets must be separate");
 
-  const identity = pooledConnection(environment[previewRoles.identity[0]], previewRoles.identity[1]);
+  const multiMail = previewMultiMailConfig(environment, origin);
+  const identityRole = multiMail ? "acd_preview_multi_identity_login" : previewRoles.identity[1];
+  const identitySchema = multiMail ? "acd_preview_multi_identity" : "acd_preview_identity";
+  const identity = pooledConnection(environment[multiMail ? "ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL" : previewRoles.identity[0]], identityRole);
   const candidate = pooledConnection(environment[previewRoles.candidate[0]], previewRoles.candidate[1]);
   const lock = pooledConnection(environment[previewRoles.lock[0]], previewRoles.lock[1]);
-  return { origin, secret, identityKey, identity, candidate, lock, employer: employerConfig(environment), ownerMail: previewOwnerMailConfig(environment, origin) };
+  return { origin, secret, identityKey, identity, identityRole, identitySchema, candidate, lock,
+    employer: employerConfig(environment), ownerMail: previewOwnerMailConfig(environment, origin), multiMail };
 }

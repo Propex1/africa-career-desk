@@ -21,6 +21,7 @@
 !/tools/acd/backend/local-candidate-auth.ts
 !/tools/acd/backend/postgres-transaction.ts
 !/tools/acd/backend/preview-candidate-auth.ts
+!/tools/acd/backend/preview-multi-account.ts
 !/tools/acd/backend/preview-owner-mail.ts
 !/tools/acd/backend/preview-postgres-config.ts
 !/tools/acd/backend/revisions.ts

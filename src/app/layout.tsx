@@ -10,6 +10,7 @@ import NewsletterPromptProvider from "@/components/NewsletterPromptProvider";
 import { NewsletterRehearsalProvider } from "@/components/NewsletterRehearsal";
 import { ReleaseFeatures } from "@/components/ReleaseFeatures";
 import { candidateInterfaceEnabled, localCandidateInterfaceEnabled } from "@/lib/candidate-session";
+import { previewRuntimeConfig } from "@/lib/preview-candidate-session";
 import { NEWSLETTER_ENABLED } from "@/lib/features";
 import { ACD_SITE_URL } from "@/lib/seo";
 import { isOwnerReviewDeployment } from "../../tools/acd/backend/preview-postgres-config";
@@ -40,6 +41,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const newsletter = NEWSLETTER_ENABLED && !isOwnerReviewDeployment(process.env) && !localCandidateInterfaceEnabled();
+  const preview = previewRuntimeConfig();
+  const ownerEmailPreview = Boolean(preview?.ownerMail || preview?.multiMail);
   const features = { candidate: candidateInterfaceEnabled(), newsletter };
   return (
     <html lang="en">
@@ -51,11 +54,11 @@ export default function RootLayout({
       <body className="min-h-screen flex flex-col">
         <DemoBanner />
         <ReleaseFeatures value={features}>
-          <NewsletterRehearsalProvider enabled={features.candidate && !newsletter}>
+          <NewsletterRehearsalProvider enabled={features.candidate && !newsletter && !ownerEmailPreview}>
             <Header />
             {newsletter && <NewsletterPromptProvider />}
             <main className="flex-1">{children}</main>
-            <Footer newsletter={newsletter} />
+            <Footer newsletter={newsletter} ownerEmailPreview={ownerEmailPreview} />
           </NewsletterRehearsalProvider>
         </ReleaseFeatures>
       </body>

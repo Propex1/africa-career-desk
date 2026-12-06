@@ -90,3 +90,28 @@ test("owner mail cannot be configured outside the exact protected runtime", () =
   assert.equal(previewPostgresConfig({ ...owner, ACD_PREVIEW_RUNTIME: "held" }), null);
   assert.throws(() => previewPostgresConfig({ ...owner, ACD_PREVIEW_RESEND_API_KEY: undefined }), /mail configuration/);
 });
+
+test("multi-account staging requires the exact alias and its separate identity role", () => {
+  const multi = {
+    ...settings,
+    VERCEL_BRANCH_URL: "africa-career-desk-git-acd2-owner-review-propex.vercel.app",
+    ACD_PREVIEW_ORIGIN: "https://africa-career-desk-git-acd2-owner-review-propex.vercel.app",
+    ACD_PREVIEW_CANDIDATE_MAIL_MODE: "multi",
+    ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL: pooled("acd_preview_multi_identity_login"),
+    ACD_PREVIEW_RESEND_FROM: "accounts@auth.africacareerdesk.com",
+    ACD_PREVIEW_RESEND_API_KEY: "re_mock_multi_only_key",
+  };
+  const ready = previewPostgresConfig(multi);
+  assert.equal(ready?.identitySchema, "acd_preview_multi_identity");
+  assert.equal(ready?.identityRole, "acd_preview_multi_identity_login");
+  assert.equal(ready?.ownerMail, null);
+  assert.equal(ready?.multiMail?.from, multi.ACD_PREVIEW_RESEND_FROM);
+  assert.equal(previewPostgresConfig(settings)?.multiMail, null);
+  assert.equal(previewPostgresConfig({ ...multi, VERCEL_ENV: "production" }), null);
+  assert.equal(previewPostgresConfig({ ...multi, VERCEL_GIT_COMMIT_REF: "acd2/integration" }), null);
+  assert.equal(previewPostgresConfig({ ...multi, ACD_PREVIEW_RUNTIME: "held" }), null);
+  assert.throws(() => previewPostgresConfig({ ...multi, ACD_PREVIEW_RESEND_API_KEY: undefined }), /mail configuration/);
+  assert.throws(() => previewPostgresConfig({ ...multi, ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL: settings.ACD_PREVIEW_IDENTITY_DATABASE_URL }), /invalid pooled connection/);
+  assert.throws(() => previewPostgresConfig({ ...multi, ACD_PREVIEW_ORIGIN: settings.ACD_PREVIEW_ORIGIN,
+    VERCEL_BRANCH_URL: settings.VERCEL_BRANCH_URL }), /mail configuration/);
+});
