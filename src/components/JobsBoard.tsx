@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import Link from "next/link";
 import CareerAreaFilter from "./CareerAreaFilter";
 import FilterOption from "./JobFilterOption";
 import { CAREER_FILTER_OPTIONS, careerFilterLabel, toggleCareerSelection } from "@/data/career-taxonomy";
@@ -16,6 +17,7 @@ import { addedWithin, localCalendarDay, newestJobs, publicationDay, visibleOnBoa
 import type { Opportunity } from "@/types";
 import BeehiivNewsletterSection from "./BeehiivNewsletterSection";
 import CompactJobCard from "./CompactJobCard";
+import { BoardBookmarkPrompt, useBoardBookmarks } from "@/app/account/BoardBookmarks";
 import { trackFilterUsed, trackSearchUsed } from "@/lib/analytics";
 import {
   filterJobsForBoard,
@@ -228,6 +230,100 @@ interface JobsBoardProps {
   initialToday: string;
 }
 
+function sortJobs(jobs: Opportunity[], sort: JobBoardSort) {
+  if (sort === "recent") return newestJobs(jobs);
+  if (sort === "deadline") {
+    return [...jobs].sort((left, right) =>
+      (publicationDay(left.deadlineDate) ?? Infinity) - (publicationDay(right.deadlineDate) ?? Infinity));
+  }
+  return jobs;
+}
+
+function JobsSearch({ search, onChange, personal = false }: {
+  search: string;
+  onChange: (value: string) => void;
+  personal?: boolean;
+}) {
+  return <div className="jobs-search relative">
+    <span aria-hidden="true" className="absolute left-6 top-1/2 -translate-y-1/2 text-acd-green flex">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M21 21l-4.3-4.3" />
+      </svg>
+    </span>
+    <input
+      type="search"
+      value={search}
+      aria-label={personal ? "Search within your matches" : "Search jobs, companies or keywords"}
+      onChange={event => onChange(event.target.value)}
+      placeholder={personal ? "Search within your matches" : "Search job title, company or keyword"}
+      className="w-full border-[1.5px] border-acd-border-light bg-white rounded-[16px] py-[21px] pl-[60px] pr-6 text-[17px] text-acd-navy font-sans outline-none shadow-[0_1px_2px_rgba(20,43,63,0.04)] focus:border-acd-border-hover transition-colors"
+    />
+  </div>;
+}
+
+function JobsSort({ sort, onChange }: { sort: JobBoardSort; onChange: (sort: JobBoardSort) => void }) {
+  return <label className="flex items-center gap-2 text-sm text-acd-muted">
+    Sort by
+    <select
+      className="min-h-11 rounded-[10px] border border-acd-control bg-white px-3 text-acd-navy"
+      value={sort}
+      onChange={event => onChange(event.target.value as JobBoardSort)}
+    >
+      <option value="curated">Curated</option>
+      <option value="recent">Most recent</option>
+      <option value="deadline">Deadline</option>
+    </select>
+  </label>;
+}
+
+function ForYouResults({ feed, today, bookmark, showAll }: {
+  feed: NonNullable<ReturnType<typeof useBoardBookmarks>["matches"]>;
+  today: string;
+  bookmark: (job: Opportunity) => React.ComponentProps<typeof CompactJobCard>["bookmark"];
+  showAll: () => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<JobBoardSort>("curated");
+  const [limit, setLimit] = useState(25);
+  const { careerInterests, countries, experience } = feed.preferences;
+  const summary = [careerInterests.map(careerFilterLabel), countries, experience].map(group => group.join(", ")).join(" · ");
+  const edit = "/account/profile/?tab=preferences";
+  const matches = sortJobs(filterJobsForBoard(feed.jobs, EMPTY_JOB_BOARD_FILTERS, search), sort);
+  const searching = Boolean(search.trim());
+
+  return <>
+    <JobsSearch search={search} onChange={value => { setSearch(value); setLimit(25); }} personal />
+    <div className="jobs-match-summary">
+      <p><strong>Matching your preferences</strong> · {summary}. Roles appear when their career area, country and experience level match.</p>
+      <Link href={edit} className="jobs-match-action">Edit preferences</Link>
+    </div>
+    <div className="jobs-resultsbar">
+      <p role="status" className="font-semibold">
+        {matches.length} {matches.length === 1 ? "role matches" : "roles match"} {searching ? "your search" : "your preferences"}
+      </p>
+      <JobsSort sort={sort} onChange={value => { setSort(value); setLimit(25); }} />
+    </div>
+    {matches.length ? <>
+      <div className="jobs-list">
+        {matches.slice(0, limit).map(job => <CompactJobCard key={job.id} job={job} today={today} bookmark={bookmark(job)} />)}
+      </div>
+      <div className="jobs-pagination">
+        <p aria-live="polite">Showing {Math.min(limit, matches.length)} of {matches.length} roles</p>
+        {limit < matches.length && <button type="button" onClick={() => setLimit(current => current + 25)}>Show more jobs</button>}
+      </div>
+    </> : <div className="jobs-match-empty">
+      <h2>{searching ? "No roles match this search" : "No new opportunities match your preferences right now"}</h2>
+      <p>{searching ? "Try a different search within your matches." : "Broaden your preferences or explore every live role without changing them."}</p>
+      <div>
+        {searching ? <button type="button" className="jobs-match-action primary" onClick={() => setSearch("")}>Clear search</button>
+          : <Link href={edit} className="jobs-match-action primary">Edit preferences</Link>}
+        <button type="button" className="jobs-match-action" onClick={showAll}>Explore all jobs</button>
+      </div>
+    </div>}
+  </>;
+}
+
 export default function JobsBoard({
   careerPreview = false,
   explore,
@@ -239,6 +335,12 @@ export default function JobsBoard({
   languages,
   initialToday,
 }: JobsBoardProps) {
+  const bookmarks = useBoardBookmarks();
+  const [allSelected, setAllSelected] = useState(false);
+  const forYouTab = useRef<HTMLButtonElement>(null);
+  const allJobsTab = useRef<HTMLButtonElement>(null);
+  const personalViews = bookmarks.access === "candidate";
+  const showingMatches = personalViews && !allSelected;
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY_JOB_BOARD_FILTERS);
   const [today, setToday] = useState(initialToday);
@@ -329,15 +431,7 @@ export default function JobsBoard({
   const dateJobs = useMemo(() => activeJobs.filter(job => addedWithin(job, addedDays, today)), [activeJobs, addedDays, today]);
   const filtered = useMemo(() => filterJobsForBoard(dateJobs, filters, search, careerPreview), [dateJobs, filters, search, careerPreview]);
 
-  const sorted = useMemo(() => {
-    if (sort === "recent") return newestJobs(filtered);
-    if (sort === "deadline") {
-      return [...filtered].sort((left, right) =>
-        (publicationDay(left.deadlineDate) ?? Infinity) - (publicationDay(right.deadlineDate) ?? Infinity)
-      );
-    }
-    return filtered;
-  }, [filtered, sort]);
+  const sorted = useMemo(() => sortJobs(filtered, sort), [filtered, sort]);
 
   useEffect(() => {
     if (!urlStateReady || restoredScrollRef.current) return;
@@ -429,6 +523,17 @@ export default function JobsBoard({
     clearFilter(key);
   };
 
+  const bookmarkFor = (job: Opportunity) => bookmarks.access ? {
+    saved: bookmarks.states?.[job.id]?.saved ?? false,
+    disabled: (personalViews && !bookmarks.states) || bookmarks.waiting !== null || Boolean(bookmarks.states?.[job.id]?.archived),
+    toggle: () => { void bookmarks.toggle(job); },
+  } : undefined;
+
+  function selectView(all: boolean) {
+    setAllSelected(all);
+    (all ? allJobsTab : forYouTab).current?.focus();
+  }
+
   return (
     <section className="jobs-page">
       <div className="jobs-hero">
@@ -437,22 +542,36 @@ export default function JobsBoard({
         <p className="jobs-description">Private equity, investment banking, infrastructure, development finance, corporate strategy &amp; more.</p>
       </div>
 
-      <div className="jobs-search relative">
-        <span className="absolute left-6 top-1/2 -translate-y-1/2 text-acd-green flex">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M21 21l-4.3-4.3" />
-          </svg>
-        </span>
-        <input
-          type="search"
-          value={search}
-          aria-label="Search jobs, companies or keywords"
-          onChange={(event) => {setLimit(25);setSearch(event.target.value)}}
-          placeholder="Search job title, company or keyword"
-          className="w-full border-[1.5px] border-acd-border-light bg-white rounded-[16px] py-[21px] pl-[60px] pr-6 text-[17px] text-acd-navy font-sans outline-none shadow-[0_1px_2px_rgba(20,43,63,0.04)] focus:border-acd-border-hover transition-colors"
-        />
-      </div>
+      {personalViews && <div className="jobs-view-tabs" role="tablist" aria-label="Jobs views" onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        selectView(event.key === "End" || (event.key !== "Home" && showingMatches));
+      }}>
+        <button type="button" role="tab" ref={forYouTab} id="jobs-for-you-tab" aria-controls="jobs-for-you"
+          aria-selected={showingMatches} tabIndex={showingMatches ? 0 : -1} onClick={() => selectView(false)}>
+          For You {bookmarks.matches && <span>{bookmarks.matches.jobs.length}</span>}
+        </button>
+        <button type="button" role="tab" ref={allJobsTab} id="jobs-all-tab" aria-controls="jobs-all"
+          aria-selected={!showingMatches} tabIndex={showingMatches ? -1 : 0} onClick={() => selectView(true)}>
+          All Jobs <span>{activeJobs.length}</span>
+        </button>
+      </div>}
+
+      {bookmarks.selected && <BoardBookmarkPrompt role={bookmarks.selected}
+        setup={bookmarks.access === "setup"} onClose={bookmarks.dismiss} />}
+      <p role="status" className={bookmarks.notice ? "mb-3 text-sm font-medium text-acd-green" : "sr-only"}>{bookmarks.notice}</p>
+
+      {personalViews && <div role="tabpanel" id="jobs-for-you" aria-labelledby="jobs-for-you-tab" hidden={!showingMatches}>
+        {showingMatches && (bookmarks.matches ? <ForYouResults feed={bookmarks.matches} today={today}
+          bookmark={bookmarkFor} showAll={() => selectView(true)} />
+          : bookmarks.matches === null ? <p role="alert" className="jobs-match-empty">Your matches are temporarily unavailable. <button type="button" className="jobs-match-action" onClick={() => selectView(true)}>Explore all jobs</button></p>
+            : <p role="status">Loading your matches…</p>)}
+      </div>}
+
+      <div id={personalViews ? "jobs-all" : undefined} role={personalViews ? "tabpanel" : undefined}
+        aria-labelledby={personalViews ? "jobs-all-tab" : undefined} hidden={showingMatches}>
+      {!showingMatches && <>
+      <JobsSearch search={search} onChange={value => { setLimit(25); setSearch(value); }} />
 
       <button type="button" className="jobs-filter-toggle" aria-expanded={filtersOpen} aria-controls="jobs-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>Filters {chips.length + (addedDays ? 1 : 0) > 0 && <span>({chips.length + (addedDays ? 1 : 0)})</span>}</button>
       <div id="jobs-filters" className={`jobs-filters ${filtersOpen ? "is-open" : ""}`}>
@@ -539,18 +658,7 @@ export default function JobsBoard({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {addedDays > 0 && <ActiveChip label={`Last ${addedDays} days`} onRemove={() => { setLimit(25); setAddedDays(0); }} />}
-          <label className="flex items-center gap-2 text-sm text-acd-muted">
-            Sort by
-            <select
-              className="min-h-11 rounded-[10px] border border-acd-control bg-white px-3 text-acd-navy"
-              value={sort}
-              onChange={(event) => { setSort(event.target.value as JobBoardSort); setLimit(25); }}
-            >
-              <option value="curated">Curated</option>
-              <option value="recent">Most recent</option>
-              <option value="deadline">Deadline</option>
-            </select>
-          </label>
+          <JobsSort sort={sort} onChange={value => { setSort(value); setLimit(25); }} />
         </div>
       </div>
 
@@ -558,7 +666,7 @@ export default function JobsBoard({
         {filtered.length > 0 ? (
           sorted.slice(0,limit).map((job, index) => (
             <Fragment key={job.id}>
-              <CompactJobCard job={job} today={today} careerPreview={careerPreview} />
+              <CompactJobCard job={job} today={today} careerPreview={careerPreview} bookmark={bookmarkFor(job)} />
               {index === 7 && <BeehiivNewsletterSection />}
             </Fragment>
           ))
@@ -597,6 +705,8 @@ export default function JobsBoard({
       </div>
 
       {filtered.length > 0 && <div className="jobs-pagination"><p aria-live="polite">Showing {Math.min(limit,filtered.length)} of {filtered.length} roles</p>{limit < filtered.length && <button onClick={()=>setLimit(current=>current+25)}>Show more jobs</button>}</div>}
+      </>}
+      </div>
       <div className="jobs-explore">{explore}</div>
 
       <p className="mt-[30px] text-center text-[14px] text-acd-dimmer flex items-center justify-center gap-[9px]">

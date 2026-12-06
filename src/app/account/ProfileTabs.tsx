@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { candidateDestination } from "./bookmark-intent";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import type { Options, Profile, Settings } from "./model";
@@ -36,7 +37,7 @@ function PersonalInformation({ profile, onboarding = false }: { profile: Profile
       const updated = await response.json() as Settings;
       setDraft(updated.profile);
       setMessage("Personal information saved.");
-      if (onboarding) router.push("/account/for-you/");
+      if (onboarding) router.push(candidateDestination());
     } catch {
       setMessage("Personal information couldn’t be saved. Your edits are still here.");
     } finally {
@@ -61,7 +62,13 @@ function PersonalInformation({ profile, onboarding = false }: { profile: Profile
     </fieldset>)}
     <p className="text-sm text-acd-muted">Your professional details are private and never shown to employers.</p>
     <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-acd-border pt-3">
-      {onboarding ? <Link className="inline-flex min-h-11 items-center px-3 font-semibold text-acd-green" href="/account/for-you/">Skip for now</Link>
+      {onboarding ? <Link className="inline-flex min-h-11 items-center px-3 font-semibold text-acd-green" href="/" onNavigate={event => {
+        const destination = candidateDestination();
+        if (destination !== "/") {
+          event.preventDefault();
+          router.push(destination);
+        }
+      }}>Skip for now</Link>
         : <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green" onClick={() => { setDraft({}); setMessage(""); }}>Clear optional details</button>}
       <button type="submit" disabled={busy} className={primary}>{busy ? "Saving…" : onboarding ? "Save and continue" : "Save personal information"}</button>
     </div>

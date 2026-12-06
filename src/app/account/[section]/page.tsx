@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { localReleaseService } from "@/lib/local-release-session";
+import { candidateSessionService } from "@/lib/candidate-session";
+import { localCandidateEntryMode } from "@/lib/local-release-session";
 import type { Opportunity } from "@/types";
 import type { Options, Settings, TrackedJob } from "../model";
 import ProfileTabs, { PersonalInformation } from "../ProfileTabs";
 import TrackedJobs from "../TrackedJobs";
+import AccountSettings from "../AccountSettings";
 
 export const metadata: Metadata = { title: "Candidate account", robots: { index: false, follow: false } };
 
@@ -20,7 +22,7 @@ export default async function CandidatePage({ params, searchParams }: { params: 
   const { section } = await params;
   const selected = sections.find(item => item.id === section);
   if (!selected) notFound();
-  const service = await localReleaseService("candidate");
+  const service = await candidateSessionService();
   if (!service) notFound();
 
   async function content() {
@@ -32,32 +34,20 @@ export default async function CandidatePage({ params, searchParams }: { params: 
         const saved = settings.ok ? await settings.json() as Settings : null;
         const query = await searchParams;
         if (saved && query.onboarding === "about") return <>
-          <p className="mb-1 text-sm font-semibold text-acd-green">Account ✓ · Preferences ✓ · About you</p>
+          <p className="mb-1 text-sm font-semibold text-acd-green">Step 3 of 3 · About you</p>
           <h2 className="mb-2 font-serif text-3xl">Tell us a little about yourself.</h2>
           <p className="mb-4 text-acd-muted">Optional. Answer any, all or none, and edit it later in My Profile.</p>
           <PersonalInformation profile={saved.profile} onboarding />
         </>;
         return <>
           {!saved && <div className="mb-4">
-            <p className="text-sm font-semibold text-acd-green">Account ✓ · Preferences · About you</p>
+            <p className="text-sm font-semibold text-acd-green">Step 2 of 3 · Job preferences</p>
             <h2 className="font-serif text-3xl">What are you looking for?</h2>
           </div>}
           <ProfileTabs options={await options.json() as Options} settings={saved} initial={query.tab === "personal" ? "personal" : "preferences"} />
         </>;
       }
-      if (section === "settings") {
-        return <div className="space-y-4">
-          <section className="rounded-[18px] border border-acd-border bg-white p-5">
-            <h2 className="font-serif text-2xl">Privacy</h2>
-            <p>Your profile is private and never shown to employers.</p>
-            <Link href="/account/profile/?tab=personal" className="text-acd-green underline">Manage personal information</Link>
-          </section>
-          <form method="post" action="/account/action/sign-out/" className="rounded-[18px] border border-acd-border bg-white p-5">
-            <p className="mb-3">This browser uses a disposable test identity.</p>
-            <button type="submit" className="min-h-11 rounded-lg border border-acd-control px-3 font-semibold text-acd-green">Log out</button>
-          </form>
-        </div>;
-      }
+      if (section === "settings") return <AccountSettings fixtureMode={await localCandidateEntryMode() === "fixture"} />;
       const jobs = await service("candidate/my-jobs");
       if (jobs.status === 404) return <Link className="font-semibold text-acd-green underline" href="/account/profile/">Set up your job preferences</Link>;
       if (!jobs.ok) throw new Error();

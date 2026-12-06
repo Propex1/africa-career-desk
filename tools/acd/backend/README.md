@@ -110,3 +110,20 @@ Login accounts and proposal-principal bindings are provisioned separately. Bindi
 ## Phase 3 editorial workflow
 
 See the [private editorial workflow guide](EDITORIAL.md) for editor and producer logins, CLI commands, the Agent A and frontend handoff, shadow-cycle monitoring and historical SQLite recovery. Phase 3 backup tests also verify that editor bindings stay out of the archive.
+
+## Local candidate credential rehearsal
+
+From a clean checkout with dependencies and the pinned PostgreSQL image already installed, start the disposable review in a private directory.
+
+```bash
+acd_review_dir=$(mktemp -d)
+bash tools/acd/backend/local-release.sh serve "$acd_review_dir/session.json"
+```
+
+The launcher prints the loopback origin and writes the owner-only session file. Use synthetic `.invalid` email addresses. Verification, address-change and password-reset links are written to `session.json.outbox.jsonl` beside that file. Open them in the same browser profile as the account under test. The links carry account tokens, so keep both files private. No message leaves the machine. To exercise the credential and employer API flows from a second shell, run:
+
+```bash
+node tools/acd/backend/local-candidate-auth-check.mjs /absolute/private/session.json
+```
+
+Stopping the launcher removes the session, outbox and disposable database. The production build denies the local routes. The retained replay `check` command uses its original fixture identity contract.

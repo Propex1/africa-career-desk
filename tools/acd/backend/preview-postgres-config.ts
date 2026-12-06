@@ -1,0 +1,62 @@
+export const reviewBranch = "acd2/owner-review";
+const pooledHost = "ep-blue-cloud-bcsdhj5c-pooler.c-16.us-east-1.aws.neon.tech";
+const previewRoles = {
+  identity: ["ACD_PREVIEW_IDENTITY_DATABASE_URL", "acd_preview_identity_login"],
+  candidate: ["ACD_PREVIEW_CANDIDATE_DATABASE_URL", "acd_preview_candidate_login"],
+  lock: ["ACD_PREVIEW_LOCK_DATABASE_URL", "acd_preview_lock_login"],
+} as const;
+
+function pooledConnection(value: string | undefined, role: string) {
+  try {
+    if (!value) throw new Error();
+    const url = new URL(value);
+    const settings = url.searchParams;
+    if (url.protocol !== "postgresql:" || url.hostname !== pooledHost || (url.port && url.port !== "5432")
+      || decodeURIComponent(url.username) !== role || !url.password || url.pathname !== "/acd_preview"
+      || url.hash || settings.size !== 2 || settings.get("sslmode") !== "verify-full"
+      || settings.get("channel_binding") !== "require") throw new Error();
+    return { connectionString: url.href, enableChannelBinding: true } as const;
+  } catch {
+    throw new Error(`Missing or invalid pooled connection for ${role}`);
+  }
+}
+
+function employerConfig(environment: NodeJS.ProcessEnv) {
+  const subject = environment.ACD_PREVIEW_EMPLOYER_SUBJECT;
+  if (!subject || !/^[A-Za-z0-9_-]{16,128}$/.test(subject)) return null;
+  try {
+    return { subject, pool: pooledConnection(environment.ACD_PREVIEW_EMPLOYER_DATABASE_URL, "acd_preview_employer_login") };
+  } catch {
+    return null;
+  }
+}
+
+export function isOwnerReviewDeployment(environment: NodeJS.ProcessEnv) {
+  return environment.NODE_ENV === "production" && environment.VERCEL === "1" && environment.VERCEL_ENV === "preview"
+    && environment.VERCEL_GIT_REPO_OWNER?.toLowerCase() === "propex1"
+    && environment.VERCEL_GIT_REPO_SLUG === "africa-career-desk"
+    && environment.VERCEL_GIT_COMMIT_REF === reviewBranch;
+}
+
+/** Coordinator approval and the Vercel platform protection check precede setting the branch flag. */
+export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
+  if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return null;
+
+  const origin = environment.ACD_PREVIEW_ORIGIN;
+  const vercelHosts = [environment.VERCEL_URL, environment.VERCEL_BRANCH_URL].filter(Boolean);
+  if (typeof origin !== "string" || !/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)
+    || !vercelHosts.includes(new URL(origin).hostname)) throw new Error("Expected the reviewed Vercel Preview origin");
+
+  const secret = environment.ACD_PREVIEW_AUTH_SECRET;
+  const key = environment.ACD_PREVIEW_IDENTITY_KEY;
+  if (!secret || !key || !/^[A-Za-z0-9_-]{43}$/.test(secret) || !/^[A-Za-z0-9_-]{43}$/.test(key)) {
+    throw new Error("Separate 32-byte Preview identity secrets are required");
+  }
+  const identityKey = Buffer.from(key, "base64url");
+  if (identityKey.equals(Buffer.from(secret, "base64url"))) throw new Error("Preview identity secrets must be separate");
+
+  const identity = pooledConnection(environment[previewRoles.identity[0]], previewRoles.identity[1]);
+  const candidate = pooledConnection(environment[previewRoles.candidate[0]], previewRoles.candidate[1]);
+  const lock = pooledConnection(environment[previewRoles.lock[0]], previewRoles.lock[1]);
+  return { origin, secret, identityKey, identity, candidate, lock, employer: employerConfig(environment) };
+}

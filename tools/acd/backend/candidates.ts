@@ -1,12 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { CAREER_AREAS } from "../../../src/data/career-taxonomy.ts";
+import { CAREER_AREAS, CAREER_FILTER_OPTIONS } from "../../../src/data/career-taxonomy.ts";
 import { JOB_EXPERIENCE_BUCKETS } from "../../../src/data/opportunities.ts";
 import { EMPTY_JOB_BOARD_FILTERS } from "../../../src/lib/job-board-state.ts";
 import { publicationDay, visibleOnBoard } from "../../../src/lib/job-freshness.ts";
 import type { Opportunity } from "../../../src/types/index.ts";
 import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "./candidate-locations.ts";
-import { transaction } from "./database.ts";
+import { transaction } from "./postgres-transaction.ts";
 import { jsonHash } from "./revisions.ts";
 import { queryPublishedJobs } from "./storage.ts";
 
@@ -55,6 +55,7 @@ type PreferencesRow = {
 };
 type Account = PreferencesRow & { id: string; profile: CandidateProfile; contact_email: string | null };
 const careerInterests: string[] = CAREER_AREAS.map(area => area.id);
+const careerSelections = CAREER_FILTER_OPTIONS.filter(id => id !== "unclassified");
 const experiences = JOB_EXPERIENCE_BUCKETS;
 const day = (at: Date) => at.toISOString().slice(0, 10);
 const dayMs = 86_400_000;
@@ -80,7 +81,7 @@ function preferencesInput(input: unknown, allowedCountries: readonly string[]): 
     throw new CandidateError("invalid", "Explicitly choose daily, weekly or off for alerts");
   }
   return {
-    careerInterests: selectOptions(input.careerInterests, careerInterests),
+    careerInterests: selectOptions(input.careerInterests, careerSelections),
     countries: selectOptions(input.countries, allowedCountries),
     experience: selectOptions(input.experience, experiences),
     alerts: input.alerts,
@@ -237,6 +238,16 @@ export function postgresCandidateService(pool: Pool, {
     });
   }
 
+  function jobsBoard() {
+    return withIdentity(async (db, _identity, _key, now) => {
+      const { careerInterests, countries, experience } = savedPreferences(await account(db));
+      const preferences = { careerInterests, countries, experience };
+      const { snapshotId, jobs } = await catalogue(db);
+      if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
+      return { snapshotId, preferences, jobs: matchingJobs(jobs, preferences, day(now)) };
+    });
+  }
+
   return {
     async preferenceOptions() {
       return withIdentity(async db => {
@@ -302,6 +313,16 @@ export function postgresCandidateService(pool: Pool, {
         await db.query("UPDATE acd.candidate_accounts SET alerts='off', opted_in_at=NULL WHERE id=$1", [id]);
       });
     },
+    async syncVerifiedEmail() {
+      return withIdentity(async (db, identity) => {
+        const verified = email(identity.verifiedEmail, "daily");
+        await db.query(`
+          UPDATE acd.candidate_accounts SET contact_email=$1,
+            opted_in_at=CASE WHEN alerts='off' THEN NULL ELSE clock_timestamp() END
+          WHERE contact_email IS DISTINCT FROM $1
+        `, [verified]);
+      });
+    },
     async deleteAccount() {
       return withIdentity(async (db, identity) => {
         const result = await db.query<{ deleted: boolean }>("SELECT acd.delete_candidate($1) AS deleted", [identity.authenticatedAt]);
@@ -310,13 +331,10 @@ export function postgresCandidateService(pool: Pool, {
       }, "recent-auth");
     },
     async forYou() {
-      return withIdentity(async (db, _identity, _key, now) => {
-        const current = await account(db);
-        const { snapshotId, jobs } = await catalogue(db);
-        if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
-        return { snapshotId, jobs: matchingJobs(jobs, savedPreferences(current), day(now)) };
-      });
+      const { snapshotId, jobs } = await jobsBoard();
+      return { snapshotId, jobs };
     },
+    jobsBoard,
     async matchCount(input: unknown) {
       return withIdentity(async (db, _identity, _key, now) => {
         const { rows: [row] } = await db.query<{ countries: string[] }>("SELECT countries FROM acd.candidate_accounts");

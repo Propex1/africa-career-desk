@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, open, readFile, rmdir, stat, unlink } from "node:fs/promises";
+import { mkdtemp, open, readFile, rmdir, stat, unlink, type FileHandle } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -21,14 +21,16 @@ import { postgresCandidateAlertWorker } from "./candidates.ts";
 import { agentAAdapter, classifyEditorialCase } from "./classification-integration.ts";
 import { dailyShadowReport, runDailyShadow, type SourceCheck } from "./daily-shadow.ts";
 import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
-import { migrate } from "./database.ts";
+import { migrate, transaction } from "./database.ts";
 import { recordDiscovery } from "./discovery.ts";
 import { ingestCollectedVacancy } from "./discovery-handoff.ts";
 import { createEditorialServer, editorAuthentication, hashEditorToken } from "./editorial-web.ts";
 import { editorialIntake, type EditorialCase, type EditorialEnvelope, type EditorialReviewCommand } from "./editorial.ts";
 import { postgresEmployerQueue, type postgresEmployerIntake } from "./employer-enquiries.ts";
+import { createLocalCandidateAuth } from "./local-candidate-auth.ts";
 import { captureRepositorySnapshot, localPool } from "./local.ts";
 import { createLocalReleaseServer } from "./local-release-http.ts";
+import { reviewLocalTestMappings } from "./local-test-mappings.ts";
 import { reconcileSnapshot } from "./reconcile.ts";
 import { jsonHash } from "./revisions.ts";
 import { selectActiveSnapshot, type SourceSnapshot } from "./snapshot.ts";
@@ -38,7 +40,7 @@ import { restrictedLogin, type RestrictedRole } from "./test-db.ts";
 
 const require = createRequire(import.meta.url);
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
-const mainPin = "234ff0832071ec80a1eaaa5245681ea89df8e192";
+const mainPin = "0dd5d4ee32b293b3c793bff2ee7e367b1609f640";
 const reviewOpportunity = "DRAFT-10b3c7a5e9dc";
 type Replay = {
   day: string;
@@ -190,14 +192,15 @@ async function stageForYouReview(producer: ReturnType<typeof localPool>, selecte
   return { caseId, proposalId: proposal.proposalId };
 }
 
-async function stageEditorialRehearsal(db: ReturnType<typeof localPool>, producer: ReturnType<typeof localPool>) {
+async function stageEditorialRehearsal(db: ReturnType<typeof localPool>, producer: ReturnType<typeof localPool>, legal: boolean) {
   const { caseId } = await recordDiscovery(db, {
     sourceId: "local-editorial-rehearsal", sourceKey: "private-credit-1", captureKey: "initial", previousRevisionId: null,
     title: "Synthetic editorial rehearsal", company: "Synthetic Employer", country: "Kenya", locationDisplay: "Nairobi, Kenya",
     sourceUrl: "https://example.invalid/editorial-rehearsal", applyUrl: "https://example.invalid/editorial-rehearsal/apply",
-    availability: "available", investmentLegalReview: false,
+    availability: "available", investmentLegalReview: legal,
     evidence: { summary: "Disposable private credit role", aboutRole: "This is a test case.",
-      responsibilities: ["Underwrite loans for small businesses in Kenya."], requirements: ["Credit assessment experience"] },
+      responsibilities: [legal ? "Review investment agreements and document legal risks." : "Underwrite loans for small businesses in Kenya."],
+      requirements: [legal ? "Investment law experience" : "Credit assessment experience"] },
   });
   const intake = editorialIntake(producer);
   const packet = await intake.input(caseId);
@@ -205,14 +208,16 @@ async function stageEditorialRehearsal(db: ReturnType<typeof localPool>, produce
   const quote = [{ ref: "duty:1", quote: packet.excerpts["duty:1"] }];
   const createdAt = new Date().toISOString();
   const result = await intake.submit({
-    evidenceRevision: packet.evidenceRevision, investmentLegalReview: false,
-    citations: { classification: quote, eligibility: quote, geography: [], legal: [] },
+    evidenceRevision: packet.evidenceRevision, investmentLegalReview: legal,
+    citations: { classification: quote, eligibility: quote, geography: [], legal: legal ? quote : [] },
     proposal: { contractVersion: ACD_V2_CONTRACT_VERSION, taxonomyVersion: ACD_V2_TAXONOMY_VERSION,
       opportunityId: packet.opportunityId, sourceRevision: packet.sourceRevision, evidence: packet.evidence,
       scopeRecommendation: "in-scope", scopeReason: "Synthetic evidence for the disposable review journey.",
       producer: { actorId: packet.producerActorId }, createdAt,
       result: { kind: "mapped", classification: { status: "proposed", areaId: "private-markets", subcategoryId: "private-credit",
-        jobFunction: "Investment", rationale: "The fixture describes direct credit underwriting.", sourceUrl: packet.sourceUrl,
+        jobFunction: legal ? "Investment Legal" : "Investment",
+        rationale: legal ? "The fixture describes legal review of credit agreements." : "The fixture describes direct credit underwriting.",
+        sourceUrl: packet.sourceUrl,
         interestTags: [], proposedBy: packet.producerActorId, proposedAt: createdAt, method: "human" } },
     },
   }, "local-synthetic-review/1");
@@ -284,7 +289,7 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     await page.getByRole("button", { name: "Submit a vacancy", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Company name").fill("Synthetic Employer");
-    await dialog.getByLabel("Contact name").fill("Synthetic Contact");
+    assert.equal(await dialog.getByLabel("Contact name").count(), 0);
     await dialog.getByLabel("Work email").fill("employer@example.invalid");
     await dialog.getByLabel("Official vacancy link").fill("https://example.invalid/official-vacancy");
     await dialog.getByLabel("Additional information (optional)").fill("Disposable browser test.");
@@ -296,7 +301,7 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     const receipt = await response.json() as { receipt: string };
     assert.deepEqual(Object.keys(receipt), ["receipt"]);
     assert.match(receipt.receipt, /^[\da-f-]{36}$/i);
-    await dialog.getByRole("status").getByText("The local test service received your enquiry.").waitFor();
+    await dialog.getByRole("status").getByText("The test service recorded your submission. No email was sent.").waitFor();
     const enquiry = response.request().postDataJSON() as EmployerSubmission;
 
     const editorialPath = origin + "/editorial/?case=" + reviewOpportunity;
@@ -379,6 +384,7 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     const aboutYou = profile + "?tab=personal&onboarding=about";
     const myJobs = origin + "/account/my-jobs/";
     const forYou = origin + "/account/for-you/";
+    const jobsHome = origin + "/";
     const session = origin + "/account/session/";
     const start = origin + "/account/start/";
     const preferenceAction = origin + "/account/action/preferences/";
@@ -456,7 +462,7 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     assert.equal((await alice.request.get(myJobs)).status(), 200);
     const unregistered = await alice.request.get(jobsAction + "?id=" + encodeURIComponent(liveJob.id));
     assert.equal(unregistered.status(), 404);
-    const savePreferences = async (destination = forYou) => {
+    const savePreferences = async (destination = jobsHome) => {
       const saved = page.waitForResponse((response: { url(): string; request(): { method(): string } }) =>
         response.url() === preferenceAction && response.request().method() === "POST");
       await page.getByRole("button", { name: "Save preferences" }).click();
@@ -472,9 +478,9 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     const onboardingResponse = await onboardingSave;
     assert.equal(onboardingResponse.status(), 200);
     assert.deepEqual((await onboardingResponse.json()).profile, onboardingProfile);
-    await page.waitForURL(forYou);
-    await page.getByText("No live roles match your preferences yet.", { exact: true }).waitFor();
-    await page.getByRole("navigation", { name: "Candidate account" }).getByRole("link", { name: "My Profile" }).click();
+    await page.waitForURL(jobsHome);
+    await page.getByRole("tab", { name: /^For You/, selected: true }).waitFor();
+    await page.goto(profile);
     await page.waitForURL(profile);
     await page.getByRole("checkbox", { name: "Kenya", exact: true }).waitFor();
     assert.ok(await page.getByRole("checkbox", { name: "Kenya", exact: true }).isChecked());
@@ -549,18 +555,19 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     await other.getByRole("button", { name: "Save preferences", exact: true }).click();
     await other.waitForURL(aboutYou);
     await other.getByRole("link", { name: "Skip for now", exact: true }).click();
-    await other.waitForURL(forYou);
+    await other.waitForURL(jobsHome);
     await startSession(other, start, forYou);
     await other.getByRole("button", { name: "Open menu", exact: true }).press("Enter");
     assert.equal(await other.getByRole("button", { name: "Close menu", exact: true }).getAttribute("aria-expanded"), "true");
     const mobileNav = other.locator("#mobile-navigation");
-    for (const name of ["For You", "My Jobs", "My Profile", "Account Settings"]) {
+    for (const name of ["My Jobs", "My Profile", "Account Settings"]) {
       await mobileNav.getByRole("link", { name, exact: true }).waitFor({ state: "visible" });
     }
     assert.equal(await mobileNav.getByRole("link", { name: "For Employers", exact: true }).count(), 0);
     await mobileNav.getByRole("link", { name: "My Jobs", exact: true }).click();
     await other.waitForURL(myJobs);
     await mobileNav.waitFor({ state: "hidden" });
+    await other.getByRole("navigation", { name: "Candidate account" }).getByRole("link", { name: "For You", exact: true }).waitFor();
     await other.getByText("No saved roles yet.", { exact: true }).waitFor();
     await other.getByRole("button", { name: "Archived (0)", exact: true }).click();
     await other.getByText("No archived roles yet.", { exact: true }).waitFor();
@@ -617,6 +624,9 @@ async function main() {
   let site: ChildProcess | undefined;
   let sessionDirectory: string | undefined;
   let writtenSession: string | undefined;
+  let writtenOutbox: string | undefined;
+  let outbox: FileHandle | undefined;
+  let ownsAuthSchema = false;
   const shutdown = new AbortController();
   const abort = () => shutdown.abort();
   process.on("SIGINT", abort);
@@ -634,6 +644,8 @@ async function main() {
     const editor = await login("acd_phase3_editor", "local-release-test-editor");
     const candidate = await login("acd_candidate_service");
     const employerIntake = await login("acd_employer_intake");
+    const intakeSetup = await readFile(new URL("./local-employer-intake.sql", import.meta.url), "utf8");
+    await transaction(db, connection => connection.query(intakeSetup));
     const stage = async (snapshot: SourceSnapshot, parent: string | null, withdrawMissing: Record<string, string> = {}) => {
       const staged = await syncSnapshot(db, snapshot, parent, { withdrawMissing, reopen: {} });
       const report = await reconcileSnapshot(db, staged.id, snapshot);
@@ -645,9 +657,15 @@ async function main() {
     const producer = await login("acd_phase1_proposer", "local-release-offline-producer");
     const pendingMapping = await stageForYouReview(producer, jobs.get(reviewOpportunity));
     const discovery = bundle && await replayDiscovery(db, producer, bundle);
-    const rehearsalCaseId = await stageEditorialRehearsal(db, producer);
+    const rehearsalCaseId = await stageEditorialRehearsal(db, producer, serving);
     assert.equal((await db.query("SELECT snapshot_id FROM acd.public_snapshot")).rows[0].snapshot_id, selected);
     console.log(discovery ? "Reconciled approved catalogue and replayed the bounded retained discovery input" : "Reconciled approved catalogue");
+    if (serving) {
+      const mappingReviewer = await login("acd_phase3_editor", "local-mapping-review-replay");
+      const mappingReview = await reviewLocalTestMappings(source, producer, mappingReviewer);
+      if (mappingReview.mapped.length) await stage(mappingReview.snapshot, selected);
+      console.log(`Isolated test catalogue mappings applied ${mappingReview.mapped.length}, held ${mappingReview.held.length}`);
+    }
     if (shutdown.signal.aborted) return;
 
     const reservation = createServer();
@@ -658,8 +676,22 @@ async function main() {
       editor: randomBytes(32).toString("base64url") };
     const browserGrants = { alice: randomBytes(32).toString("base64url"), bob: randomBytes(32).toString("base64url"),
       editor: randomBytes(32).toString("base64url") };
+    const identityKey = randomBytes(32);
+    let auth: Awaited<ReturnType<typeof createLocalCandidateAuth>> | undefined;
+    if (sessionPath) {
+      const mail = outbox = await open(sessionPath + ".outbox.jsonl", "ax", 0o600);
+      writtenOutbox = sessionPath + ".outbox.jsonl";
+      await db.query(`
+        CREATE ROLE acd_local_authenticator NOLOGIN;
+        CREATE SCHEMA acd_local_auth AUTHORIZATION acd_local_authenticator;
+      `);
+      ownsAuthSchema = true;
+      auth = await createLocalCandidateAuth({ origin, identityKey, authDatabase: await login("acd_local_authenticator"),
+        candidateDatabase: candidate, async deliver(message) { await mail.appendFile(JSON.stringify(message) + "\n"); },
+      });
+    }
     const harness = createLocalReleaseServer({ siteOrigin: origin, reader, candidate, employerIntake,
-      identityKey: randomBytes(32), fixtures: (["alice", "bob"] as const).map(subject => ({
+      auth, identityKey, fixtures: auth ? [] : (["alice", "bob"] as const).map(subject => ({
         token: tokens[subject],
         identity: { issuer: "local-release-fixture", subject, authenticatedAt: new Date(),
           verifiedEmail: subject + "@example.invalid" },
@@ -676,8 +708,11 @@ async function main() {
     const file = await open(authPath, "wx", 0o600);
     writtenSession = authPath;
     try {
-      await file.writeFile(JSON.stringify({ origin, candidateTokens: { alice: tokens.alice, bob: tokens.bob },
-        editorToken: tokens.editor, browserGrants, rehearsalCaseId }, null, 2) + "\n");
+      await file.writeFile(JSON.stringify({ origin, editorToken: tokens.editor, rehearsalCaseId,
+        ...(auth
+          ? { candidateAuth: true, simulatedOutbox: writtenOutbox, browserGrants: { editor: browserGrants.editor } }
+          : { candidateTokens: { alice: tokens.alice, bob: tokens.bob }, browserGrants }),
+      }, null, 2) + "\n");
     } finally { await file.close(); }
     const childEnv = { ...process.env,
       NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_POSTHOG_KEY: "", VERCEL_ENV: "",
@@ -712,7 +747,7 @@ async function main() {
     if (shutdown.signal.aborted) return;
     assert.ok(ready, "The local Next.js site did not start\n" + nextLog);
     if (sessionPath) {
-      console.log("ACD local release ready at " + origin + " with test credentials in the session file");
+      console.log("ACD local release ready at " + origin + " with simulated email in the operator outbox");
       try {
         if (site.exitCode === null && site.signalCode === null && !shutdown.signal.aborted) {
           await once(site, "exit", { signal: shutdown.signal });
@@ -806,7 +841,9 @@ async function main() {
     assert.equal(storedEnquiries.length, 1);
     const [stored] = storedEnquiries;
     assert.equal(stored.receipt, browser.employer.receipt.receipt);
-    assert.equal(stored.message, "Vacancy link: https://example.invalid/official-vacancy\n\nDisposable browser test.");
+    assert.equal(stored.contactName, null);
+    assert.equal(stored.vacancyLink, "https://example.invalid/official-vacancy");
+    assert.equal(stored.message, "Disposable browser test.");
     const { observed, sourceChecks, failedSources, catalogueDuplicates, exactDuplicateReplays, offlineDecoderCalls, routing,
       publicationCandidates } = discovery;
     assert.equal((await db.query("SELECT snapshot_id FROM acd.public_snapshot")).rows[0].snapshot_id, finalSelection);
@@ -829,9 +866,14 @@ async function main() {
       if (writtenSession) await unlink(writtenSession).catch(error => {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error("Could not remove the expired local session file");
       });
+      if (writtenOutbox) await unlink(writtenOutbox).catch(error => {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.error("Could not remove the expired simulated outbox");
+      });
       if (sessionDirectory) await rmdir(sessionDirectory).catch(() => console.error("Could not remove the local session directory"));
       await stop(site);
       await Promise.all(servers.map(close));
+      await outbox?.close();
+      if (ownsAuthSchema) await db.query("DROP SCHEMA acd_local_auth CASCADE");
       for (const connection of logins.reverse()) await connection.close();
     } finally {
       process.off("SIGINT", abort);

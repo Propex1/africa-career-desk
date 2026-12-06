@@ -1,26 +1,9 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
+import { transaction } from "./postgres-transaction.ts";
 
-export async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect();
-  let releaseError: Error | undefined;
-  try {
-    await client.query("BEGIN");
-    const result = await work(client);
-    await client.query("COMMIT");
-    return result;
-  } catch (error) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackError) {
-      releaseError = new Error("PostgreSQL rollback failed", { cause: rollbackError });
-    }
-    throw error;
-  } finally {
-    client.release(releaseError);
-  }
-}
+export { transaction };
 
 export async function migrate(pool: Pool, through?: string): Promise<void> {
   const directory = new URL("./migrations/", import.meta.url);

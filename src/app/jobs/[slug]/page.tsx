@@ -6,6 +6,7 @@ import LogoContainer from "@/components/LogoContainer";
 import BackButton from "@/components/BackButton";
 import RelatedJobs from "@/components/RelatedJobs";
 import { SaveOpportunity } from "@/app/account/TrackedJobs";
+import { candidateInterfaceEnabled } from "@/lib/candidate-session";
 import ApplyLink from "@/components/analytics/ApplyLink";
 import JobDetailTracker from "@/components/analytics/JobDetailTracker";
 import JobPostingJsonLd from "@/components/seo/JobPostingJsonLd";
@@ -289,7 +290,7 @@ export default async function JobDetailPage({ params }: Props) {
                 <path d="M7 17L17 7M9 7h8v8" />
               </svg>
             </ApplyLink>
-            {process.env.NODE_ENV === "development" && <SaveOpportunity key={job.id} id={job.id} />}
+            {candidateInterfaceEnabled() && <SaveOpportunity key={job.id} id={job.id} slug={job.slug} title={job.title} />}
 
             <p className="mt-[15px] text-[12.5px] text-acd-dimest text-center leading-snug">
               {job.applyUrl.startsWith("mailto:")

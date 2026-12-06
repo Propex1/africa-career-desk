@@ -1,0 +1,132 @@
+import "server-only";
+import { headers } from "next/headers";
+import { Pool } from "pg";
+import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentity } from "../../tools/acd/backend/candidates";
+import { candidateErrorStatus, candidateHttpAction } from "../../tools/acd/backend/candidate-http";
+import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd/backend/preview-candidate-auth";
+import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
+
+type PreviewConfig = NonNullable<ReturnType<typeof previewPostgresConfig>>;
+
+export function previewRuntimeConfig() {
+  try {
+    return previewPostgresConfig(process.env);
+  } catch {
+    return null;
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "DELETE";
+  body?: string;
+  headers?: HeadersInit;
+};
+
+const cache = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" };
+const cookiePrefix = "__Secure-acd_candidate.";
+let runtime: ReturnType<typeof connect> | undefined;
+
+function previewRuntime(config: PreviewConfig) {
+  runtime ??= connect(config).catch(error => { runtime = undefined; throw error; });
+  return runtime;
+}
+
+async function connect(config: PreviewConfig) {
+  const options = { max: 2, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10_000, allowExitOnIdle: true };
+  const identity = new Pool({ ...config.identity, ...options });
+  const candidate = new Pool({ ...config.candidate, ...options });
+  const lock = new Pool({ ...config.lock, ...options });
+  const pools = [identity, candidate, lock];
+  try {
+    const [identityState, candidateState, lockState] = await Promise.all([
+      identity.query<{ role: string; schema: string }>("SELECT current_user AS role, current_schema() AS schema"),
+      candidate.query<{ role: string; ready: boolean }>("SELECT current_user AS role, acd.candidate_privacy_ready() AND EXISTS(SELECT 1 FROM acd.public_snapshot) AS ready"),
+      lock.query<{ role: string }>("SELECT current_user AS role"),
+    ]);
+    if (identityState.rows[0].role !== "acd_preview_identity_login" || identityState.rows[0].schema !== "acd_preview_identity"
+      || candidateState.rows[0].role !== "acd_preview_candidate_login" || candidateState.rows[0].ready !== true
+      || lockState.rows[0].role !== "acd_preview_lock_login") throw new Error("Preview identity or catalogue setup is incomplete");
+    return { candidate, auth: previewCandidateAuth({ ...config, authDatabase: identity, candidateDatabase: candidate, lockDatabase: lock }) };
+  } catch (error) {
+    await Promise.allSettled(pools.map(pool => pool.end()));
+    throw error;
+  }
+}
+
+async function previewRequest(method: string) {
+  const config = previewRuntimeConfig();
+  if (!config) return null;
+  const incoming = await headers();
+  if (incoming.get("host") !== new URL(config.origin).hostname
+    || !isPreviewCandidateRequest(new Request(config.origin, { method, headers: incoming }), { mode: "preview", origin: config.origin })) return null;
+  const requestHeaders = new Headers();
+  const cookies = (incoming.get("cookie") ?? "").split(";").map(value => value.trim())
+    .filter(value => value.startsWith(cookiePrefix) && value.length <= 4096);
+  if (cookies.length) requestHeaders.set("cookie", cookies.join("; "));
+  const origin = incoming.get("origin");
+  if (origin) requestHeaders.set("origin", origin);
+  return { config, requestHeaders, sessionPresent: cookies.some(cookie => /^__Secure-acd_candidate\.session_token=[^";\s]+$/.test(cookie)) };
+}
+
+export async function previewCandidateEntry() {
+  const preview = await previewRequest("GET");
+  if (!preview) return false;
+  await previewRuntime(preview.config);
+  return true;
+}
+
+export async function withPreviewCandidateIdentity<T>(
+  method: "GET" | "POST",
+  run: (identity: VerifiedCandidateIdentity) => Promise<T>,
+) {
+  const preview = await previewRequest(method);
+  if (!preview?.sessionPresent) return null;
+  const { auth } = await previewRuntime(preview.config);
+  return auth.withIdentity(preview.requestHeaders, async identity => identity ? run(identity) : null);
+}
+
+function requestObject(body: string | undefined) {
+  try {
+    const parsed: unknown = JSON.parse(body ?? "");
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new CandidateError("invalid", "Expected a JSON object");
+  }
+}
+
+export async function previewCandidateAuthRequest(path: string, { method = "GET", body }: RequestOptions = {}) {
+  const preview = await previewRequest(method);
+  if (!preview) return null;
+  const base = new URL("/v1/auth/", preview.config.origin);
+  const target = new URL(path, base);
+  if (target.origin !== base.origin || !target.pathname.startsWith(base.pathname)) return Response.json({}, { status: 404 });
+  if (body !== undefined) preview.requestHeaders.set("content-type", "application/json");
+  try {
+    const { auth } = await previewRuntime(preview.config);
+    return await auth.handle(target, method, preview.requestHeaders, method === "POST" ? requestObject(body) : undefined);
+  } catch (error) {
+    return Response.json({}, { status: candidateErrorStatus(error), headers: cache });
+  }
+}
+
+export async function previewCandidateService() {
+  const preview = await previewRequest("GET");
+  if (!preview || !preview.sessionPresent) return null;
+  return async function request(path: string, { method = "GET", body }: RequestOptions = {}) {
+    if (method !== "GET" && preview.requestHeaders.get("origin") !== preview.config.origin) {
+      return Response.json({}, { status: 403, headers: cache });
+    }
+    try {
+      const { auth, candidate: pool } = await previewRuntime(preview.config);
+      return await auth.withIdentity(preview.requestHeaders, async identity => {
+        if (!identity) return Response.json({}, { status: 401, headers: cache });
+        const candidate = postgresCandidateService(pool, { identityKey: preview.config.identityKey, resolveIdentity: async () => identity });
+        const result = await candidateHttpAction(candidate, method, path, async () => requestObject(body));
+        return Response.json(result, { headers: cache });
+      });
+    } catch (error) {
+      return Response.json({}, { status: candidateErrorStatus(error), headers: cache });
+    }
+  };
+}

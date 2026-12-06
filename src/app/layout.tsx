@@ -7,7 +7,12 @@ import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import DemoBanner from "@/components/DemoBanner";
 import NewsletterPromptProvider from "@/components/NewsletterPromptProvider";
+import { NewsletterRehearsalProvider } from "@/components/NewsletterRehearsal";
+import { ReleaseFeatures } from "@/components/ReleaseFeatures";
+import { candidateInterfaceEnabled, localCandidateInterfaceEnabled } from "@/lib/candidate-session";
+import { NEWSLETTER_ENABLED } from "@/lib/features";
 import { ACD_SITE_URL } from "@/lib/seo";
+import { isOwnerReviewDeployment } from "../../tools/acd/backend/preview-postgres-config";
 
 export const metadata: Metadata = {
   metadataBase: new URL(ACD_SITE_URL),
@@ -34,6 +39,8 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const newsletter = NEWSLETTER_ENABLED && !isOwnerReviewDeployment(process.env) && !localCandidateInterfaceEnabled();
+  const features = { candidate: candidateInterfaceEnabled(), newsletter };
   return (
     <html lang="en">
       <head>
@@ -43,10 +50,14 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col">
         <DemoBanner />
-        <Header />
-        <NewsletterPromptProvider />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <ReleaseFeatures value={features}>
+          <NewsletterRehearsalProvider enabled={features.candidate && !newsletter}>
+            <Header />
+            {newsletter && <NewsletterPromptProvider />}
+            <main className="flex-1">{children}</main>
+            <Footer newsletter={newsletter} />
+          </NewsletterRehearsalProvider>
+        </ReleaseFeatures>
       </body>
     </html>
   );

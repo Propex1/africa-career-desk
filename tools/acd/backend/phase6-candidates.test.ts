@@ -180,6 +180,9 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     assert.deepEqual((await a.getSettings()).profile, prefs.profile);
     const feed = await a.forYou();
     assert.deepEqual(feed.jobs.filter(job => job.id.startsWith(prefix)).map(job => job.id), [original.id]);
+    const { careerInterests, countries, experience } = account.preferences;
+    assert.deepEqual(await a.jobsBoard(), { ...feed, preferences: { careerInterests, countries, experience } });
+    await assert.rejects(guest.jobsBoard(), { code: "unauthenticated" });
     assert.deepEqual(preview, { snapshotId: feed.snapshotId, count: feed.jobs.length });
     assert.equal((await a.matchCount({ ...prefs.preferences, countries: ["Comoros"] })).count, 0);
     assert.deepEqual((await a.getSettings()).preferences, account.preferences);

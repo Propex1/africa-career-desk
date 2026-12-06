@@ -1,9 +1,11 @@
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CAREER_AREAS } from "@/data/career-taxonomy";
 import ReviewForm from "./ReviewForm";
 import { localEditorial, type CaseDetail, type QueueItem } from "./local-editorial";
+import "./editorial.css";
 
 export const metadata: Metadata = {
   title: "Editorial workspace",
@@ -23,32 +25,42 @@ function sourceLink(url: string) {
   }
 }
 
-function Evidence({ detail }: { detail: CaseDetail }) {
-  const current = detail.current;
-  if (!current) return <p>This case has no current source record. Earlier decisions are shown below.</p>;
+function Evidence({ current }: { current: NonNullable<CaseDetail["current"]> }) {
   const { title, company, sourceUrl, evidence } = current.input;
   const href = sourceLink(sourceUrl);
 
   return (
     <>
-      <h2 className={heading}>{title}</h2>
-      <p className="text-acd-muted">{company}</p>
-      <dl className="my-5 grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt className="font-semibold">Review status</dt><dd className="capitalize">{label(current.review_status)}</dd></div>
-        <div><dt className="font-semibold">Publication readiness</dt><dd className="capitalize">{label(current.publication_readiness)}</dd></div>
-      </dl>
-      {current.legal_required && <p className="mb-3 rounded-lg bg-acd-caution-bg p-3 text-acd-caution">Investment Legal review required</p>}
-      {current.conflicting && <p className="mb-3 rounded-lg bg-acd-caution-bg p-3 text-acd-caution">Conflicting proposals</p>}
-      {href && <a className="font-semibold text-acd-green underline" href={href} target="_blank" rel="noreferrer">Open source</a>}
-      <h3 className="mt-5 font-semibold">Source evidence</h3>
-      {evidence.summary && <p className="mt-2">{evidence.summary}</p>}
-      {evidence.aboutRole && <p className="mt-2">{evidence.aboutRole}</p>}
-      {([["Responsibilities", evidence.responsibilities], ["Requirements", evidence.requirements]] as const).map(([name, items]) =>
-        items.length > 0 && <section key={name} className="mt-4">
-          <h4 className="font-semibold">{name}</h4>
-          <ul className="mt-1 list-disc space-y-1 pl-5">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+      <div className="col-span-full">
+        <p className="break-all font-mono text-xs text-acd-muted">{current.id}</p>
+        <h2 className={`${heading} mt-2 break-words`}>{title}</h2>
+        <p className="mt-1 font-semibold text-acd-green">{company}</p>
+        <p className="mt-2 text-sm capitalize text-acd-muted">{label(current.review_status)}</p>
+      </div>
+      <div className="space-y-4">
+        <section className={panel}>
+          <h3 className="font-semibold">Source &amp; availability</h3>
+          <dl className="mt-3 grid gap-3 text-sm">
+            <div><dt className="font-semibold">Source record</dt><dd className="capitalize">{current.kind}</dd></div>
+            <div><dt className="font-semibold">Source URL</dt>
+              <dd className="break-all">{href ? <a className="text-acd-green underline" href={href} target="_blank" rel="noreferrer">{href}</a> : "Unavailable"}</dd>
+            </div>
+            <div><dt className="font-semibold">Source revision</dt><dd className="break-all font-mono text-xs">{current.source_revision}</dd></div>
+            <div><dt className="font-semibold">Evidence revision</dt><dd className="break-all font-mono text-xs">{current.evidence_revision}</dd></div>
+          </dl>
         </section>
-      )}
+        <section className={panel}>
+          <h3 className="font-semibold">Source evidence</h3>
+          {evidence.summary && <p className="mt-2 rounded-lg bg-acd-green-pale p-3">{evidence.summary}</p>}
+          {evidence.aboutRole && <p className="mt-2">{evidence.aboutRole}</p>}
+          {([["Responsibilities", evidence.responsibilities], ["Requirements", evidence.requirements]] as const).map(([name, items]) =>
+            items.length > 0 && <section key={name} className="mt-4">
+              <h4 className="font-semibold">{name}</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
+            </section>
+          )}
+        </section>
+      </div>
     </>
   );
 }
@@ -62,7 +74,10 @@ function Proposals({ detail }: { detail: CaseDetail }) {
   );
   return (
     <>
-      <h2 className={heading}>AI proposals</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className={heading}>AI proposals</h2>
+        <span className="rounded-md bg-acd-green-pale px-2 py-1 text-xs font-semibold text-acd-green">Advisory only</span>
+      </div>
       {!detail.proposals.length && <p>No evidence-bound proposals yet.</p>}
       {detail.proposals.map(({ id, source_revision, evidence_revision, envelope }, index) => {
         const { proposal, citations } = envelope;
@@ -106,17 +121,48 @@ function Proposals({ detail }: { detail: CaseDetail }) {
           conflicting={current.conflicting}
         />
       )}
-      <h2 className={`${heading} mt-6`}>Decision history</h2>
-      {!detail.decisions.length && <p>No recorded decisions.</p>}
+    </>
+  );
+}
+
+function ReviewStatus({ detail }: { detail: CaseDetail }) {
+  const { current, decisions } = detail;
+  const decision = decisions.find(item => item.id === current?.decision_id);
+  const currentProposals = detail.proposals.filter(item =>
+    item.source_revision === current?.source_revision && item.evidence_revision === current?.evidence_revision);
+  const checks = [
+    ["Eligibility decision", decision ? label(decision.request.eligibility) : "Awaiting a recorded decision"],
+    ["Classification decision", decision ? label(decision.request.action) : "Awaiting a recorded decision"],
+    ["Evidence revision", currentProposals.length ? `${currentProposals.length} ${currentProposals.length === 1 ? "proposal" : "proposals"} on the current revision` : "No proposal on the current revision"],
+    ...(current?.conflicting ? [["Conflicting proposals", "Review required"]] : []),
+    ...(current?.legal_required ? [["Investment Legal", "Acknowledgement required on the review form"]] : []),
+  ];
+  return <aside aria-label="Editorial readiness and audit" className="space-y-4 xl:col-start-2 xl:row-start-2">
+    <section className={panel}>
+      <h3 className="font-semibold">Publication readiness</h3>
+      <p className="mt-2 rounded-lg bg-acd-green-pale px-3 py-2 text-sm capitalize">{current ? label(current.publication_readiness) : "No current source record"}</p>
+      <dl className="mt-3 divide-y divide-acd-border text-sm">
+        {checks.map(([name, value]) => <div key={name} className="py-2">
+          <dt className="font-semibold">{name}</dt><dd className="text-acd-muted">{value}</dd>
+        </div>)}
+      </dl>
+    </section>
+    <section className={panel}>
+      <h3 className="font-semibold">Publication approval</h3>
+      <p className="mt-2 text-sm">Publication approval is unavailable in this workspace. It requires a separate authorised action.</p>
+    </section>
+    <section className={panel}>
+      <h3 className="font-semibold">Audit trail</h3>
+      {!decisions.length && <p className="mt-2 text-sm">No recorded decisions.</p>}
       {detail.decisions.map(({ id, actor_id, recorded_at, request }) => (
         <article key={id} className="mt-3 border-t border-acd-border pt-3">
-          <h3 className="font-semibold capitalize">{label(request.action)} · {label(request.eligibility)}</h3>
-          <p>{request.reason}</p>
+          <h4 className="font-semibold capitalize">{label(request.action)} · {label(request.eligibility)}</h4>
+          <p className="break-words text-sm">{request.reason}</p>
           <p className="text-sm text-acd-muted">{actor_id} · <time dateTime={recorded_at}>{recorded_at}</time></p>
         </article>
       ))}
-    </>
-  );
+    </section>
+  </aside>;
 }
 
 async function loadWorkspace(after: string, caseId: string) {
@@ -134,52 +180,101 @@ async function loadWorkspace(after: string, caseId: string) {
   }
 }
 
-export default async function EditorialPage({ searchParams }: { searchParams: Promise<{ after?: string; case?: string }> }) {
+export default async function EditorialPage({ searchParams }: {
+  searchParams: Promise<{ after?: string; case?: string; status?: string; q?: string }>;
+}) {
   const params = await searchParams;
   const after = typeof params.after === "string" ? params.after : "";
   const caseId = typeof params.case === "string" ? params.case : "";
+  const status = typeof params.status === "string" ? params.status : "";
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const workspace = await loadWorkspace(after, caseId);
   if (!workspace) notFound();
 
+  function queueHref(cursor: string, filter: string, selected = "") {
+    return { pathname: "/editorial/", query: {
+      ...(cursor && { after: cursor }), ...(filter && { status: filter }),
+      ...(query && { q: query }), ...(selected && { case: selected }),
+    } };
+  }
+
+  const items = workspace.queue?.items ?? [];
+  const needle = query.toLocaleLowerCase();
+  const matches = items.filter(item => [item.title, item.company, item.id].some(value => value.toLocaleLowerCase().includes(needle)));
+  const counts = new Map<string, number>();
+  for (const item of matches) counts.set(item.review_status, (counts.get(item.review_status) ?? 0) + 1);
+  const groups = [["", matches.length] as const, ...Array.from(counts).sort(([a], [b]) => a.localeCompare(b))];
+  const visible = status ? matches.filter(item => item.review_status === status) : matches;
+
   return (
-    <div className="mx-auto max-w-[1216px] px-4 py-8 sm:px-8">
-      <header className="mb-6">
-        <p className="text-sm font-semibold text-acd-green">Local editorial review</p>
-        <h1 className="font-serif text-[34px] font-medium md:text-[44px]">Editorial workspace</h1>
+    <div className="editorial-workspace bg-acd-surface">
+      <header className="bg-acd-navy text-white">
+        <div className="mx-auto flex max-w-[1560px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+          <Image src="/brand/logo-arch-dark.svg" alt="Africa Career Desk" width={198} height={32} className="h-8 w-auto" />
+          <h1 className="border-l border-white/35 pl-4 text-sm font-semibold">Editorial workspace</h1>
+          <p className="text-xs text-white/85">Private · authorised editors only</p>
+          <span className="rounded-md bg-acd-caution-bg px-2 py-1 text-xs font-semibold text-acd-caution sm:ml-auto">Local review</span>
+        </div>
       </header>
-      {"error" in workspace ? <p role="alert">The local editorial service is unavailable. Check the disposable session and retry.</p> : (
-        <div className="grid items-start gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
-          <nav aria-label="Editorial queue" className={panel}>
-            <h2 className={heading}>Queue</h2>
-            {!workspace.queue.items.length && <p>No cases on this page.</p>}
-            <ul className="mt-3 space-y-2">
-              {workspace.queue.items.map(item => (
-                <li key={item.id}>
-                  <Link
-                    href={{ pathname: "/editorial/", query: { ...(after && { after }), case: item.id } }}
-                    aria-current={item.id === caseId ? "page" : undefined}
-                    className={`block rounded-lg border p-3 ${item.id === caseId ? "border-acd-border-green bg-acd-green-pale" : "border-acd-border hover:border-acd-control"}`}
-                  >
+      <p className="border-b border-acd-border bg-white px-4 py-2 text-sm text-acd-muted sm:px-6">
+        A failed source check is never treated as a closure. Review decisions do not publish vacancies.
+      </p>
+      {"error" in workspace ? <p className="p-6" role="alert">The local editorial service is unavailable. Check the disposable session and retry.</p> : (
+        <div className="mx-auto grid max-w-[1560px] items-start lg:grid-cols-[190px_300px_minmax(0,1fr)] xl:grid-cols-[228px_340px_minmax(0,1fr)]">
+          <nav aria-label="Queue status filters" className="border-b border-acd-border bg-white p-4 lg:border-r lg:border-b-0">
+            <h2 className="mb-2 text-xs font-semibold tracking-wide text-acd-muted uppercase">Queue</h2>
+            <div className="flex flex-wrap gap-2 lg:grid">
+              {groups.map(([key, count]) => <Link key={key} href={queueHref(after, key, caseId)}
+                aria-current={status === key ? "true" : undefined}
+                className={`flex min-h-11 items-center justify-between gap-3 rounded-lg px-3 text-sm capitalize ${status === key ? "bg-acd-green-pale font-semibold text-acd-green" : "hover:bg-acd-green-pale"}`}>
+                {key ? label(key) : "All statuses"} <span className="text-xs text-acd-muted">{count}</span>
+              </Link>)}
+            </div>
+          </nav>
+          <nav aria-label="Editorial queue" className="min-w-0 border-b border-acd-border lg:border-r lg:border-b-0">
+            <form method="get" action="/editorial/" className="border-b border-acd-border p-4">
+              {after && <input type="hidden" name="after" value={after} />}
+              {status && <input type="hidden" name="status" value={status} />}
+              {caseId && <input type="hidden" name="case" value={caseId} />}
+              <label htmlFor="editorial-search" className="text-sm font-semibold">Search cases on this page</label>
+              <div className="mt-2 flex gap-2">
+                <input id="editorial-search" type="search" name="q" defaultValue={query} maxLength={120}
+                  className="min-h-11 min-w-0 flex-1 rounded-lg border border-acd-control bg-white px-2" />
+                <button type="submit" className="min-h-11 rounded-lg bg-acd-green px-3 text-sm font-semibold text-white">Search</button>
+              </div>
+              <p className="mt-2 text-xs text-acd-muted">{visible.length} of {items.length} cases on this page</p>
+            </form>
+            {!visible.length && <p className="p-4 text-sm">No cases match this page’s filters.</p>}
+            <ul>
+              {visible.map(item => (
+                <li key={item.id} className="border-b border-acd-border">
+                  <Link href={queueHref(after, status, item.id)} aria-current={item.id === caseId ? "page" : undefined}
+                    className={`block break-words px-4 py-3 ${item.id === caseId ? "bg-white ring-2 ring-inset ring-acd-green" : "hover:bg-acd-green-pale"}`}>
                     <span className="block font-semibold">{item.title}</span>
-                    <span className="block text-sm text-acd-muted">{item.company}</span>
-                    <span className="block text-sm capitalize text-acd-green">{label(item.review_status)} · {item.proposal_count} {item.proposal_count === 1 ? "proposal" : "proposals"}</span>
+                    <span className="block break-all text-xs text-acd-muted">{item.id} · {item.company}</span>
+                    <span className="mt-2 inline-flex rounded-md bg-acd-green-pale px-2 py-1 text-xs font-semibold text-acd-green capitalize">{label(item.review_status)}</span>
+                    {item.legal_required && <span className="mt-2 ml-1 inline-flex rounded-md bg-acd-caution-bg px-2 py-1 text-xs text-acd-caution">Legal review</span>}
                   </Link>
                 </li>
               ))}
             </ul>
-            <div className="mt-3 flex flex-wrap gap-4 text-sm font-semibold text-acd-green">
-              {after && <Link href="/editorial/" className="underline">First page</Link>}
-              {workspace.queue.nextAfter && <Link href={{ pathname: "/editorial/", query: { after: workspace.queue.nextAfter } }} className="underline">Next page</Link>}
+            <div className="flex flex-wrap gap-4 p-4 text-sm font-semibold text-acd-green">
+              {after && <Link href={queueHref("", status)} className="underline">First page</Link>}
+              {workspace.queue.nextAfter && <Link href={queueHref(workspace.queue.nextAfter, status)} className="underline">Next page</Link>}
             </div>
           </nav>
-          {workspace.detail ? (
-            <div className="grid gap-4 xl:grid-cols-2">
-              <section className={panel}><Evidence detail={workspace.detail} /></section>
-              <section className={panel}><Proposals detail={workspace.detail} /></section>
-            </div>
-          ) : (
-            <p className={panel}>{caseId ? "This case is unavailable." : "Select a case to inspect its evidence and proposals."}</p>
-          )}
+          <div className="min-w-0 p-4 sm:p-6">
+            {workspace.detail ? (
+              <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(215px,0.56fr)]">
+                {workspace.detail.current ? <Evidence current={workspace.detail.current} />
+                  : <p className={`${panel} col-span-full`}>This case has no current source record.</p>}
+                <section className={panel}><Proposals detail={workspace.detail} /></section>
+                <ReviewStatus detail={workspace.detail} />
+              </div>
+            ) : (
+              <p className={panel}>{caseId ? "This case is unavailable." : "Select a case to inspect its evidence and proposals."}</p>
+            )}
+          </div>
         </div>
       )}
     </div>

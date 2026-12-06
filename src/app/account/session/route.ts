@@ -1,19 +1,23 @@
 import { localReleaseService } from "@/lib/local-release-session";
+import { candidateEntryMode, candidateInterfaceEnabled, candidateSessionService } from "@/lib/candidate-session";
 
 function response(body: object, status = 200) {
-  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+  return Response.json(body, { status, headers: { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } });
 }
 
 export async function GET() {
-  if (process.env.NODE_ENV !== "development" || !process.env.ACD_LOCAL_RELEASE_SESSION_FILE) return response({}, 404);
-  const service = await localReleaseService("candidate");
-  if (!service) return response({ state: "guest" });
+  if (!candidateInterfaceEnabled()) return response({}, 404);
   try {
+    if (!await candidateEntryMode()) return response({}, 404);
+    const service = await candidateSessionService();
+    if (!service) return response({ state: "guest" });
     const settings = await service("candidate/settings");
     if (settings.ok) return response({ state: "candidate" });
-    return response({ state: settings.status === 404 ? "setup" : "guest" });
+    if (settings.status === 404) return response({ state: "setup" });
+    if (settings.status === 401) return response({ state: "guest" });
+    return response({}, 503);
   } catch {
-    return response({ state: "guest" });
+    return response({}, 503);
   }
 }
 

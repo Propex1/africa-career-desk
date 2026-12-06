@@ -30,7 +30,12 @@ const mobileCategories: Record<string, string> = {
   "Legal, Risk & Compliance": "Legal, Risk & Compliance",
 };
 
-export default function CompactJobCard({job, today, careerPreview = false}: {job: Opportunity; today: string; careerPreview?: boolean}) {
+export default function CompactJobCard({job, today, careerPreview = false, bookmark}: {
+  job: Opportunity;
+  today: string;
+  careerPreview?: boolean;
+  bookmark?: { saved: boolean; disabled: boolean; toggle: () => void };
+}) {
   const classification = getDiscoverableCareerClassification(job.careerClassification, careerPreview);
   const category = classification ? careerFilterLabel(classification.subcategoryId) : job.roleType;
   const functionLabel = classification && classification.jobFunction !== "Investment" ? classification.jobFunction : undefined;
@@ -46,6 +51,14 @@ export default function CompactJobCard({job, today, careerPreview = false}: {job
     <div className="compact-identity"><h2><Link href={`/jobs/${job.slug}`} onClick={()=>{rememberJobBoardPosition(job.slug);trackJobCardClicked(job)}} className="compact-role-link">{job.title}</Link></h2><div className="compact-meta"><p className="compact-company"><span className="card-desktop-copy">{job.company}</span><span className="card-mobile-copy">{mobileEmployers[job.company] ?? job.company}</span></p><p className="compact-location">{cardLocation(job)}</p></div></div>
     <div className="compact-footer"><div className="compact-tags"><span className="card-desktop-copy">{category}</span><span className="card-mobile-copy">{classification ? category : mobileCategories[job.roleType ?? ""] ?? job.roleType}</span>{job.experienceBucket && <span className="muted-tag">{job.experienceBucket}</span>}{functionLabel && <small className="compact-function">{functionLabel}</small>}{careerPreview && !classification && <small className="compact-classification-pending">Awaiting classification</small>}</div>
     <div className="compact-dates"><span title={job.publishedAt ? `Added to ACD ${job.publishedAt}` : undefined}>{addedLabel(job.publishedAt,today)}</span><span className="card-desktop-copy">{closing}</span>{approaching && <span className="card-mobile-copy">{mobileClosing}</span>}</div></div>
-    <span className="compact-view" aria-hidden="true">View role →</span>
+    {bookmark ? <div className="compact-bookmark-actions">
+      <button type="button" className="compact-bookmark" aria-label={`${bookmark.saved ? "Unsave" : "Save"} ${job.title}`}
+        aria-pressed={bookmark.saved} disabled={bookmark.disabled} onClick={bookmark.toggle}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill={bookmark.saved ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.7">
+          <path d="M6.5 4h11v16l-5.5-4-5.5 4z" />
+        </svg>
+      </button>
+      <span className="compact-view" aria-hidden="true">View role →</span>
+    </div> : <span className="compact-view" aria-hidden="true">View role →</span>}
   </article>;
 }

@@ -3,13 +3,14 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Pool } from "pg";
 import { EMPTY_JOB_BOARD_FILTERS } from "../../../src/lib/job-board-state.ts";
 import {
-  CandidateError, postgresCandidateService, type CandidateSettings, type MyJobState, type VerifiedCandidateIdentity,
+  CandidateError, postgresCandidateService, type VerifiedCandidateIdentity,
 } from "./candidates.ts";
+import { candidateErrorStatus, candidateHttpAction } from "./candidate-http.ts";
 import { postgresEmployerIntake } from "./employer-enquiries.ts";
+import type { createLocalCandidateAuth } from "./local-candidate-auth.ts";
 import { postgresOpportunityReader } from "./storage.ts";
 
 const maxBody = 16_384;
-const httpStatus = { unauthenticated: 401, reauthenticate: 403, "not-found": 404, invalid: 400, conflict: 409, unavailable: 503 };
 const hash = (token: string) => createHash("sha256").update(token).digest();
 
 function send(response: ServerResponse, status: number, body: unknown) {
@@ -36,7 +37,7 @@ async function json(request: IncomingMessage) {
   try {
     const body: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid object");
-    return body;
+    return body as Record<string, unknown>;
   } catch {
     throw new CandidateError("invalid", "Malformed JSON");
   }
@@ -50,9 +51,10 @@ export function createLocalReleaseServer(input: {
   employerIntake: Pool;
   identityKey: Buffer;
   fixtures: readonly { token: string; identity: VerifiedCandidateIdentity }[];
+  auth?: Awaited<ReturnType<typeof createLocalCandidateAuth>>;
 }) {
   const reader = postgresOpportunityReader(input.reader, input.identityKey);
-  const employer = postgresEmployerIntake(input.employerIntake);
+  const employer = postgresEmployerIntake(input.employerIntake, { localStructured: true });
   const tokens = input.fixtures.map(row => ({ digest: hash(row.token), identity: row.identity }));
   return createServer({ requestTimeout: 15_000, headersTimeout: 10_000 }, async (request, response) => {
     try {
@@ -61,6 +63,24 @@ export function createLocalReleaseServer(input: {
         || !request.url?.startsWith("/") || request.url.startsWith("//")) return send(response, 403, { error: "local-only" });
       const url = new URL(request.url, input.siteOrigin);
       const path = url.pathname.replace(/\/$/, "");
+      const authHeaders = new Headers();
+      for (const name of ["origin", "cookie", "content-type"] as const) {
+        const value = request.headers[name];
+        if (value) authHeaders.set(name, value);
+      }
+      if (input.auth && path.startsWith("/v1/auth/")) {
+        const method = request.method ?? "GET";
+        const result = await input.auth.handle(url, method, authHeaders, method === "POST" ? await json(request) : undefined);
+        const fields: Record<string, string | string[]> = Object.fromEntries(result.headers);
+        if (result.headers.has("set-cookie")) {
+          fields["set-cookie"] = result.headers.getSetCookie().map(cookie =>
+            /^acd_candidate\.[^=]+=(?:"")?;/i.test(cookie) && !/;\s*max-age=/i.test(cookie)
+              ? cookie + "; Max-Age=0"
+              : cookie);
+        }
+        response.writeHead(result.status, { ...fields, "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow" });
+        return response.end(Buffer.from(await result.arrayBuffer()));
+      }
       if (request.method === "GET" && path === "/v1/catalogue/jobs") {
         const search = (url.searchParams.get("q") ?? "").slice(0, 120);
         const country = url.searchParams.getAll("country").slice(0, 10);
@@ -78,49 +98,30 @@ export function createLocalReleaseServer(input: {
       const token = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
       const digest = token ? hash(token) : null;
       const fixture = digest ? tokens.find(row => timingSafeEqual(row.digest, digest)) : null;
-      if (!fixture) return send(response, 401, { error: "unauthenticated" });
-      if (request.method === "POST" && path === "/v1/candidate/test-authenticate") {
+      if (fixture && request.method === "POST" && path === "/v1/candidate/test-authenticate") {
         const authenticatedAt = new Date();
         fixture.identity = { ...fixture.identity, authenticatedAt };
         return send(response, 200, { authenticatedAt });
       }
-      const { identity } = fixture;
-      const candidate = postgresCandidateService(input.candidate, {
-        identityKey: input.identityKey, resolveIdentity: async () => identity,
-      });
-      switch (request.method + " " + path) {
-        case "GET /v1/candidate/options": return send(response, 200, await candidate.preferenceOptions());
-        case "POST /v1/candidate/prepare-registration": return send(response, 200, await candidate.prepareRegistration());
-        case "POST /v1/candidate/register": {
-          const body = await json(request) as { settings: CandidateSettings; challenge?: string };
-          return send(response, 200, await candidate.register(body.settings, body.challenge));
+      const dispatch = async (identity: VerifiedCandidateIdentity | null) => {
+        if (!identity) return send(response, 401, { error: "unauthenticated" });
+        if (!path.startsWith("/v1/candidate/")) return send(response, 404, { error: "not-found" });
+        const candidate = postgresCandidateService(input.candidate, {
+          identityKey: input.identityKey, resolveIdentity: async () => identity,
+        });
+        if (fixture && request.method === "DELETE" && path === "/v1/candidate/settings") {
+          return send(response, 200, await candidate.deleteAccount());
         }
-        case "GET /v1/candidate/settings": return send(response, 200, await candidate.getSettings());
-        case "PUT /v1/candidate/settings": return send(response, 200, await candidate.updateSettings(await json(request) as CandidateSettings));
-        case "PUT /v1/candidate/profile": return send(response, 200, await candidate.updateProfile(await json(request)));
-        case "PUT /v1/candidate/preferences": return send(response, 200, await candidate.updatePreferences(await json(request)));
-        case "GET /v1/candidate/for-you": return send(response, 200, await candidate.forYou());
-        case "POST /v1/candidate/match-count": return send(response, 200, await candidate.matchCount(await json(request)));
-        case "GET /v1/candidate/my-jobs": return send(response, 200, await candidate.myJobs());
-        case "PUT /v1/candidate/my-jobs": {
-          const body = await json(request) as { opportunityId: string; state: MyJobState; requestKey: string };
-          return send(response, 200, await candidate.setMyJob(body.opportunityId, body.state, body.requestKey));
-        }
-        case "POST /v1/candidate/opt-out":
-          await candidate.optOut();
-          return send(response, 200, { alerts: "off" });
-        case "DELETE /v1/candidate/settings": return send(response, 200, await candidate.deleteAccount());
-        default: return send(response, 404, { error: "not-found" });
-      }
+        return send(response, 200, await candidateHttpAction(candidate, request.method ?? "GET", path.slice("/v1/".length), () => json(request)));
+      };
+      if (input.auth) return await input.auth.withIdentity(authHeaders, dispatch);
+      return await dispatch(fixture?.identity ?? null);
     } catch (error) {
       request.resume();
-      if (error instanceof CandidateError) return send(response, httpStatus[error.code], { error: error.code });
-      const code = (error as { code?: string })?.code;
-      if (code === "23505") return send(response, 409, { error: "conflict" });
-      if (code === "23514" || code === "22P02" || (error instanceof Error && error.message === "Invalid employer enquiry")) {
-        return send(response, 400, { error: "invalid" });
-      }
-      return send(response, 500, { error: "local-service-error" });
+      if (error instanceof Error && error.message === "Invalid employer enquiry") return send(response, 400, { error: "invalid" });
+      const status = candidateErrorStatus(error);
+      const code = error instanceof CandidateError ? error.code : status === 409 ? "conflict" : status === 400 ? "invalid" : "local-service-error";
+      return send(response, status, { error: code });
     }
   });
 }

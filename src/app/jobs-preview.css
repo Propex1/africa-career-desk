@@ -1,4 +1,59 @@
 .jobs-page{max-width:1216px;margin:auto;padding:22px 32px 32px;width:100%}
+.jobs-view-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 4px;
+  border: 1px solid var(--color-acd-border);
+  border-radius: 12px;
+  background: white;
+}
+.jobs-view-tabs button, .jobs-match-action {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.jobs-view-tabs button[aria-selected="true"] { background: #dce8dc; color: #16522a; }
+.jobs-view-tabs button span {
+  min-width: 24px;
+  border-radius: 12px;
+  background: #f4f7f4;
+  padding: 1px 5px;
+  font-size: 11px;
+}
+.jobs-match-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 12px;
+  padding: 12px 15px;
+  border: 1px solid #d7e2da;
+  border-radius: 12px;
+  background: #f4f7f4;
+  font-size: 13px;
+}
+.jobs-match-summary p { flex: 1 1 290px; margin: 0; }
+.jobs-match-action { border: 1px solid #aabfaf; background: white; color: #16522a; }
+.jobs-match-action.primary { border-color: #16522a; background: #16522a; color: white; }
+.jobs-match-empty {
+  padding: 36px 20px;
+  border: 1px solid var(--color-acd-border);
+  border-radius: 14px;
+  background: white;
+  text-align: center;
+}
+.jobs-match-empty h2 { font: 400 24px/1.2 Georgia, serif; }
+.jobs-match-empty p { max-width: 50ch; margin: 8px auto 16px; color: #52636b; font-size: 14px; }
+.jobs-match-empty div { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .jobs-hero{padding:0 0 22px}.jobs-eyebrow{font-size:11px;font-weight:600;letter-spacing:1.3px;color:#16522a;text-transform:uppercase;margin:0 0 9px}
 .jobs-hero h1{font-family:Georgia,serif;font-weight:400;font-size:37px;line-height:1.14;letter-spacing:-.7px;margin:0 0 12px;color:#142b3f}
 .jobs-description{font-size:15px;line-height:1.5;color:#5a6b73;margin:0}

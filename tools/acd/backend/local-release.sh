@@ -49,7 +49,8 @@ trap 'exit 143' TERM
 export POSTGRES_PASSWORD
 POSTGRES_PASSWORD=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(24).toString("hex"))')
 container=$("${docker_local[@]}" run --detach --pull=never --publish 127.0.0.1::5432 \
-  --env POSTGRES_DB=acd_phase1 --env POSTGRES_PASSWORD postgres:17)
+  --env POSTGRES_DB=acd_phase1 --env POSTGRES_PASSWORD \
+  postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9)
 port=$("${docker_local[@]}" port "$container" 5432/tcp)
 if [[ ! $port =~ ^127[.]0[.]0[.]1:([0-9]+)$ ]]; then
   printf '%s\n' 'PostgreSQL was not bound to a loopback port.' >&2

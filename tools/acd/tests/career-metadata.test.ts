@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CAREER_AREAS } from "../../../src/data/career-taxonomy.ts";
+import { MAINTENANCE_2026_12_05_FIELDS } from "../../../src/data/approved-maintenance-2026-12-05.ts";
 import { JOB_FUNCTIONS } from "../../../src/data/job-functions.ts";
 import { isClassificationMetadata, getApprovedCareerClassification } from "../../../src/lib/career-classification.ts";
 import { filterJobsForBoard, getJobFilterCounts } from "../../../src/lib/job-filters.ts";
@@ -91,11 +92,10 @@ test("corporate IR stays distinct from fund fundraising in search and parent-chi
   assert.equal(records.find(job => job.id === beltone.id)?.careerClassification, undefined);
 });
 
-test("revised finance scope distinguishes FP&A from strategy enablement and preserves publication", () => {
+test("revised finance scope preserves strategic finance and publication holds", () => {
   const records = publicModules().records as Opportunity[];
   const projected = withCareerPreviewProposals(records);
   assert.equal(projected.find(job => job.id === "DRAFT-c93d3acd7658")?.careerClassification?.subcategoryId, "strategic-finance-investments");
-  assert.equal(projected.find(job => job.id === "DRAFT-ac7c1fc547f6")?.careerClassification?.subcategoryId, "fpa-finance-leadership");
   assert.equal(projected.find(job => job.id === "DRAFT-aa4d33a969b6")?.careerClassification, undefined);
   for (const item of review) {
     assert.equal(item.publicationAction, "none");
@@ -105,19 +105,62 @@ test("revised finance scope distinguishes FP&A from strategy enablement and pres
   }
 });
 
+test("Orange FP&A maps on its frozen evidence and a changed source invalidates the proposal", () => {
+  const id = "DRAFT-ac7c1fc547f6";
+  const current = (publicModules().records as Opportunity[]).find(job => job.id === id);
+  assert.ok(current);
+  const { title, company, roleType, classification, evidence } = drafts[id];
+  const historical: Opportunity = {
+    ...current, ...evidence, title, company, roleType: roleType as Opportunity["roleType"],
+    sourceUrl: classification.sourceUrl, careerClassification: undefined,
+    status: "Active", publicationStatus: "live", lifecycleStatus: "active", deadlineDate: undefined,
+  };
+  const [matched] = withCareerPreviewProposals([historical]);
+  assert.equal(matched.careerClassification?.subcategoryId, "fpa-finance-leadership");
+  assert.equal(matched.careerClassification?.jobFunction, "FP&A & Business Partnering");
+  const filters = { ...EMPTY_JOB_BOARD_FILTERS, career: ["fpa-finance-leadership"] };
+  assert.deepEqual(filterJobsForBoard([matched], filters, "FP&A & Business Partnering", true).map(job => job.id), [id]);
+  assert.equal(filterJobsForBoard([matched], filters, "FP&A & Business Partnering").length, 0);
 
-test("final audit accounts for every mapping and hold with unchanged responsibility evidence", () => {
+  const revised = {
+    ...historical,
+    sourceUrl: "https://careersfr-orange.icims.com/jobs/28470/business-performance-partner-%e2%80%93-lines-of-solution-orange-wholesale-intl/job",
+  };
+  const [unmapped] = withCareerPreviewProposals([revised]);
+  assert.strictEqual(unmapped, revised);
+  assert.equal(filterJobsForBoard([unmapped], filters, "", true).length, 0);
+  if (current.sourceUrl !== historical.sourceUrl) {
+    assert.strictEqual(withCareerPreviewProposals([current])[0], current);
+  }
+
   const records = publicModules().records as Opportunity[];
+  for (const orangeId of [id, "DRAFT-22fd3e5c8b1f"]) {
+    const row = records.find(job => job.id === orangeId);
+    const official = MAINTENANCE_2026_12_05_FIELDS[orangeId].sourceUrl;
+    assert.ok(row && official);
+    assert.equal(row.sourceUrl, official);
+    assert.equal(row.applyUrl, official);
+    assert.equal(withCareerPreviewProposals([row])[0].careerClassification, undefined);
+  }
+});
+
+test("final audit accounts for every mapping and hold against the frozen review evidence", () => {
+  const currentIDs = new Set((publicModules().records as Opportunity[]).map(job => job.id));
+  const proposalsByID = new Map(Object.entries(drafts));
+  const holdsByID = new Map(review.map(item => [item.id, item]));
   const ids = audit.records.map(row => row.id);
   assert.equal(new Set(ids).size, ids.length);
   assert.deepEqual([...ids].sort(), [...Object.keys(drafts), ...review.map(row => row.id)].sort());
   for (const row of audit.records) {
-    const source = records.find(job => job.id === row.id)!;
-    assert.ok(source);
-    assert.equal(row.sourceUrl, source.sourceUrl);
-    assert.deepEqual(row.responsibilityEvidence, source.responsibilities);
+    assert.ok(currentIDs.has(row.id), row.id);
+    const proposal = proposalsByID.get(row.id);
+    const hold = holdsByID.get(row.id);
+    const evidence = proposal?.evidence ?? hold?.evidence;
+    assert.ok(evidence, row.id);
+    assert.equal(row.sourceUrl, proposal?.classification.sourceUrl ?? hold?.sourceUrl, row.id);
+    assert.deepEqual(row.responsibilityEvidence, evidence.responsibilities, row.id);
     assert.equal(row.publicationAction, "none");
-    if (row.classification) assert.deepEqual(row.classification, drafts[row.id as keyof typeof drafts].classification);
+    assert.deepEqual(row.classification, proposal?.classification ?? null, row.id);
   }
 });
 
@@ -147,7 +190,6 @@ test("all 23 career facets agree with result sets and parent unions", () => {
 test("broader finance scope, investment advice and ESG functions follow responsibility evidence", () => {
   const jobs = activeMetadataFixtures();
   for (const [id, sub, fn] of [
-    ["DRAFT-ac7c1fc547f6", "fpa-finance-leadership", "FP&A & Business Partnering"],
     ["DRAFT-926bda1c10ae", "fpa-finance-leadership", "Finance Leadership"],
     ["DRAFT-c93d3acd7658", "strategic-finance-investments", "Strategic Finance"],
     ["DRAFT-9fe8bfbbe223", "investment-advisory-wealth-management", "Investment Advisory"],

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Revision = {
@@ -15,12 +15,15 @@ type Revision = {
 const control = "block min-h-11 w-full rounded-lg border border-acd-control bg-white px-3 py-2";
 const button = "min-h-11 rounded-lg bg-acd-green px-4 text-sm font-semibold text-white disabled:opacity-50";
 
+const subscribe = () => () => {};
+
 export default function ReviewForm({ revision, proposals, legalRequired, conflicting }: {
   revision: Revision;
   proposals: { id: string; label: string }[];
   legalRequired: boolean;
   conflicting: boolean;
 }) {
+  const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const router = useRouter();
   const attempt = useRef<{ body: string; key: string } | null>(null);
   const pending = useRef(false);
@@ -65,11 +68,11 @@ export default function ReviewForm({ revision, proposals, legalRequired, conflic
   }
 
   return (
-    <form onSubmit={submit} className="mt-6 border-t border-acd-border pt-5">
+    <form method="post" onSubmit={submit} className="mt-6 border-t border-acd-border pt-5">
       <h2 className="font-serif text-[24px] font-medium">Record editorial decision</h2>
       <p className="text-sm text-acd-muted">Publication requires separate approval.</p>
       {conflicting && <p className="mt-2 text-sm text-acd-caution">Review the competing proposals before choosing one.</p>}
-      <fieldset className="mt-4 grid gap-3" disabled={["sending", "stale", "recorded"].includes(status)}>
+      <fieldset className="mt-4 grid gap-3" disabled={!hydrated || ["sending", "stale", "recorded"].includes(status)}>
         <div className="grid gap-1">
           <label htmlFor="review-proposalId" className="text-sm font-semibold">Proposal</label>
           <select id="review-proposalId" name="proposalId" className={control} required defaultValue={proposals.length === 1 ? proposals[0].id : ""}>

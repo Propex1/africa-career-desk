@@ -1,0 +1,39 @@
+.board-bookmark-dialog {
+  margin: auto;
+  width: min(100% - 32px, 460px);
+  max-height: 90dvh;
+  padding: 28px;
+  border: 1px solid var(--color-acd-border);
+  border-radius: 18px;
+  background: #fff;
+  color: var(--color-acd-navy);
+  box-shadow: 0 20px 60px #142b3f38;
+}
+.board-bookmark-dialog::backdrop { background: #142b3f66; }
+.board-bookmark-dialog h2 { padding-right: 30px; font: 500 28px/1.1 var(--font-serif), Georgia, serif; }
+.board-bookmark-dialog p { margin: 14px 0 22px; line-height: 1.55; color: var(--color-acd-green-body); }
+.board-bookmark-close { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; font-size: 24px; }
+.board-bookmark-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.board-bookmark-actions button { min-height: 44px; border-radius: 10px; padding: 0 12px; font-size: 14px; font-weight: 600; }
+.board-bookmark-primary { background: var(--color-acd-green); color: #fff; }
+.board-bookmark-secondary { border: 1px solid var(--color-acd-border-green); color: var(--color-acd-green); }
+.board-bookmark-dismiss { margin-left: auto; color: var(--color-acd-green); text-decoration: underline; }
+.compact-bookmark-actions { display: flex; flex-direction: column; align-items: end; gap: 4px; }
+.compact-bookmark { position: relative; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: var(--color-acd-green); }
+.compact-bookmark:hover, .compact-bookmark[aria-pressed="true"] { background: var(--color-acd-green-pale); }
+.compact-bookmark:disabled { opacity: .55; }
+@media (max-width: 1100px) {
+  .compact-bookmark-actions { position: absolute; top: 6px; right: 6px; }
+  .compact-job:has(.compact-bookmark) .compact-identity { padding-right: 40px; }
+}
+@media (max-width: 639px) {
+  .board-bookmark-dialog {
+    inset: auto 0 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    padding: 24px 18px max(28px, env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  .board-bookmark-dialog h2 { font-size: 23px; }
+}

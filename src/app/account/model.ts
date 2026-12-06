@@ -8,6 +8,7 @@ export type Preferences = {
 };
 
 export type Options = Omit<Preferences, "alerts">;
+export type JobsBoardMatches = { preferences: Options; jobs: Opportunity[] };
 export type JobState = { saved: boolean; applied: boolean; archived: boolean };
 export type TrackedJob = JobState & { opportunityId: string; opportunity: Opportunity | null };
 export const emptyJobState: JobState = { saved: false, applied: false, archived: false };

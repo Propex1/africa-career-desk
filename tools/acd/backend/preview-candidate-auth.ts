@@ -1,0 +1,75 @@
+import type { Pool } from "pg";
+import type { VerifiedCandidateIdentity } from "./candidates.ts";
+import { candidateCredentialAuth } from "./local-candidate-auth.ts";
+import { transaction } from "./postgres-transaction.ts";
+
+/** Caller supplies the deployment mode and canonical hostname from server configuration. */
+export function isPreviewCandidateRequest(request: Request, deployment: { mode?: string; origin: string }) {
+  const url = new URL(request.url);
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const origin = request.headers.get("origin");
+  return deployment.mode === "preview" && url.origin === deployment.origin
+    && (!fetchSite || fetchSite === "same-origin" || fetchSite === "none")
+    && (request.method === "GET" ? !origin || origin === deployment.origin : origin === deployment.origin);
+}
+
+type PreviewCandidateAuth = {
+  migrateIdentity(): Promise<void>;
+  compileIdentityMigration(): Promise<string>;
+  handle(url: URL, method: string, headers: Headers, body?: Record<string, unknown>): Promise<Response>;
+  withIdentity<T>(headers: Headers, run: (identity: VerifiedCandidateIdentity | null) => Promise<T>): Promise<T>;
+};
+
+/** Candidate service for the protected Preview runtime and its disposable database tests. */
+export function previewCandidateAuth(input: {
+  origin: string;
+  secret: string;
+  identityKey: Buffer;
+  authDatabase: Pool;
+  candidateDatabase: Pool;
+  lockDatabase: Pool;
+}): PreviewCandidateAuth {
+  if (!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(input.origin)) throw new Error("An exact Vercel Preview origin is required");
+  if (!/^[A-Za-z0-9_-]{43,}$/.test(input.secret) || input.identityKey.length < 32) {
+    throw new Error("Independent preview identity and signing secrets are required");
+  }
+  if (new Set([input.authDatabase, input.candidateDatabase, input.lockDatabase]).size !== 3) {
+    throw new Error("Preview database connection pools must be separate");
+  }
+  const service = candidateCredentialAuth({
+    ...input,
+    async deliver({ kind, to, url }) {
+      await input.authDatabase.query(
+        "INSERT INTO acd_preview_mail.auth_outbox (kind, recipient, entry_url) VALUES ($1, $2, $3)", [kind, to, url],
+      );
+    },
+  }, {
+    issuer: "acd-protected-preview", secret: input.secret, secureCookies: true, rateLimitStorage: "database",
+    linkLifetimeSeconds: 15 * 60,
+    exclusive(id, run) {
+      return transaction(input.lockDatabase, async db => {
+        await db.query("SET LOCAL lock_timeout = '5s'");
+        await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd-preview-candidate:" + id]);
+        return run();
+      });
+    },
+  });
+  async function recoveryReady() {
+    const { rows: [state] } = await input.candidateDatabase.query<{ ready: boolean }>(
+      "SELECT acd.candidate_privacy_ready() AS ready",
+    );
+    return state?.ready === true;
+  }
+  return {
+    migrateIdentity: service.migrateIdentity,
+    compileIdentityMigration: service.compileIdentityMigration,
+    async handle(url, method, headers, body) {
+      if (!await recoveryReady()) return Response.json({ code: "RECOVERY_REQUIRED" }, { status: 503 });
+      return service.handle(url, method, headers, body);
+    },
+    async withIdentity(headers, run) {
+      if (!await recoveryReady()) return run(null);
+      return service.withIdentity(headers, run);
+    },
+  };
+}

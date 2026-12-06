@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { clearBookmark, pendingBookmark, rememberBookmark } from "./bookmark-intent";
 import type { Opportunity } from "@/types";
 import { emptyJobState, type JobState, type TrackedJob } from "./model";
 
@@ -13,34 +14,105 @@ async function changeJob(opportunityId: string, state: JobState, requestKey: str
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error();
-  return await response.json() as JobState;
+  const result = await response.json() as JobState;
+  window.dispatchEvent(new Event("acd:tracked-jobs-updated"));
+  return result;
 }
 
 const action = "inline-flex min-h-11 items-center rounded-lg border border-acd-border-green px-3 text-sm font-semibold text-acd-green disabled:opacity-50";
 const tabs = ["Saved", "Applied", "Archived"] as const;
 const category = (job: JobState) => job.archived ? "Archived" : job.applied ? "Applied" : "Saved";
 
-export function SaveOpportunity({ id }: { id: string }) {
+export function SaveOpportunity({ id, slug, title }: { id: string; slug: string; title: string }) {
   const [state, setState] = useState<JobState | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const attempt = useRef("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [access, setAccess] = useState<"guest" | "setup" | null>(null);
+  const [returnFailed, setReturnFailed] = useState(false);
   useEffect(() => {
-    if (process.env.NODE_ENV !== "development") return;
     const controller = new AbortController();
-    fetch(`/account/action/my-jobs/?id=${encodeURIComponent(id)}`, { signal: controller.signal })
-      .then(async response => { if (response.ok) setState(await response.json()); })
-      .catch(() => {});
+    const signal = controller.signal;
+    async function load() {
+      const session = await fetch("/account/session/", { signal, cache: "no-store" });
+      if (!session.ok) return;
+      const { state: sessionState } = await session.json();
+      if (sessionState === "guest" || sessionState === "setup") {
+        if (!signal.aborted) setAccess(sessionState);
+        return;
+      }
+      if (sessionState !== "candidate") return;
+      const response = await fetch(`/account/action/my-jobs/?id=${encodeURIComponent(id)}`, { signal, cache: "no-store" });
+      if (!response.ok || signal.aborted) return;
+      const current = await response.json() as JobState;
+      if (signal.aborted) return;
+      setState(current);
+      const intent = pendingBookmark();
+      if (intent?.id !== id || intent.slug !== slug) return;
+      if (current.saved || current.archived) {
+        clearBookmark(intent);
+        return;
+      }
+      setBusy(true);
+      try {
+        const updated = await changeJob(id, { ...current, saved: true }, intent.requestKey);
+        clearBookmark(intent);
+        if (!signal.aborted) setState(updated);
+      } catch {
+        if (!signal.aborted) setError(true);
+      } finally {
+        if (!signal.aborted) setBusy(false);
+      }
+    }
+    void load().catch(() => {});
+
     return () => controller.abort();
-  }, [id]);
+  }, [id, slug]);
+  function prepareBookmark() {
+    const stored = rememberBookmark({ id, slug, title });
+    setReturnFailed(!stored);
+    return stored;
+  }
+  function withBookmark(event: { preventDefault(): void }) {
+    if (!prepareBookmark()) event.preventDefault();
+  }
+  if (access) return <div className="mt-3">
+    <button type="button" className={action} onClick={() => {
+      setReturnFailed(false);
+      dialog.current?.showModal();
+    }}>Save role</button>
+    <dialog ref={dialog} aria-labelledby="save-role-title"
+      className="m-auto w-[min(440px,calc(100%-32px))] rounded-2xl border border-acd-border bg-white p-6 text-acd-navy backdrop:bg-acd-navy/50">
+      <div className="flex items-start justify-between gap-2">
+        <h2 id="save-role-title" className="font-serif text-3xl">Save this role for later</h2>
+        <button type="button" className={action} aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
+      </div>
+      <p className="my-4">{access === "setup"
+        ? "Set up your preferences to save this role to My Jobs."
+        : "Create a free account or log in to save this role to My Jobs."}</p>
+      <div className="flex flex-wrap gap-2">
+        {access === "guest" ? <>
+        <Link href="/account/start/?mode=signup" className={action} onNavigate={withBookmark}>Create a free account</Link>
+        <Link href="/account/start/?mode=login" className={action} onNavigate={withBookmark}>Log in</Link>
+        </> : <button type="button" className={action} onClick={() => {
+          if (prepareBookmark()) window.location.assign("/account/profile/");
+        }}>Set up preferences</button>}
+      </div>
+      {returnFailed && <p role="alert">This browser couldn’t keep the bookmark. You can still save the role after setting up your account.</p>}
+    </dialog>
+  </div>;
   if (!state) return null;
   return <div className="mt-3 flex flex-wrap items-center gap-2">
     <button type="button" className={action} disabled={busy || state.archived} aria-pressed={state.saved} onClick={async () => {
       setBusy(true);
       setError(false);
-      attempt.current ||= crypto.randomUUID();
+      const pending = pendingBookmark();
+      const intent = pending?.id === id && pending.slug === slug && !state.saved ? pending : null;
+      const requestKey = intent?.requestKey ?? (attempt.current ||= crypto.randomUUID());
       try {
-        setState(await changeJob(id, { ...state, saved: !state.saved }, attempt.current));
+        setState(await changeJob(id, { ...state, saved: !state.saved }, requestKey));
+        if (intent) clearBookmark(intent);
         attempt.current = "";
       } catch { setError(true); }
       finally { setBusy(false); }

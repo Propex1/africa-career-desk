@@ -4,7 +4,8 @@ import type { Pool } from "pg";
 import { localPool } from "./local.ts";
 
 export type RestrictedRole = "acd_phase1_reader" | "acd_phase1_proposer" | "acd_phase1_history_reader" | "acd_phase3_editor"
-  | "acd_candidate_service" | "acd_candidate_alert_worker" | "acd_employer_intake" | "acd_employer_operator";
+  | "acd_candidate_service" | "acd_candidate_alert_worker" | "acd_employer_intake" | "acd_employer_operator"
+  | "acd_local_authenticator";
 
 export async function restrictedLogin(admin: Pool, role: RestrictedRole, actorId?: string, databaseUrl = process.env.ACD_PHASE1_DATABASE_URL) {
   const username = `phase1_test_${randomBytes(12).toString("hex")}`;
@@ -20,6 +21,9 @@ export async function restrictedLogin(admin: Pool, role: RestrictedRole, actorId
     await admin.query(row.statement);
   };
   await formatRole("CREATE ROLE %I LOGIN PASSWORD %L IN ROLE %I", [username, password, role]);
+  if (role === "acd_local_authenticator") {
+    await formatRole("ALTER ROLE %I SET search_path TO acd_local_auth, pg_catalog", [username]);
+  }
   const pool = localPool(url.toString());
   const principals = role === "acd_phase3_editor" ? "editor_principals" : "proposal_principals";
   try {

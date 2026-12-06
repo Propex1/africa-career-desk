@@ -30,7 +30,9 @@
     "acd:backend:web": "tsx tools/acd/backend/editorial-web-cli.ts"
   },
   "dependencies": {
+    "better-auth": "1.7.29",
     "next": "16.2.9",
+    "pg": "^8.23.1",
     "posthog-js": "^1.396.8",
     "react": "19.2.4",
     "react-dom": "19.2.4"
@@ -43,7 +45,6 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.9",
-    "pg": "^8.23.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5"
