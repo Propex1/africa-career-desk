@@ -1,10 +1,26 @@
-# Local research, import work, and generated artifacts are not application runtime inputs.
+# Exclude local research, import work, and generated artifacts.
 /data/
 /docs/
-/tools/
 /.tmp/
 /.next/
 /node_modules/
 /out/
 /.env*
 /.vercel/
+
+# Include only the backend modules imported by the Next.js application.
+/tools/*
+!/tools/acd/
+/tools/acd/*
+!/tools/acd/backend/
+/tools/acd/backend/*
+!/tools/acd/backend/candidate-http.ts
+!/tools/acd/backend/candidate-locations.ts
+!/tools/acd/backend/candidates.ts
+!/tools/acd/backend/employer-enquiries.ts
+!/tools/acd/backend/local-candidate-auth.ts
+!/tools/acd/backend/postgres-transaction.ts
+!/tools/acd/backend/preview-candidate-auth.ts
+!/tools/acd/backend/preview-postgres-config.ts
+!/tools/acd/backend/revisions.ts
+!/tools/acd/backend/storage.ts
