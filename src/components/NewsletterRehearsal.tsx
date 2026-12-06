@@ -105,9 +105,15 @@ export function NewsletterRehearsalSettings() {
         <p className="font-semibold">The ACD newsletter</p>
         <p className="text-sm text-acd-muted">A weekly editorial edition with selected jobs and career insights. Separate from your job alerts.</p>
       </div>
-      <label className="flex min-h-11 items-center gap-2 rounded-lg border border-acd-control px-3 text-sm font-semibold">
-        <input type="checkbox" disabled={!scope} checked={subscribed} onChange={event => setSubscribed(event.target.checked)} />
-        {subscribed ? "Subscribed" : "Not subscribed"}
+      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 text-sm font-semibold has-disabled:cursor-default has-disabled:opacity-60">
+        <input type="checkbox" role="switch" aria-label="The ACD newsletter" disabled={!scope}
+          checked={subscribed} onChange={event => setSubscribed(event.target.checked)} className="peer sr-only" />
+        <span aria-hidden="true" className="relative h-[26px] w-11 shrink-0 rounded-full border border-acd-control bg-white
+          after:absolute after:top-[3px] after:left-[3px] after:size-[18px] after:rounded-full after:bg-acd-control
+          peer-checked:border-acd-green peer-checked:bg-acd-green peer-checked:after:translate-x-[18px] peer-checked:after:bg-white
+          peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-acd-green
+          motion-safe:transition-colors motion-safe:after:transition-transform" />
+        <span aria-hidden="true">{subscribed ? "Subscribed" : "Not subscribed"}</span>
       </label>
     </div>
     <p className="mt-2 text-xs text-acd-muted">Simulated for this page session. No email is sent and job alerts are unchanged.</p>
