@@ -26,7 +26,7 @@ export default async function StartPage({ searchParams }: {
         <h1>Local rehearsal account</h1>
         <p>This replay uses a disposable test identity.</p>
         <StartSession />
-      </div> : <AccountEntry key={flow} flow={flow} token={typeof token === "string" ? token : undefined} />}
+      </div> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"} token={typeof token === "string" ? token : undefined} />}
     </div>
     <aside className="candidate-entry-panel" aria-label="Why create an account">
       <Image src="/brand/africa-map-dots-light.svg" alt="" width={536} height={569} />

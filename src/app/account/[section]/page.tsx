@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { candidateSessionService } from "@/lib/candidate-session";
-import { localCandidateEntryMode } from "@/lib/local-release-session";
+import { candidateEntryMode, candidateSessionService } from "@/lib/candidate-session";
 import type { Opportunity } from "@/types";
 import type { Options, Settings, TrackedJob } from "../model";
 import ProfileTabs, { PersonalInformation } from "../ProfileTabs";
@@ -46,7 +45,10 @@ export default async function CandidatePage({ params, searchParams }: { params: 
           <ProfileTabs options={await options.json() as Options} settings={saved} initial={query.tab === "personal" ? "personal" : "preferences"} />
         </>;
       }
-      if (section === "settings") return <AccountSettings fixtureMode={await localCandidateEntryMode() === "fixture"} />;
+      if (section === "settings") {
+        const entryMode = await candidateEntryMode();
+        return <AccountSettings fixtureMode={entryMode === "fixture"} ownerEmailMode={entryMode === "owner-email"} />;
+      }
       const jobs = await service("candidate/my-jobs");
       if (jobs.status === 404) return <Link className="font-semibold text-acd-green underline" href="/account/profile/">Set up your job preferences</Link>;
       if (!jobs.ok) throw new Error();

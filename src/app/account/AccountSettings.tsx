@@ -26,7 +26,7 @@ function SettingsRow({ title, detail, children }: { title: string; detail: strin
   </div>;
 }
 
-export default function AccountSettings({ fixtureMode }: { fixtureMode: boolean }) {
+export default function AccountSettings({ fixtureMode, ownerEmailMode }: { fixtureMode: boolean; ownerEmailMode: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const inFlight = useRef(false);
   const [email, setEmail] = useState<string | null>();
@@ -139,7 +139,7 @@ export default function AccountSettings({ fixtureMode }: { fixtureMode: boolean 
     <section className={card}>
       <h2 className="mb-3 font-serif text-2xl">Sign-in</h2>
       <SettingsRow title="Email address" detail={email}>
-        <button type="button" className={button} onClick={() => open("change-email")}>Change email</button>
+        {!ownerEmailMode && <button type="button" className={button} onClick={() => open("change-email")}>Change email</button>}
       </SettingsRow>
       <SettingsRow title="Password" detail="Email and password sign-in">
         <button type="button" className={button} onClick={() => open("change-password")}>Change password</button>

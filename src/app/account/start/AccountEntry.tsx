@@ -18,7 +18,7 @@ const subscribe = () => () => {};
 type Flow = keyof typeof copy;
 type Field = "name" | "email" | "password";
 
-export default function AccountEntry({ flow, token }: { flow: Flow; token?: string }) {
+export default function AccountEntry({ flow, token, ownerEmailMode }: { flow: Flow; token?: string; ownerEmailMode: boolean }) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [heading, subheading, button, operation] = copy[flow];
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -41,8 +41,13 @@ export default function AccountEntry({ flow, token }: { flow: Flow; token?: stri
     const password = String(data.get("password") ?? "");
     const nextErrors: typeof errors = {};
     if (signup && !name) nextErrors.name = "Enter your full name.";
-    if (!reset && !/^[^\s@]+@[^\s@]+\.invalid$/i.test(email)) {
-      nextErrors.email = "Enter a local test email address ending in .invalid.";
+    if (!reset) {
+      const emailInput = form.elements.namedItem("email") as HTMLInputElement;
+      if (ownerEmailMode && !emailInput.validity.valid) {
+        nextErrors.email = "Enter a valid email address.";
+      } else if (!ownerEmailMode && !/^[^\s@]+@[^\s@]+\.invalid$/i.test(email)) {
+        nextErrors.email = "Enter a local test email address ending in .invalid.";
+      }
     }
     if (!recover && !password) nextErrors.password = "Enter your password.";
     else if ((signup || reset) && (password.length < CANDIDATE_PASSWORD_MIN_LENGTH || password.length > CANDIDATE_PASSWORD_MAX_LENGTH)) {
@@ -116,16 +121,19 @@ export default function AccountEntry({ flow, token }: { flow: Flow; token?: stri
 
   if (sentTo) return <div className="candidate-entry-inner">
     <h1>Check your inbox</h1>
-    <p role="status">{signup
-      ? `Check the local test outbox for the verification link for ${sentTo}.`
-      : `If an account exists for ${sentTo}, its reset link appears in the local test outbox.`}</p>
+    {ownerEmailMode ? <p role="status">{signup
+      ? "Look for a verification link in your inbox. Open it before logging in."
+      : "If an account exists for that address, look for a password reset link in your inbox."}</p>
+      : <p role="status">{signup
+        ? `Check the local test outbox for the verification link for ${sentTo}.`
+        : `If an account exists for ${sentTo}, its reset link appears in the local test outbox.`}</p>}
     <p className="candidate-entry-alt"><Link href={`${entry}?mode=login`}>Back to log in</Link></p>
   </div>;
 
   return <div className="candidate-entry-inner">
     {signup && <p className="candidate-entry-step"><span aria-hidden="true"><i /><i /><i /></span>Step 1 of 3</p>}
     <h1>{heading}</h1>
-    <p>{subheading}</p>
+    <p>{recover && !ownerEmailMode ? "Request a reset link in the local test outbox." : subheading}</p>
     <form method="post" noValidate onSubmit={submit} aria-busy={busy}>
       {(message || Object.keys(errors).length > 0) &&
         <p className="candidate-entry-summary" role="alert">{message || "Check the highlighted fields and try again."}</p>}
@@ -137,7 +145,7 @@ export default function AccountEntry({ flow, token }: { flow: Flow; token?: stri
       </div>}
       {!reset && <div className="candidate-entry-field">
         <label htmlFor="entry-email">Email address</label>
-        <input name="email" id="entry-email" type="email" autoComplete="email" placeholder="you@example.invalid" required
+        <input name="email" id="entry-email" type="email" autoComplete="email" placeholder={ownerEmailMode ? undefined : "you@example.invalid"} required
           aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "entry-email-error" : undefined} />
         {fieldError("email")}
       </div>}
