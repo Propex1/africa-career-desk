@@ -1,3 +1,5 @@
+import { previewOwnerMailConfig } from "./preview-owner-mail.ts";
+
 export const reviewBranch = "acd2/owner-review";
 const pooledHost = "ep-blue-cloud-bcsdhj5c-pooler.c-16.us-east-1.aws.neon.tech";
 const previewRoles = {
@@ -58,5 +60,5 @@ export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
   const identity = pooledConnection(environment[previewRoles.identity[0]], previewRoles.identity[1]);
   const candidate = pooledConnection(environment[previewRoles.candidate[0]], previewRoles.candidate[1]);
   const lock = pooledConnection(environment[previewRoles.lock[0]], previewRoles.lock[1]);
-  return { origin, secret, identityKey, identity, candidate, lock, employer: employerConfig(environment) };
+  return { origin, secret, identityKey, identity, candidate, lock, employer: employerConfig(environment), ownerMail: previewOwnerMailConfig(environment, origin) };
 }

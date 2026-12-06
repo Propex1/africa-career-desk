@@ -72,3 +72,21 @@ test("preview employer intake requires a separate pooled role and one bound subj
   assert.equal(previewPostgresConfig({ ...employer, ACD_PREVIEW_EMPLOYER_DATABASE_URL: pooled("acd_preview_candidate_login") })?.employer, null);
   assert.equal(previewPostgresConfig({ ...employer, VERCEL_GIT_COMMIT_REF: "main" }), null);
 });
+
+test("owner mail cannot be configured outside the exact protected runtime", () => {
+  const owner = {
+    ...settings,
+    VERCEL_BRANCH_URL: "africa-career-desk-git-acd2-owner-review-propex.vercel.app",
+    ACD_PREVIEW_ORIGIN: "https://africa-career-desk-git-acd2-owner-review-propex.vercel.app",
+    ACD_PREVIEW_CANDIDATE_MAIL_MODE: "owner",
+    ACD_PREVIEW_OWNER_EMAIL: "owner@example.test",
+    ACD_PREVIEW_RESEND_FROM: "accounts@auth.africacareerdesk.com",
+    ACD_PREVIEW_RESEND_API_KEY: "re_mock_owner_only_key",
+  };
+  assert.equal(previewPostgresConfig(settings)?.ownerMail, null);
+  assert.equal(previewPostgresConfig(owner)?.ownerMail?.recipient, "owner@example.test");
+  assert.equal(previewPostgresConfig({ ...owner, VERCEL_ENV: "production" }), null);
+  assert.equal(previewPostgresConfig({ ...owner, VERCEL_GIT_COMMIT_REF: "acd2/integration" }), null);
+  assert.equal(previewPostgresConfig({ ...owner, ACD_PREVIEW_RUNTIME: "held" }), null);
+  assert.throws(() => previewPostgresConfig({ ...owner, ACD_PREVIEW_RESEND_API_KEY: undefined }), /mail configuration/);
+});

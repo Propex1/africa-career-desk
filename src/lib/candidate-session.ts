@@ -11,8 +11,7 @@ export function candidateInterfaceEnabled() {
 }
 
 export async function candidateEntryMode() {
-  if (await previewCandidateEntry()) return "credentials";
-  return localCandidateEntryMode();
+  return await previewCandidateEntry() ?? localCandidateEntryMode();
 }
 
 export async function candidateAuthRequest(...args: Parameters<typeof localCandidateAuth>) {

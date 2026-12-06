@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Pool } from "pg";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "../../../src/lib/candidate-password.ts";
 import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentity } from "./candidates.ts";
@@ -15,14 +15,14 @@ const syntheticEmail = (value: unknown) => typeof value === "string" && value.le
   && /^[^@\s]+@(?:[a-z0-9-]+\.)+invalid$/i.test(value);
 const errorResponse = (status: number, code: string) => Response.json({ code }, { status });
 
-export type SimulatedMail = { kind: "verification" | "reset" | "email-change"; to: string; url: string };
+export type CandidateMail = { kind: "verification" | "reset" | "email-change"; to: string; url: string };
 
 type CandidateAuthInput = {
   origin: string;
   authDatabase: Pool;
   candidateDatabase: Pool;
   identityKey: Buffer;
-  deliver: (message: SimulatedMail) => Promise<void>;
+  deliver: (message: CandidateMail) => Promise<void>;
 };
 
 type CandidateAuthOptions = {
@@ -31,19 +31,24 @@ type CandidateAuthOptions = {
   secureCookies: boolean;
   rateLimitStorage: "memory" | "database";
   linkLifetimeSeconds?: number;
+  ownerEmail?: string;
   exclusive<T>(id: string, run: () => Promise<T>): Promise<T>;
 };
 
 export function candidateCredentialAuth(input: CandidateAuthInput, options: CandidateAuthOptions) {
+  const emailAllowed = (value: unknown) => options.ownerEmail
+    ? typeof value === "string" && value.toLowerCase() === options.ownerEmail
+    : syntheticEmail(value);
+  const emailDenied = () => errorResponse(400, options.ownerEmail ? "PREVIEW_EMAIL_RESTRICTED" : "SYNTHETIC_EMAIL_REQUIRED");
   const binding = (user: { id: string; email: string }, authenticatedAt: Date): VerifiedCandidateIdentity => ({
     issuer: options.issuer, subject: user.id, verifiedEmail: user.email, authenticatedAt,
   });
   const candidate = (identity: VerifiedCandidateIdentity) => postgresCandidateService(input.candidateDatabase, {
     identityKey: input.identityKey, resolveIdentity: async () => identity,
   });
-  const deliver = (kind: SimulatedMail["kind"]) => async ({ user, url }: { user: { email: string }; url: string }) => {
+  const deliver = (kind: CandidateMail["kind"]) => async ({ user, url }: { user: { email: string }; url: string }) => {
     const destination = new URL(url);
-    if (!syntheticEmail(user.email) || destination.origin !== input.origin) throw new Error("Invalid simulated delivery");
+    if (!emailAllowed(user.email) || destination.origin !== input.origin) throw new Error("Invalid candidate mail delivery");
     if (!destination.pathname.endsWith("/")) destination.pathname += "/";
     await input.deliver({ kind, to: user.email, url: destination.href });
   };
@@ -60,7 +65,22 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
     logger: { disabled: true },
     telemetry: { enabled: false },
     session: { cookieCache: { enabled: false }, expiresIn: 60 * 60 * 12, disableSessionRefresh: true },
-    rateLimit: { enabled: true, storage: options.rateLimitStorage },
+    rateLimit: { enabled: true, storage: options.rateLimitStorage, customRules: options.ownerEmail ? {
+      "/send-verification-email": { window: 1800, max: 1 },
+      "/request-password-reset": { window: 1800, max: 1 },
+    } : undefined },
+    hooks: {
+      before: createAuthMiddleware(async ctx => {
+        if (ctx.path !== "/reset-password") return;
+        const token = ctx.body?.token || ctx.query?.token;
+        if (typeof token !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(token)) return;
+        // Better Auth checks and consumes the token. This check keeps even valid tokens inside their email mode.
+        const proof = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`);
+        if (!proof) return;
+        const user = await ctx.context.internalAdapter.findUserById(proof.value);
+        if (!emailAllowed(user?.email)) throw APIError.fromStatus("BAD_REQUEST", { message: "Invalid reset token" });
+      }),
+    },
     emailAndPassword: {
       enabled: true, minPasswordLength: CANDIDATE_PASSWORD_MIN_LENGTH, maxPasswordLength: CANDIDATE_PASSWORD_MAX_LENGTH,
       requireEmailVerification: true, revokeSessionsOnPasswordReset: true, sendResetPassword: deliver("reset"),
@@ -96,10 +116,10 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
     },
     async withIdentity<T>(headers: Headers, run: (identity: VerifiedCandidateIdentity | null) => Promise<T>) {
       const first = await session(headers);
-      if (!first?.user.emailVerified) return run(null);
+      if (!first?.user.emailVerified || !emailAllowed(first.user.email)) return run(null);
       return options.exclusive(first.user.id, async () => {
         const current = await session(headers);
-        return run(current?.user.emailVerified && current.user.id === first.user.id
+        return run(current?.user.emailVerified && current.user.id === first.user.id && emailAllowed(current.user.email)
           ? binding(current.user, current.session.createdAt) : null);
       });
     },
@@ -110,9 +130,10 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
           /^\/reset-password\/[a-zA-Z0-9_-]{1,128}$/.test(path)))) return errorResponse(404, "NOT_FOUND");
       if (method === "POST") {
         if (headers.get("origin") !== input.origin) return errorResponse(403, "UNTRUSTED_ORIGIN");
+        if (path === "/change-email" && options.ownerEmail) return errorResponse(404, "NOT_FOUND");
         if (["/sign-up/email", "/sign-in/email", "/send-verification-email", "/request-password-reset"].includes(path)
-          && !syntheticEmail(body?.email)) return errorResponse(400, "SYNTHETIC_EMAIL_REQUIRED");
-        if (path === "/change-email" && !syntheticEmail(body?.newEmail)) return errorResponse(400, "SYNTHETIC_EMAIL_REQUIRED");
+          && !emailAllowed(body?.email)) return emailDenied();
+        if (path === "/change-email" && !emailAllowed(body?.newEmail)) return emailDenied();
         if (path === "/sign-up/email" || path === "/update-user") {
           if (typeof body?.name !== "string" || !body.name.trim() || body.name.trim().length > 120
             || /[\x00-\x1f\x7f]/.test(body.name)) return errorResponse(400, "INVALID_NAME");

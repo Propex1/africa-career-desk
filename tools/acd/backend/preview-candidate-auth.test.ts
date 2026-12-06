@@ -8,6 +8,7 @@ import { postgresCandidateService } from "./candidates.ts";
 import { migrate, transaction } from "./database.ts";
 import { localPool } from "./local.ts";
 import { isPreviewCandidateRequest, previewCandidateAuth } from "./preview-candidate-auth.ts";
+import type { TransactionalMailTransport } from "./preview-owner-mail.ts";
 
 test("isolated preview credentials persist in PostgreSQL and gate protected data", async t => {
   const admin = localPool();
@@ -166,6 +167,69 @@ test("isolated preview credentials persist in PostgreSQL and gate protected data
   assert.equal((await operator.query("SELECT * FROM acd_preview_mail.current_auth_outbox")).rowCount, 0);
   assert.ok(Number((await operator.query("SELECT acd_preview_mail.purge_expired() AS removed")).rows[0].removed) > 0);
   assert.equal((await operator.query("SELECT * FROM acd_preview_mail.simulated_alert_outbox")).rowCount, 0);
+
+  await t.test("owner mail stays in its address and token scope across both Preview replicas", async () => {
+    // The preceding synthetic test already exercised the shared limiter on this disposable database.
+    await owner.query('TRUNCATE "rateLimit"');
+    cookie = "";
+    const ownerOrigin = "https://africa-career-desk-git-acd2-owner-review-propex.vercel.app";
+    const ownerMail = { recipient: "owner@example.test", from: "accounts@auth.africacareerdesk.com", apiKey: "re_mock_owner_only_key" };
+    const messages: Array<Parameters<TransactionalMailTransport>[0]> = [];
+    const ownerConfig = { ...config, origin: ownerOrigin, ownerMail, authDatabase: identity,
+      mailTransport: async (message: Parameters<TransactionalMailTransport>[0]) => { messages.push(message); } };
+    const ownerAuth = previewCandidateAuth(ownerConfig);
+    const ownerReplica = previewCandidateAuth(ownerConfig);
+    const ownerRequest = (path: string, body?: Record<string, unknown>, replica = ownerAuth) => {
+      const headers = new Headers({ cookie, origin: ownerOrigin, "content-type": "application/json" });
+      return replica.handle(new URL(ownerOrigin + "/v1/auth/" + path), body ? "POST" : "GET", headers, body);
+    };
+    for (const address of ["other@example.test", "other@example.invalid"]) {
+      assert.equal((await ownerRequest("sign-up/email", { ...signup, email: address })).status, 400);
+      assert.equal((await ownerRequest("request-password-reset", { email: address })).status, 400);
+    }
+    assert.equal((await ownerRequest("change-email", { newEmail: ownerMail.recipient })).status, 404);
+    assert.equal(messages.length, 0);
+    assert.equal((await request("sign-up/email", { ...signup, email: ownerMail.recipient })).status, 400);
+    assert.equal((await ownerRequest("sign-up/email", { ...signup, email: ownerMail.recipient })).status, 200);
+    assert.equal(messages.length, 1);
+    assert.deepEqual(messages[0].to, [ownerMail.recipient]);
+    assert.equal((await ownerRequest("sign-in/email", { email: ownerMail.recipient, password })).status, 403);
+    const verificationUrl = new URL(messages[0].text.match(/https:\/\/\S+/)![0]);
+    const syntheticVerification = await request("verify-email" + verificationUrl.search);
+    assert.equal(syntheticVerification.status, 302);
+    assert.ok(new URL(syntheticVerification.headers.get("location")!, origin).searchParams.has("error"));
+    assert.equal((await ownerRequest("verify-email" + verificationUrl.search)).status, 302);
+    assert.equal((await ownerRequest("request-password-reset", { email: ownerMail.recipient, redirectTo: "/account/start/?mode=reset" })).status, 200);
+    assert.equal((await ownerRequest("request-password-reset", { email: ownerMail.recipient }, ownerReplica)).status, 429);
+    assert.equal(messages.length, 2);
+    const ownerReset = new URL(messages[1].text.match(/https:\/\/\S+/)![0]);
+    const ownerResetEntry = await ownerRequest(ownerReset.pathname.slice("/api/auth/".length) + ownerReset.search);
+    const token = new URL(ownerResetEntry.headers.get("location")!, ownerOrigin).searchParams.get("token");
+    assert.ok(token);
+    assert.equal((await request("reset-password", { token, newPassword: resetPassword })).status, 400);
+    assert.equal((await ownerRequest("reset-password", { token, newPassword: resetPassword })).status, 200);
+    assert.equal((await ownerRequest("reset-password", { token, newPassword: resetPassword })).status, 400);
+    const signedIn = await ownerRequest("sign-in/email", { email: ownerMail.recipient, password: resetPassword });
+    assert.equal(signedIn.status, 200);
+    const ownerCookie = signedIn.headers.getSetCookie().find(value => value.startsWith("__Secure-acd_candidate.session_token="));
+    assert.ok(ownerCookie);
+    cookie = ownerCookie.split(";")[0];
+    const ownerHeaders = new Headers({ cookie });
+    const ownerIdentity = await ownerReplica.withIdentity(ownerHeaders, async current => current);
+    assert.equal(ownerIdentity?.verifiedEmail, ownerMail.recipient);
+    assert.equal(await auth.withIdentity(ownerHeaders, async current => current), null);
+    assert.equal((await operator.query("SELECT * FROM acd_preview_mail.current_auth_outbox")).rowCount, 0);
+    const ownerCandidate = postgresCandidateService(candidate, {
+      identityKey: config.identityKey, resolveIdentity: async () => ownerIdentity,
+    });
+    await ownerCandidate.register({
+      profile: { position: "Disposable owner walkthrough" },
+      preferences: { careerInterests: ["private-markets"], countries: ["Kenya"], experience: ["Analyst"], alerts: "off" },
+    });
+    assert.equal((await ownerRequest("delete-user", { password: resetPassword })).status, 200);
+    assert.equal(await ownerAuth.withIdentity(ownerHeaders, async current => current), null);
+  });
+
   await admin.query("DELETE FROM acd.candidate_privacy_ready");
   assert.equal((await request("get-session")).status, 503);
   assert.equal((await request("sign-up/email", signup)).status, 503);

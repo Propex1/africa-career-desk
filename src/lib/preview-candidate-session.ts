@@ -68,11 +68,11 @@ async function previewRequest(method: string) {
   return { config, requestHeaders, sessionPresent: cookies.some(cookie => /^__Secure-acd_candidate\.session_token=[^";\s]+$/.test(cookie)) };
 }
 
-export async function previewCandidateEntry() {
+export async function previewCandidateEntry(): Promise<"credentials" | "owner-email" | null> {
   const preview = await previewRequest("GET");
-  if (!preview) return false;
+  if (!preview) return null;
   await previewRuntime(preview.config);
-  return true;
+  return preview.config.ownerMail ? "owner-email" : "credentials";
 }
 
 export async function withPreviewCandidateIdentity<T>(

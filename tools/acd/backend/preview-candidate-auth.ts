@@ -1,7 +1,9 @@
+import { createHmac } from "node:crypto";
 import type { Pool } from "pg";
 import type { VerifiedCandidateIdentity } from "./candidates.ts";
 import { candidateCredentialAuth } from "./local-candidate-auth.ts";
 import { transaction } from "./postgres-transaction.ts";
+import { ownerMailDelivery, resendTransport, type PreviewOwnerMailConfig, type TransactionalMailTransport } from "./preview-owner-mail.ts";
 
 /** Caller supplies the deployment mode and canonical hostname from server configuration. */
 export function isPreviewCandidateRequest(request: Request, deployment: { mode?: string; origin: string }) {
@@ -28,6 +30,8 @@ export function previewCandidateAuth(input: {
   authDatabase: Pool;
   candidateDatabase: Pool;
   lockDatabase: Pool;
+  ownerMail?: PreviewOwnerMailConfig | null;
+  mailTransport?: TransactionalMailTransport;
 }): PreviewCandidateAuth {
   if (!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(input.origin)) throw new Error("An exact Vercel Preview origin is required");
   if (!/^[A-Za-z0-9_-]{43,}$/.test(input.secret) || input.identityKey.length < 32) {
@@ -36,15 +40,20 @@ export function previewCandidateAuth(input: {
   if (new Set([input.authDatabase, input.candidateDatabase, input.lockDatabase]).size !== 3) {
     throw new Error("Preview database connection pools must be separate");
   }
+  const ownerMail = input.ownerMail;
+  const ownerDelivery = ownerMail && ownerMailDelivery(ownerMail, input.mailTransport ?? resendTransport(ownerMail.apiKey));
+  const secret = ownerMail ? createHmac("sha256", input.secret).update(`acd-owner-review\0${ownerMail.recipient}`).digest("base64url") : input.secret;
   const service = candidateCredentialAuth({
     ...input,
     async deliver({ kind, to, url }) {
+      if (ownerDelivery) return ownerDelivery({ kind, to, url });
       await input.authDatabase.query(
         "INSERT INTO acd_preview_mail.auth_outbox (kind, recipient, entry_url) VALUES ($1, $2, $3)", [kind, to, url],
       );
     },
   }, {
-    issuer: "acd-protected-preview", secret: input.secret, secureCookies: true, rateLimitStorage: "database",
+    issuer: ownerMail ? "acd-protected-preview-owner" : "acd-protected-preview", secret, secureCookies: true, rateLimitStorage: "database",
+    ownerEmail: ownerMail?.recipient,
     linkLifetimeSeconds: 15 * 60,
     exclusive(id, run) {
       return transaction(input.lockDatabase, async db => {
