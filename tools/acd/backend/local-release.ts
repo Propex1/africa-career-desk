@@ -441,6 +441,12 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
       assert.deepEqual(await result.json(), { next: new URL(destination).pathname });
       await tab.waitForURL(destination);
     };
+    const openCountryPicker = async (tab: typeof guestPage) => {
+      const picker = tab.getByRole("group", { name: "Preferred countries", exact: true }).locator("details");
+      const toggle = picker.locator("summary");
+      await toggle.waitFor();
+      if (await picker.getAttribute("open") === null) await toggle.click();
+    };
 
     const page = await alice.newPage();
     await startSession(page, start + "?mode=signup", profile);
@@ -450,6 +456,7 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     await preferencesTab.waitFor();
     assert.equal(await preferencesTab.getAttribute("aria-selected"), "true");
     await page.getByRole("checkbox", { name: "Private Markets", exact: true }).check();
+    await openCountryPicker(page);
     await page.getByLabel("Search countries").fill("Kenya");
     await page.getByRole("checkbox", { name: "Kenya", exact: true }).check();
     await page.getByRole("checkbox", { name: "Analyst", exact: true }).check();
@@ -482,6 +489,7 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     await page.getByRole("tab", { name: /^For You/, selected: true }).waitFor();
     await page.goto(profile);
     await page.waitForURL(profile);
+    await openCountryPicker(page);
     await page.getByRole("checkbox", { name: "Kenya", exact: true }).waitFor();
     assert.ok(await page.getByRole("checkbox", { name: "Kenya", exact: true }).isChecked());
     await page.getByLabel("Search countries").fill("Comoros");
@@ -513,6 +521,7 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     assert.equal(await page.getByLabel("Current position").inputValue(), profileFixture.position);
     assert.equal(await page.getByLabel("Graduation year").inputValue(), String(profileFixture.graduationYear));
     await personalTab.press("ArrowRight");
+    await openCountryPicker(page);
     await page.getByLabel("Search countries").fill("Comoros");
     assert.ok(await page.getByRole("checkbox", { name: "Comoros", exact: true }).isChecked());
 
@@ -548,6 +557,7 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     const other = await bob.newPage();
     await startSession(other, start + "?mode=signup", profile);
     await other.getByRole("checkbox", { name: "Development Finance", exact: true }).check();
+    await openCountryPicker(other);
     await other.getByLabel("Search countries").fill("Kenya");
     await other.getByRole("checkbox", { name: "Kenya", exact: true }).check();
     await other.getByRole("checkbox", { name: "Associate", exact: true }).check();
@@ -567,7 +577,8 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     await mobileNav.getByRole("link", { name: "My Jobs", exact: true }).click();
     await other.waitForURL(myJobs);
     await mobileNav.waitFor({ state: "hidden" });
-    await other.getByRole("navigation", { name: "Candidate account" }).getByRole("link", { name: "For You", exact: true }).waitFor();
+    const accountNavigation = other.getByRole("navigation", { name: "Candidate account" });
+    assert.deepEqual(await accountNavigation.getByRole("link").allTextContents(), ["My Jobs", "My Profile", "Account Settings"]);
     await other.getByText("No saved roles yet.", { exact: true }).waitFor();
     await other.getByRole("button", { name: "Archived (0)", exact: true }).click();
     await other.getByText("No archived roles yet.", { exact: true }).waitFor();
