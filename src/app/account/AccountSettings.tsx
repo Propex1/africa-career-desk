@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { NewsletterRehearsalSettings } from "@/components/NewsletterRehearsal";
+import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "@/lib/candidate-password";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { discardBookmark } from "./bookmark-intent";
 import { watchCandidateSession } from "./watch-candidate-session";
@@ -171,8 +172,11 @@ export default function AccountSettings({ fixtureMode }: { fixtureMode: boolean 
             <input name="password" type="password" autoComplete="current-password" className={input} required />
           </label>}
         {operation === "change-password" && <label className="block font-semibold">New password
-          <input name="new-password" type="password" autoComplete="new-password" className={input} minLength={12} maxLength={128} required />
+          <input name="new-password" type="password" autoComplete="new-password" className={input}
+            minLength={CANDIDATE_PASSWORD_MIN_LENGTH} maxLength={CANDIDATE_PASSWORD_MAX_LENGTH}
+            placeholder={`At least ${CANDIDATE_PASSWORD_MIN_LENGTH} characters`} aria-describedby="new-password-guidance" required />
         </label>}
+        {operation === "change-password" && <span id="new-password-guidance" className="sr-only">At least {CANDIDATE_PASSWORD_MIN_LENGTH} characters</span>}
         {error && <p role="alert" className="text-acd-caution">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={busy || (operation === "delete-user" && confirm !== "DELETE")}

@@ -71,10 +71,16 @@ test("isolated preview credentials persist in PostgreSQL and gate protected data
     return replica.handle(new URL(origin + "/v1/auth/" + path), body ? "POST" : "GET", headers, body);
   };
   const email = "candidate-" + randomUUID() + "@example.invalid";
-  const password = randomUUID();
+  const password = "Signup";
+  const resetPassword = "Reset6";
+  const longerPassword = randomUUID();
+  const tooShort = "short";
+  const tooLong = "a".repeat(129);
   const signup = { email, password, name: "Synthetic Preview Candidate", callbackURL: "/account/start/" };
   assert.equal((await request("sign-up/email", signup, auth, "https://other.invalid")).status, 403);
   assert.equal((await request("sign-up/email", { ...signup, email: "human@example.com" })).status, 400);
+  assert.equal((await request("sign-up/email", { ...signup, password: tooShort })).status, 400);
+  assert.equal((await request("sign-up/email", { ...signup, password: tooLong })).status, 400);
   assert.equal((await request("sign-up/email", signup)).status, 200);
   await assert.rejects(identity.query("SELECT * FROM acd_preview_mail.auth_outbox"), { code: "42501" });
   await assert.rejects(candidate.query("SELECT * FROM acd_preview_mail.current_auth_outbox"), { code: "42501" });
@@ -88,9 +94,23 @@ test("isolated preview credentials persist in PostgreSQL and gate protected data
   assert.equal(verify.origin, origin);
   assert.equal((await request("verify-email" + verify.search)).status, 302);
 
+  assert.equal((await request("request-password-reset", { email, redirectTo: "/account/start/?mode=reset" })).status, 200);
+  const { rows: [resetMail] } = await operator.query<{ entry_url: string }>(
+    "SELECT entry_url FROM acd_preview_mail.current_auth_outbox WHERE recipient=$1 AND kind='reset'", [email],
+  );
+  const resetLink = new URL(resetMail.entry_url);
+  assert.equal(resetLink.origin, origin);
+  const resetPage = await request(resetLink.pathname.slice("/api/auth/".length) + resetLink.search);
+  assert.equal(resetPage.status, 302);
+  const resetToken = new URL(resetPage.headers.get("location")!, origin).searchParams.get("token");
+  assert.ok(resetToken);
+  assert.equal((await request("reset-password", { token: resetToken, newPassword: tooShort })).status, 400);
+  assert.equal((await request("reset-password", { token: resetToken, newPassword: tooLong })).status, 400);
+  assert.equal((await request("reset-password", { token: resetToken, newPassword: resetPassword })).status, 200);
+
   // The Better Auth database bucket covers both service instances.
   const logins = await Promise.all(Array.from({ length: 6 }, (_, index) =>
-    request("sign-in/email", { email, password }, index % 2 ? auth : secondInstance),
+    request("sign-in/email", { email, password: resetPassword }, index % 2 ? auth : secondInstance),
   ));
   assert.ok(logins.some(response => response.status === 200));
   assert.ok(logins.some(response => response.status === 429));
@@ -99,6 +119,15 @@ test("isolated preview credentials persist in PostgreSQL and gate protected data
   const sessionCookie = signedIn.headers.getSetCookie().find(value => value.startsWith("__Secure-acd_candidate.session_token="));
   assert.ok(sessionCookie && /; secure(?:;|$)/i.test(sessionCookie) && /; httponly(?:;|$)/i.test(sessionCookie));
   cookie = sessionCookie.split(";")[0];
+  const changePassword = (newPassword: string) => request("change-password", { currentPassword: resetPassword, newPassword });
+  assert.equal((await changePassword(tooShort)).status, 400);
+  assert.equal((await changePassword(tooLong)).status, 400);
+  const changed = await changePassword(longerPassword);
+  assert.equal(changed.status, 200);
+  const updatedSessionCookie = changed.headers.getSetCookie().find(value => value.startsWith("__Secure-acd_candidate.session_token="));
+  assert.ok(updatedSessionCookie);
+  cookie = updatedSessionCookie.split(";")[0];
+  assert.equal(await auth.withIdentity(new Headers({ cookie: sessionCookie.split(";")[0] }), async current => current), null);
   const headers = new Headers({ cookie });
   const user = await secondInstance.withIdentity(headers, async current => current);
   assert.equal(user?.verifiedEmail, email);
@@ -116,7 +145,7 @@ test("isolated preview credentials persist in PostgreSQL and gate protected data
   const acquired = new Promise<void>(resolve => { entered = resolve; });
   const activeRead = auth.withIdentity(headers, async () => { entered(); await block; });
   await acquired;
-  const deletion = request("delete-user", { password }, secondInstance);
+  const deletion = request("delete-user", { password: longerPassword }, secondInstance);
   try {
     let waiting = false;
     for (let attempt = 0; attempt < 50 && !waiting; attempt++) {

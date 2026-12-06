@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "@/lib/candidate-password";
 import { candidateDestination, clearBookmark, pendingBookmark } from "../bookmark-intent";
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 
@@ -44,8 +45,8 @@ export default function AccountEntry({ flow, token }: { flow: Flow; token?: stri
       nextErrors.email = "Enter a local test email address ending in .invalid.";
     }
     if (!recover && !password) nextErrors.password = "Enter your password.";
-    else if ((signup || reset) && (password.length < 12 || password.length > 128)) {
-      nextErrors.password = "Use 12 to 128 characters.";
+    else if ((signup || reset) && (password.length < CANDIDATE_PASSWORD_MIN_LENGTH || password.length > CANDIDATE_PASSWORD_MAX_LENGTH)) {
+      nextErrors.password = `Use ${CANDIDATE_PASSWORD_MIN_LENGTH} to ${CANDIDATE_PASSWORD_MAX_LENGTH} characters.`;
     }
     setMessage("");
     setErrors(nextErrors);
@@ -148,10 +149,13 @@ export default function AccountEntry({ flow, token }: { flow: Flow; token?: stri
         <div className="candidate-entry-password">
           <input name="password" id="entry-password" type={visible ? "text" : "password"} required
             autoComplete={login ? "current-password" : "new-password"}
-            placeholder={login ? undefined : "At least 12 characters"}
-            aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? "entry-password-error" : undefined} />
+            placeholder={login ? undefined : `At least ${CANDIDATE_PASSWORD_MIN_LENGTH} characters`}
+            minLength={login ? undefined : CANDIDATE_PASSWORD_MIN_LENGTH}
+            maxLength={login ? undefined : CANDIDATE_PASSWORD_MAX_LENGTH}
+            aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? "entry-password-error" : login ? undefined : "entry-password-guidance"} />
           <button type="button" aria-controls="entry-password" onClick={() => setVisible(!visible)}>{visible ? "Hide" : "Show"}</button>
         </div>
+        {!login && <span id="entry-password-guidance" className="sr-only">At least {CANDIDATE_PASSWORD_MIN_LENGTH} characters</span>}
         {fieldError("password")}
       </div>}
       <button className="candidate-entry-submit" type="submit" disabled={!hydrated || busy}>{busy ? "Please wait…" : button}</button>

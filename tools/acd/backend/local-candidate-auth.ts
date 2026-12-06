@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
+import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "../../../src/lib/candidate-password.ts";
 import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentity } from "./candidates.ts";
 
 const basePath = "/api/auth";
@@ -61,7 +62,7 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
     session: { cookieCache: { enabled: false }, expiresIn: 60 * 60 * 12, disableSessionRefresh: true },
     rateLimit: { enabled: true, storage: options.rateLimitStorage },
     emailAndPassword: {
-      enabled: true, minPasswordLength: 12, maxPasswordLength: 128,
+      enabled: true, minPasswordLength: CANDIDATE_PASSWORD_MIN_LENGTH, maxPasswordLength: CANDIDATE_PASSWORD_MAX_LENGTH,
       requireEmailVerification: true, revokeSessionsOnPasswordReset: true, sendResetPassword: deliver("reset"),
       resetPasswordTokenExpiresIn: options.linkLifetimeSeconds,
     },
