@@ -144,13 +144,14 @@ function options(existing: readonly string[] = []) {
   return { careerInterests: [...careerInterests], countries, experience: [...experiences] };
 }
 
-function matchingJobs(jobs: readonly Opportunity[], preferences: Pick<CandidatePreferences, "careerInterests" | "countries" | "experience">, today: string) {
+function matchingJobs(jobs: readonly Opportunity[], preferences: Pick<CandidatePreferences, "careerInterests" | "countries" | "experience">,
+  today: string, allowCareerProposals = false) {
   const countries = new Set(preferences.countries.map(candidateCountryMatchKey));
   return queryPublishedJobs(jobs.filter(job => job.country && countries.has(candidateCountryMatchKey(job.country))), {
     filters: { ...EMPTY_JOB_BOARD_FILTERS, career: preferences.careerInterests,
       experience: preferences.experience },
     search: "", sort: "curated", asOfDate: today,
-  });
+  }, allowCareerProposals);
 }
 
 async function requireRecoveryReady(db: QueryClient) {
@@ -177,11 +178,12 @@ function email(input: string | undefined, alerts: CandidateAlertChoice) {
 
 /** The resolver must verify the request using the trusted server session, including the original authentication time. */
 export function postgresCandidateService(pool: Pool, {
-  resolveIdentity, identityKey, clock = () => new Date(),
+  resolveIdentity, identityKey, clock = () => new Date(), previewCareerOverlay,
 }: {
   resolveIdentity: () => Promise<VerifiedCandidateIdentity | null>;
   identityKey: Buffer;
   clock?: () => Date;
+  previewCareerOverlay?: (jobs: readonly Opportunity[]) => Opportunity[];
 }) {
   if (identityKey.length < 32) throw new Error("A stable private candidate identity key of at least 32 bytes is required");
 
@@ -238,13 +240,17 @@ export function postgresCandidateService(pool: Pool, {
     });
   }
 
+  function candidateMatches(jobs: readonly Opportunity[], preferences: Pick<CandidatePreferences, "careerInterests" | "countries" | "experience">, now: Date) {
+    return matchingJobs(previewCareerOverlay?.(jobs) ?? jobs, preferences, day(now), previewCareerOverlay !== undefined);
+  }
+
   function jobsBoard() {
     return withIdentity(async (db, _identity, _key, now) => {
       const { careerInterests, countries, experience } = savedPreferences(await account(db));
       const preferences = { careerInterests, countries, experience };
       const { snapshotId, jobs } = await catalogue(db);
       if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
-      return { snapshotId, preferences, jobs: matchingJobs(jobs, preferences, day(now)) };
+      return { snapshotId, preferences, jobs: candidateMatches(jobs, preferences, now) };
     });
   }
 
@@ -341,7 +347,7 @@ export function postgresCandidateService(pool: Pool, {
         const draft = preferencesInput(input, options(row?.countries).countries);
         const { snapshotId, jobs } = await catalogue(db);
         if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
-        return { snapshotId, count: matchingJobs(jobs, draft, day(now)).length };
+        return { snapshotId, count: candidateMatches(jobs, draft, now).length };
       });
     },
     async myJobs() {

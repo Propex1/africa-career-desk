@@ -50,9 +50,10 @@ function validateQuery(query: OpportunityQuery) {
 export function queryPublishedJobs(
   jobs: readonly Opportunity[],
   { filters, search, sort, asOfDate }: Omit<OpportunityQuery, "limit" | "cursor">,
+  allowCareerProposals = false,
 ): Opportunity[] {
   const visible = jobs.filter(job => visibleOnBoard(job, asOfDate));
-  const filtered = filterJobsForBoard(visible, filters, search);
+  const filtered = filterJobsForBoard(visible, filters, search, allowCareerProposals);
   if (sort === "recent") return newestJobs(filtered);
   if (sort === "deadline") {
     filtered.sort((left, right) =>

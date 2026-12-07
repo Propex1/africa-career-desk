@@ -184,6 +184,23 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     assert.deepEqual(await a.jobsBoard(), { ...feed, preferences: { careerInterests, countries, experience } });
     await assert.rejects(guest.jobsBoard(), { code: "unauthenticated" });
     assert.deepEqual(preview, { snapshotId: feed.snapshotId, count: feed.jobs.length });
+    const previewService = postgresCandidateService(candidatePool, {
+      resolveIdentity: async () => alice, identityKey, clock: () => now,
+      previewCareerOverlay: jobs => jobs.map(job => job.id === unclassified.id ? {
+        ...job, careerClassification: {
+          areaId: "private-markets", subcategoryId: "private-credit", jobFunction: "Investment", interestTags: [],
+          rationale: "Synthetic preview proposal", sourceUrl: job.sourceUrl!, proposedBy: "fixture",
+          proposedAt: now.toISOString(), method: "human", status: "proposed",
+        },
+      } : job),
+    });
+    const mappedFeed = await previewService.jobsBoard();
+    assert.equal(mappedFeed.snapshotId, feed.snapshotId);
+    assert.deepEqual(mappedFeed.jobs.filter(job => job.id.startsWith(prefix)).map(job => job.id), [original.id, unclassified.id]);
+    assert.equal(mappedFeed.jobs.find(job => job.id === unclassified.id)?.careerClassification?.status, "proposed");
+    assert.deepEqual(await previewService.matchCount(prefs.preferences), { ...preview, count: preview.count + 1 });
+    assert.equal((await reader.getById(unclassified.id, context))?.classification, null);
+    assert.deepEqual(await a.forYou(), feed);
     assert.equal((await a.matchCount({ ...prefs.preferences, countries: ["Comoros"] })).count, 0);
     assert.deepEqual((await a.getSettings()).preferences, account.preferences);
     await transaction(candidatePool, async db => {
