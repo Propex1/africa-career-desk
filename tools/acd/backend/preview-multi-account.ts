@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import { hashPassword } from "better-auth/crypto";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import type { Pool, PoolClient } from "pg";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "../../../src/lib/candidate-password.ts";
 import { transaction } from "./postgres-transaction.ts";
@@ -250,10 +250,10 @@ export function previewMultiAccount(input: {
     await schedule(await queue(who, { kind: "reset", url: url.href }));
   }
 
-  async function confirm(email: string, code: string, password: unknown, nonce: string | undefined) {
+  async function confirm(email: string, code: string, password: string, nonce: string | undefined) {
     const who = await identity(email);
-    if (!who || who.emailVerified) return reply(400, "INVALID_CODE");
-    const result = await transaction(db, async c => {
+    if (!who || who.emailVerified) return "invalid";
+    return transaction(db, async c => {
       await lockMail(c, who.id, "signup-code");
       const { rows: [pending] } = await c.query<{ id: string; verification_digest: string; signup_proof_digest: string | null }>(`
         SELECT id, verification_digest, signup_proof_digest FROM multi_account_mail
@@ -272,14 +272,18 @@ export function previewMultiAccount(input: {
         return "invalid";
       }
 
-      const sameBrowser = nonce && pending.signup_proof_digest
+      if (password.length < CANDIDATE_PASSWORD_MIN_LENGTH
+        || password.length > CANDIDATE_PASSWORD_MAX_LENGTH) return "password-required";
+      const { rows: [credential] } = await c.query<{ id: string; password: string | null }>(`
+        SELECT id, password FROM "account" WHERE "userId" = $1 AND "providerId" = 'credential' FOR UPDATE
+      `, [who.id]);
+      if (!credential?.password) throw new Error("Missing pending credential");
+      const originalBrowser = nonce && pending.signup_proof_digest
         && sameDigest(pending.signup_proof_digest, proofDigest(who.id, nonce));
-      let passwordHash: string | null = null;
-      if (!sameBrowser) {
-        if (typeof password !== "string" || password.length < CANDIDATE_PASSWORD_MIN_LENGTH
-          || password.length > CANDIDATE_PASSWORD_MAX_LENGTH) return "password-required";
-        passwordHash = await hashPassword(password);
-      }
+      // Keep the original credential only with both proofs. OTP holders can
+      // finish a retry or another-device signup with their own chosen password.
+      const keepPassword = originalBrowser && await verifyPassword({ hash: credential.password, password });
+      const passwordHash = keepPassword ? null : await hashPassword(password);
       // Recheck expiry after password hashing and commit the challenge, credential and identity together.
       const claimed = await c.query(`
         UPDATE multi_account_mail SET consumed_at = now(), payload = NULL, signup_proof_digest = NULL
@@ -292,17 +296,12 @@ export function previewMultiAccount(input: {
       `, [who.id]);
       if (!updated.rowCount) return "invalid";
       if (passwordHash !== null) {
-        const updated = await c.query(`
-          UPDATE "account" SET password = $2, "updatedAt" = now()
-          WHERE "userId" = $1 AND "providerId" = 'credential' RETURNING id
-        `, [who.id, passwordHash]);
-        if (updated.rowCount !== 1) throw new Error("Missing pending credential");
+        await c.query('UPDATE "account" SET password = $2, "updatedAt" = now() WHERE id = $1',
+          [credential.id, passwordHash]);
         await c.query('DELETE FROM "session" WHERE "userId" = $1', [who.id]);
       }
       return "verified";
     });
-    if (result === "password-required") return reply(409, "SIGNUP_PASSWORD_REQUIRED");
-    return result === "verified" ? accepted({ "set-cookie": proofCookie("", 0) }) : reply(400, "INVALID_CODE");
   }
 
   const readProof = (headers: Headers) => {
@@ -312,6 +311,22 @@ export function previewMultiAccount(input: {
   };
   const proofCookie = (nonce: string, maxAge: number) =>
     `${signupProofCookie}=${nonce}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+
+  async function startVerifiedSession(auth: AuthHandler, headers: Headers, email: string, password: string) {
+    const responseHeaders = new Headers({ "set-cookie": proofCookie("", 0) });
+    let authenticated = false;
+    try {
+      const result = await auth(new URL("/v1/auth/sign-in/email", origin), "POST", headers, { email, password });
+      const cookies = result.headers.getSetCookie();
+      authenticated = result.ok && cookies.some(value => /^__Secure-acd_candidate\.session_token=[^;\s]+/.test(value));
+      if (authenticated) {
+        for (const cookie of cookies) responseHeaders.append("set-cookie", cookie);
+      }
+    } catch {
+      // The credential and OTP transaction already committed. A normal sign-in can be retried.
+    }
+    return Response.json({ status: true, authenticated }, { headers: responseHeaders });
+  }
 
   async function handle(auth: AuthHandler, url: URL, method: string, headers: Headers, body?: Record<string, unknown>) {
     const path = url.pathname.slice("/v1/auth/".length).replace(/\/$/, "");
@@ -338,7 +353,11 @@ export function previewMultiAccount(input: {
 
     if (operation === "verify-email") {
       if (typeof body?.code !== "string" || !signupCodePattern.test(body.code)) return reply(400, "INVALID_CODE");
-      return confirm(identifier, body.code, body.newPassword, readProof(headers));
+      const password = typeof body.newPassword === "string" ? body.newPassword : "";
+      const result = await confirm(identifier, body.code, password, readProof(headers));
+      if (result === "password-required") return reply(409, "SIGNUP_PASSWORD_REQUIRED");
+      if (result !== "verified") return reply(400, "INVALID_CODE");
+      return startVerifiedSession(auth, headers, identifier, password);
     }
     if (operation === "resend-signup-code") {
       const who = await identity(identifier);

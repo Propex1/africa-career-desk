@@ -92,8 +92,8 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.ok(token);
     return token;
   };
-  const signUp = (email: string, opts?: Parameters<typeof call>[2]) => call("sign-up/email", {
-    name: "Synthetic Candidate", email, password: "First6", to: ["overridden@example.net"],
+  const signUp = (email: string, opts?: Parameters<typeof call>[2], password = "First6") => call("sign-up/email", {
+    name: "Synthetic Candidate", email, password, to: ["overridden@example.net"],
     callbackURL: "https://other.example.net/",
   }, opts);
   const verify = (email: string, code: unknown, opts?: Parameters<typeof call>[2], newPassword?: string) =>
@@ -111,6 +111,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const assertInvalidCode = async (res: Response) => {
     assert.equal(res.status, 400);
     assert.deepEqual(await res.json(), { code: "INVALID_CODE" });
+    assert.equal(cookie(res, "__Secure-acd_candidate.session_token"), undefined);
   };
   const signupMail = (email: string) => db.query<{ id: string; verification_digest: string; code_attempts: number;
     consumed_at: Date | null; signup_proof_digest: string | null; minutes: number }>(`
@@ -158,29 +159,40 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   assert.equal(staleProof.status, 409);
   assert.deepEqual(await staleProof.json(), { code: "SIGNUP_PASSWORD_REQUIRED" });
   assert.equal((await verify(second, secondCode, { second: true }, "short")).status, 409);
-  assert.equal((await verify(second, secondCode, { second: true }, "Fresh6")).status, 200);
+  const recovered = await verify(second, secondCode, { second: true }, "Fresh6");
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(await recovered.json(), { status: true, authenticated: true });
+  const noPassword = await verify(first, firstCode, { cookie: proof });
+  assert.equal(noPassword.status, 409);
+  assert.equal(cookie(noPassword, "__Secure-acd_candidate.session_token"), undefined);
   const raced = await Promise.all([
-    verify(first, firstCode, { cookie: proof }),
-    verify(first, firstCode, { cookie: proof, second: true }),
+    verify(first, firstCode, { cookie: proof }, "First6"),
+    verify(first, firstCode, { cookie: proof, second: true }, "First6"),
   ]);
   assert.deepEqual(raced.map(x => x.status).sort(), [200, 400]);
   const verified = raced.find(x => x.ok)!;
-  assert.deepEqual(await verified.json(), { status: true });
-  assert.ok(verified.headers.getSetCookie().every(header => !header.startsWith("__Secure-acd_candidate.session_token")));
+  assert.deepEqual(await verified.json(), { status: true, authenticated: true });
+  assert.ok(verified.headers.getSetCookie().some(header => header.startsWith("__Host-acd-signup-proof=;")
+    && header.includes("Max-Age=0")));
+  assert.ok(verified.headers.getSetCookie().some(header => header.startsWith("__Secure-acd_candidate.session_token=")
+    && /; Secure/i.test(header) && /; HttpOnly/i.test(header) && /; SameSite=Lax/i.test(header)));
   assert.equal((await login(second, "First6")).status, 401);
 
-  const [sessionOne, sessionTwo] = await Promise.all([login(first, "First6"), login(second, "Fresh6")]);
-  assert.equal(sessionOne.status, 200);
-  assert.equal(sessionTwo.status, 200);
   const authCookie = "__Secure-acd_candidate.session_token";
-  const cookieOne = cookie(sessionOne, authCookie);
-  const cookieTwo = cookie(sessionTwo, authCookie);
+  const cookieOne = cookie(verified, authCookie);
+  const cookieTwo = cookie(recovered, authCookie);
   assert.ok(cookieOne && cookieTwo);
   const users = await Promise.all([cookieOne, cookieTwo].map(value =>
     replica.withIdentity(new Headers({ cookie: value }), async value => value)));
   assert.deepEqual(users.map(u => u?.verifiedEmail), [first, second]);
   assert.notEqual(users[0]?.subject, users[1]?.subject);
   assert.ok(users.every(u => u?.issuer === "acd-protected-preview-multi"));
+  assert.equal((await call("sign-out", {}, { cookie: cookieTwo })).status, 200);
+  assert.equal(await auth.withIdentity(new Headers({ cookie: cookieTwo }), async value => value), null);
+  const signedBackIn = await login(second, "Fresh6");
+  assert.equal(signedBackIn.status, 200);
+  const signedBackInCookie = cookie(signedBackIn, authCookie);
+  assert.ok(signedBackInCookie);
 
   const reset = await call("request-password-reset", { email: first });
   const unknown = await call("request-password-reset", { email: "unknown@example.org" });
@@ -192,7 +204,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     call("reset-password", { token: resetToken, newPassword: "Reset6" }, { second })));
   assert.deepEqual(resetResult.map(x => x.status).sort(), [200, 400]);
   assert.equal(await auth.withIdentity(new Headers({ cookie: cookieOne }), async value => value), null);
-  assert.ok(await auth.withIdentity(new Headers({ cookie: cookieTwo }), async value => value));
+  assert.ok(await auth.withIdentity(new Headers({ cookie: signedBackInCookie }), async value => value));
   assert.equal((await login(first, "First6")).status, 401);
   assert.equal((await login(first, "Reset6")).status, 200);
 
@@ -205,13 +217,16 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.equal((await resend(legacyEmail, testClient)).status, 200);
     assert.equal(messages.length, prior + 1);
     const code = codeFor(legacyEmail);
-    const reused = await signUp(legacyEmail, testClient);
+    const reused = await signUp(legacyEmail, testClient, "Chosen");
     assert.equal(reused.status, 200);
     assert.equal(messages.length, prior + 1);
     const newProof = cookie(reused, "__Host-acd-signup-proof");
     assert.ok(newProof);
     assert.equal((await verify(legacyEmail, code, { ...testClient, cookie: newProof })).status, 409);
-    assert.equal((await verify(legacyEmail, code, { ...testClient, cookie: oldProof }, "Chosen")).status, 200);
+    const signedIn = await verify(legacyEmail, code, { ...testClient, cookie: newProof }, "Chosen");
+    assert.equal(signedIn.status, 200);
+    assert.deepEqual(await signedIn.json(), { status: true, authenticated: true });
+    assert.ok(cookie(signedIn, authCookie));
     await assertInvalidCode(await verify(legacyEmail, code, testClient));
     const users = await db.query('SELECT id, "emailVerified" FROM "user" WHERE email = $1', [legacyEmail]);
     assert.deepEqual(users.rows, [{ id: legacyId, emailVerified: true }]);
@@ -251,7 +266,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
       replacement.id, digest("signup-code", `${subject.id}\0${replacement.id}\0${leadingCode}`),
     ]);
     await assertInvalidCode(await verify(email, Number(leadingCode), opts));
-    assert.equal((await verify(email, leadingCode, opts)).status, 200);
+    assert.equal((await verify(email, leadingCode, opts, "First6")).status, 200);
     await assertInvalidCode(await verify(email, leadingCode, opts));
   });
 
