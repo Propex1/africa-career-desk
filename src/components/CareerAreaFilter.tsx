@@ -71,7 +71,6 @@ export default function CareerAreaFilter({ selected, counts, onToggle, onClear }
           </div>}
         </div>;
       })}
-      <div className="career-unclassified">{checkbox("unclassified", "Awaiting classification", selected.includes("unclassified"))}</div>
     </div>}
   </div>;
 }

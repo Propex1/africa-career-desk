@@ -277,11 +277,12 @@ function JobsSort({ sort, onChange }: { sort: JobBoardSort; onChange: (sort: Job
   </label>;
 }
 
-function ForYouResults({ feed, today, bookmark, showAll }: {
+function ForYouResults({ feed, today, bookmark, showAll, careerPreview }: {
   feed: NonNullable<ReturnType<typeof useBoardBookmarks>["matches"]>;
   today: string;
   bookmark: (job: Opportunity) => React.ComponentProps<typeof CompactJobCard>["bookmark"];
   showAll: () => void;
+  careerPreview: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<JobBoardSort>("curated");
@@ -289,7 +290,7 @@ function ForYouResults({ feed, today, bookmark, showAll }: {
   const { careerInterests, countries, experience } = feed.preferences;
   const summary = [careerInterests.map(careerFilterLabel), countries, experience].map(group => group.join(", ")).join(" · ");
   const edit = "/account/profile/?tab=preferences";
-  const matches = sortJobs(filterJobsForBoard(feed.jobs, EMPTY_JOB_BOARD_FILTERS, search), sort);
+  const matches = sortJobs(filterJobsForBoard(feed.jobs, EMPTY_JOB_BOARD_FILTERS, search, careerPreview), sort);
   const searching = Boolean(search.trim());
 
   return <>
@@ -306,7 +307,7 @@ function ForYouResults({ feed, today, bookmark, showAll }: {
     </div>
     {matches.length ? <>
       <div className="jobs-list">
-        {matches.slice(0, limit).map(job => <CompactJobCard key={job.id} job={job} today={today} bookmark={bookmark(job)} />)}
+        {matches.slice(0, limit).map(job => <CompactJobCard key={job.id} job={job} today={today} careerPreview={careerPreview} bookmark={bookmark(job)} />)}
       </div>
       <div className="jobs-pagination">
         <p aria-live="polite">Showing {Math.min(limit, matches.length)} of {matches.length} roles</p>
@@ -369,6 +370,7 @@ export default function JobsBoard({
       setFilters(parsed.filters);
       setSort(parsed.sort);
       const params = new URLSearchParams(window.location.search);
+      if (params.getAll("career").includes("unclassified") && !parsed.filters.career?.length) setAllSelected(true);
       setAddedDays([7,14].includes(Number(params.get("added"))) ? Number(params.get("added")) : 0);
       setLimit(Math.min(jobs.length || 25, Math.max(25, Number(params.get("shown")) || 25)));
       setToday(localCalendarDay());
@@ -471,7 +473,7 @@ export default function JobsBoard({
         countries,
         careerPreview
       ),
-      career: getJobFilterCounts(dateJobs, filters, search, "career", CAREER_FILTER_OPTIONS, careerPreview),
+      career: getJobFilterCounts(dateJobs, filters, search, "career", CAREER_FILTER_OPTIONS.filter(id => id !== "unclassified"), careerPreview),
       experience: getJobFilterCounts(
         dateJobs,
         filters,
@@ -563,7 +565,7 @@ export default function JobsBoard({
 
       {personalViews && <div role="tabpanel" id="jobs-for-you" aria-labelledby="jobs-for-you-tab" hidden={!showingMatches}>
         {showingMatches && (bookmarks.matches ? <ForYouResults feed={bookmarks.matches} today={today}
-          bookmark={bookmarkFor} showAll={() => selectView(true)} />
+          bookmark={bookmarkFor} careerPreview={careerPreview} showAll={() => selectView(true)} />
           : bookmarks.matches === null ? <p role="alert" className="jobs-match-empty">Your matches are temporarily unavailable. <button type="button" className="jobs-match-action" onClick={() => selectView(true)}>Explore all jobs</button></p>
             : <p role="status">Loading your matches…</p>)}
       </div>}
@@ -624,7 +626,6 @@ export default function JobsBoard({
         <select className="jobs-added" aria-label="Date added" value={addedDays} onChange={e=>{setLimit(25);setAddedDays(Number(e.target.value))}}><option value={0}>Any time</option><option value={7}>Last 7 days</option><option value={14}>Last 14 days</option></select>
       </div>
 
-      {careerPreview && <p className="career-review-note">Draft career classifications for review. Roles awaiting classification remain available under All career areas.</p>}
 
       {chips.length > 0 && (
         <div className="mt-[14px] flex flex-wrap gap-2 items-center">
