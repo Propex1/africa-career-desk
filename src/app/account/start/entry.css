@@ -85,3 +85,11 @@
   .candidate-entry h1 { font-size: 34px; }
 }
 @media (prefers-reduced-motion: reduce) { .candidate-entry-panel > div { animation: none; } }
+
+.candidate-entry-step-two i:nth-child(2) { background: var(--color-acd-green); }
+.candidate-entry-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .35em;
+}
+.candidate-entry-resend { color: var(--color-acd-green); font-weight: 600; text-decoration: underline; }
+.candidate-entry-resend:disabled { color: var(--color-acd-muted); text-decoration: none; }

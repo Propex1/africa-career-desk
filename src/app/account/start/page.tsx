@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { candidateEntryMode } from "@/lib/candidate-session";
 import AccountEntry from "./AccountEntry";
 import StartSession from "./StartSession";
+import VerificationCode from "./VerificationCode";
 import "./entry.css";
 
 export const metadata: Metadata = { title: "Candidate account", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -20,7 +21,7 @@ export default async function StartPage({ searchParams }: {
   const multiAccountMode = entryMode === "multi-account";
   const flow = mode === "verify" && multiAccountMode ? "verify"
     : mode === "signup" || mode === "recover" || mode === "reset" ? mode : "login";
-  const signup = flow === "signup";
+  const signup = flow === "signup" || flow === "verify";
 
   return <section className="candidate-entry">
     <div className="candidate-entry-form">
@@ -28,7 +29,7 @@ export default async function StartPage({ searchParams }: {
         <h1>Local rehearsal account</h1>
         <p>This replay uses a disposable test identity.</p>
         <StartSession />
-      </div> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"}
+      </div> : flow === "verify" ? <VerificationCode /> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"}
         multiAccountMode={multiAccountMode} token={!multiAccountMode && typeof token === "string" ? token : undefined} />}
     </div>
     <aside className="candidate-entry-panel" aria-label="Why create an account">
