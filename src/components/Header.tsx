@@ -92,7 +92,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
         const { state } = await response.json();
         if (state !== "guest" && state !== "setup" && state !== "candidate") return;
         let identity: Session["identity"];
-        if (state === "candidate" && !signal.aborted) {
+        if (state !== "guest" && !signal.aborted) {
           const session = await fetch("/api/auth/get-session/", options);
           if (session.ok) {
             const { user } = await session.json();
@@ -130,11 +130,14 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
   }, [candidate]);
 
   const session = account?.state;
+  const signedIn = session === "candidate" || session === "setup";
   const identity = account?.identity;
   const savedCount = account?.savedCount ?? 0;
   const initials = identity?.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   const publicLinks = session === "candidate" ? NAV_LINKS.filter(link => link.href !== "/for-employers") : NAV_LINKS;
-  const accountLinks = session === "candidate" ? CANDIDATE_LINKS : session ? [
+  const accountLinks = session === "candidate" ? CANDIDATE_LINKS
+    : session === "setup" ? CANDIDATE_LINKS.filter(link => link.href !== "/account/my-jobs")
+    : session === "guest" ? [
     { label: "Log in", href: "/account/start/" },
     { label: "Sign up", href: "/account/start/?mode=signup" },
   ] : [];
@@ -212,12 +215,12 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               {label}
             </Link>
           ))}
-          {accountLinks.length > 0 && (session === "candidate" ? (
+          {accountLinks.length > 0 && (signedIn ? (
             <div className="flex items-center gap-2.5">
-              <Link href="/account/my-jobs/" aria-label={savedCount ? `My Jobs, ${savedCount} saved` : "My Jobs"} className="relative grid size-11 place-items-center rounded-[10px] border border-acd-border-green bg-white text-acd-green hover:bg-acd-green-pale">
+              {session === "candidate" && <Link href="/account/my-jobs/" aria-label={savedCount ? `My Jobs, ${savedCount} saved` : "My Jobs"} className="relative grid size-11 place-items-center rounded-[10px] border border-acd-border-green bg-white text-acd-green hover:bg-acd-green-pale">
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6.5 4h11v16l-5.5-4-5.5 4z"/></svg>
                 {savedCount > 0 && <span aria-hidden="true" className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full border-2 border-acd-surface bg-acd-green px-1 text-center text-[11px] font-semibold text-white">{savedCount}</span>}
-              </Link>
+              </Link>}
               <details className="relative" onKeyDown={event => {
                 if (event.key === "Escape") {
                   event.currentTarget.open = false;
@@ -301,7 +304,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               {label}
             </Link>
           ))}
-          {accountLinks.length > 0 && (session === "candidate" ? (
+          {accountLinks.length > 0 && (signedIn ? (
             <div className="mt-2 grid border-t border-acd-border pt-2.5">
               {identity && <p className="px-3 pt-1 pb-1.5 text-[13px] text-acd-muted">Signed in as {identity.name}</p>}
               {accountLinks.map(link => (
