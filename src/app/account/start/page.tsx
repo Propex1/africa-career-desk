@@ -13,10 +13,10 @@ export default async function StartPage({ searchParams }: {
   searchParams: Promise<{ mode?: string; token?: string }>;
 }) {
   await connection();
-  const entryMode = await candidateEntryMode();
-  if (!entryMode) notFound();
-
   const { mode, token } = await searchParams;
+  // Only token-entry documents opened from email may opt in to external navigation.
+  const entryMode = await candidateEntryMode(mode === "verify" || mode === "reset");
+  if (!entryMode) notFound();
   const multiAccountMode = entryMode === "multi-account";
   const flow = mode === "verify" && multiAccountMode ? "verify"
     : mode === "signup" || mode === "recover" || mode === "reset" ? mode : "login";

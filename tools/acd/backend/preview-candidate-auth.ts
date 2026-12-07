@@ -7,12 +7,16 @@ import { ownerMailDelivery, resendTransport, type PreviewMailSender, type Previe
 import { previewMultiAccount } from "./preview-multi-account.ts";
 
 /** Caller supplies the deployment mode and canonical hostname from server configuration. */
-export function isPreviewCandidateRequest(request: Request, deployment: { mode?: string; origin: string }) {
+export function isPreviewCandidateRequest(request: Request, deployment: { mode?: string; origin: string; allowExternalEntryNavigation?: boolean }) {
   const url = new URL(request.url);
   const fetchSite = request.headers.get("sec-fetch-site");
   const origin = request.headers.get("origin");
+  const externalEntryNavigation = deployment.allowExternalEntryNavigation === true
+    && request.method === "GET" && (fetchSite === "cross-site" || fetchSite === "same-site")
+    && request.headers.get("sec-fetch-mode") === "navigate"
+    && request.headers.get("sec-fetch-dest") === "document";
   return deployment.mode === "preview" && url.origin === deployment.origin
-    && (!fetchSite || fetchSite === "same-origin" || fetchSite === "none")
+    && (!fetchSite || fetchSite === "same-origin" || fetchSite === "none" || externalEntryNavigation)
     && (request.method === "GET" ? !origin || origin === deployment.origin : origin === deployment.origin);
 }
 

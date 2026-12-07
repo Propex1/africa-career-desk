@@ -10,8 +10,8 @@ export function candidateInterfaceEnabled() {
   return localCandidateInterfaceEnabled() || previewRuntimeConfig() !== null;
 }
 
-export async function candidateEntryMode() {
-  return await previewCandidateEntry() ?? localCandidateEntryMode();
+export async function candidateEntryMode(allowExternalEntryNavigation = false) {
+  return await previewCandidateEntry(allowExternalEntryNavigation) ?? localCandidateEntryMode();
 }
 
 export async function candidateAuthRequest(...args: Parameters<typeof localCandidateAuth>) {

@@ -60,12 +60,13 @@ async function connect(config: PreviewConfig) {
   }
 }
 
-async function previewRequest(method: string) {
+async function previewRequest(method: string, allowExternalEntryNavigation = false) {
   const config = previewRuntimeConfig();
   if (!config) return null;
   const incoming = await headers();
   if (incoming.get("host") !== new URL(config.origin).hostname
-    || !isPreviewCandidateRequest(new Request(config.origin, { method, headers: incoming }), { mode: "preview", origin: config.origin })) return null;
+    || !isPreviewCandidateRequest(new Request(config.origin, { method, headers: incoming }), { mode: "preview", origin: config.origin,
+      allowExternalEntryNavigation: allowExternalEntryNavigation && Boolean(config.multiMail) })) return null;
   const requestHeaders = new Headers();
   const cookies = (incoming.get("cookie") ?? "").split(";").map(value => value.trim())
     .filter(value => value.length <= 4096 && (value.startsWith(cookiePrefix)
@@ -78,8 +79,8 @@ async function previewRequest(method: string) {
   return { config, requestHeaders, sessionPresent: cookies.some(cookie => /^__Secure-acd_candidate\.session_token=[^";\s]+$/.test(cookie)) };
 }
 
-export async function previewCandidateEntry(): Promise<"credentials" | "owner-email" | "multi-account" | null> {
-  const preview = await previewRequest("GET");
+export async function previewCandidateEntry(allowExternalEntryNavigation = false): Promise<"credentials" | "owner-email" | "multi-account" | null> {
+  const preview = await previewRequest("GET", allowExternalEntryNavigation);
   if (!preview) return null;
   await previewRuntime(preview.config);
   return preview.config.multiMail ? "multi-account" : preview.config.ownerMail ? "owner-email" : "credentials";
