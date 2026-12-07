@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { hashPassword } from "better-auth/crypto";
 import type { Pool, PoolClient } from "pg";
@@ -8,29 +8,38 @@ import { previewCandidateMailbox, type PreviewMailSender, type TransactionalMail
 
 export const signupProofCookie = "__Host-acd-signup-proof";
 const tokenPattern = /^[a-zA-Z0-9_-]{43}$/;
+const signupCodePattern = /^[0-9]{6}$/;
 const passwordResetPath = /^\/api\/auth\/reset-password\/([a-zA-Z0-9_-]{1,128})\/?$/;
-const lifetimeMinutes = 15;
+const resetLifetimeMinutes = 15;
+const codeLifetimeMinutes = 10;
+const codeCooldownSeconds = 60;
+const codeAttemptLimit = 5;
+const proofLifetimeMinutes = 15;
 const budgets = [
   { scope: "day", seconds: 86_400, limit: 20 },
   { scope: "month", seconds: 0, limit: 120 },
 ] as const;
 const attempts = {
   "sign-up/email": { seconds: 900, client: 12, account: 3 },
+  "resend-signup-code": { seconds: 900, client: 12, account: 3 },
   "sign-in/email": { seconds: 300, client: 30, account: 6 },
   "request-password-reset": { seconds: 900, client: 12, account: 3 },
-  "verify-email": { seconds: 300, client: 30, account: 6 },
+  "verify-email": { seconds: 600, client: 25, account: 10 },
   "reset-password": { seconds: 300, client: 30, account: 6 },
   "change-password": { seconds: 300, client: 20, account: 6 },
   "delete-user": { seconds: 300, client: 15, account: 4 },
 } as const;
 
 type Operation = keyof typeof attempts;
-type Kind = "verification" | "reset";
+type Mail = { kind: "signup-code"; proofDigest?: string } | { kind: "reset"; url: string };
+type Kind = Mail["kind"];
 type AuthHandler = (url: URL, method: string, headers: Headers, body?: Record<string, unknown>) => Promise<Response>;
 type Identity = { id: string; email: string; emailVerified: boolean };
 
 const reply = (status: number, code: string, headers?: HeadersInit) => Response.json({ code }, { status, headers });
 const accepted = (headers?: HeadersInit) => Response.json({ status: true }, { headers });
+const sameDigest = (stored: string, expected: string) => tokenPattern.test(stored)
+  && timingSafeEqual(Buffer.from(stored), Buffer.from(expected));
 
 export function stagingClientAddress(value: string | null) {
   if (!value) return null;
@@ -55,12 +64,16 @@ export function previewMultiAccount(input: {
   origin: string;
   sender: PreviewMailSender;
   transport: TransactionalMailTransport;
+  exclusiveSignup<T>(key: string, run: () => Promise<T>): Promise<T>;
   defer?: (send: () => Promise<void>) => void;
 }) {
   const { db, secret, origin, sender, transport } = input;
   function digest(scope: string, value: string) {
     return createHmac("sha256", secret).update(scope).update("\0").update(value).digest("base64url");
   }
+  const verificationDigest = (subject: string, id: string, code: string) =>
+    digest("signup-code", `${subject}\0${id}\0${code}`);
+  const proofDigest = (subject: string, nonce: string) => digest("signup-proof-v2", `${subject}\0${nonce}`);
   const encryptionKey = createHmac("sha256", secret).update("acd-staging-mail-outbox-v1").digest();
   function seal(url: string, kind: Kind, subject: string) {
     const nonce = randomBytes(12);
@@ -114,18 +127,42 @@ export function previewMultiAccount(input: {
     return rows[0];
   }
 
-  async function queue(kind: Kind, who: Identity, url: string, verificationDigest: string | null) {
+  async function lockMail(c: PoolClient, subject: string, kind: Kind) {
+    await c.query("SET LOCAL lock_timeout = '3s'");
+    await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd:multi-mail:" + subject + ":" + kind]);
+  }
+
+  async function queue(who: Identity, mail: Mail) {
+    const { kind } = mail;
     return transaction(db, async c => {
-      await c.query("SET LOCAL lock_timeout = '3s'");
-      await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd:multi-mail:" + who.id + ":" + kind]);
+      await lockMail(c, who.id, kind);
       await c.query(`DELETE FROM multi_account_mail WHERE id IN (
-        SELECT id FROM multi_account_mail WHERE expires_at <= now() ORDER BY expires_at LIMIT 25 FOR UPDATE SKIP LOCKED
-      )`);
-      const { rows: [current] } = await c.query<{ id: string }>(`
-        SELECT id FROM multi_account_mail WHERE subject = $1 AND kind = $2 AND expires_at > now()
-          AND consumed_at IS NULL ORDER BY expires_at DESC LIMIT 1
-      `, [who.id, kind]);
-      if (current) return current.id;
+        SELECT id FROM multi_account_mail WHERE expires_at <= now()
+          AND (code_issued_at IS NULL OR code_issued_at <= now() - make_interval(mins => $1))
+        ORDER BY expires_at LIMIT 25 FOR UPDATE SKIP LOCKED
+      )`, [proofLifetimeMinutes]);
+      const eligible = await c.query('SELECT id FROM "user" WHERE id = $1 AND "emailVerified" = $2',
+        [who.id, kind === "reset"]);
+      if (!eligible.rowCount) return null;
+
+      const { rows: [current] } = await c.query<{
+        id: string; verification_digest: string | null; signup_proof_digest: string | null;
+        live: boolean; cooling_down: boolean | null; retry_pending: boolean;
+      }>(`
+        SELECT id, verification_digest, signup_proof_digest,
+          expires_at > now() AND consumed_at IS NULL AS live,
+          code_issued_at > now() - make_interval(secs => $3) AS cooling_down,
+          payload IS NOT NULL AND attempts = 1 AS retry_pending
+        FROM multi_account_mail WHERE subject = $1 AND kind = $2
+          AND (kind = 'signup-code' OR (expires_at > now() AND consumed_at IS NULL))
+        ORDER BY code_issued_at DESC, expires_at DESC LIMIT 1
+      `, [who.id, kind, codeCooldownSeconds]);
+      if (current?.cooling_down || (current?.live && (kind === "reset" || current.retry_pending))) {
+        if (current.live && mail.kind === "signup-code" && mail.proofDigest && !current.signup_proof_digest) {
+          await c.query("UPDATE multi_account_mail SET signup_proof_digest = $2 WHERE id = $1", [current.id, mail.proofDigest]);
+        }
+        return current.live ? current.id : null;
+      }
 
       // Reserve both UTC ceilings with the message or roll everything back.
       await c.query("SAVEPOINT multi_mail_budget");
@@ -135,12 +172,28 @@ export function previewMultiAccount(input: {
           return null;
         }
       }
-      const { rows: [created] } = await c.query<{ id: string }>(`
-        INSERT INTO multi_account_mail (subject, kind, payload, verification_digest, expires_at)
-        VALUES ($1, $2, $3, $4, now() + make_interval(mins => $5))
-        RETURNING id
-      `, [who.id, kind, seal(url, kind, who.id), verificationDigest, lifetimeMinutes]);
-      return created.id;
+      const id = randomUUID();
+      if (mail.kind === "signup-code") {
+        let code: string;
+        do {
+          code = String(randomInt(1_000_000)).padStart(6, "0");
+        } while (current?.verification_digest
+          && sameDigest(current.verification_digest, verificationDigest(who.id, current.id, code)));
+        await c.query(`UPDATE multi_account_mail SET consumed_at = now(), payload = NULL
+          WHERE subject = $1 AND kind IN ('verification', 'signup-code') AND consumed_at IS NULL`, [who.id]);
+        await c.query(`
+          INSERT INTO multi_account_mail (id, subject, kind, payload, verification_digest, expires_at,
+            code_issued_at, signup_proof_digest)
+          VALUES ($1, $2, 'signup-code', $3, $4, now() + make_interval(mins => $5), now(), $6)
+        `, [id, who.id, seal(code, kind, who.id), verificationDigest(who.id, id, code), codeLifetimeMinutes,
+          mail.proofDigest ?? current?.signup_proof_digest ?? null]);
+      } else {
+        await c.query(`
+          INSERT INTO multi_account_mail (id, subject, kind, payload, expires_at)
+          VALUES ($1, $2, 'reset', $3, now() + make_interval(mins => $4))
+        `, [id, who.id, seal(mail.url, kind, who.id), resetLifetimeMinutes]);
+      }
+      return id;
     });
   }
 
@@ -151,6 +204,7 @@ export function previewMultiAccount(input: {
         SET attempts = mail.attempts + 1, available_at = now() + interval '30 seconds'
       FROM "user" AS recipient
       WHERE mail.id = $1 AND mail.subject = recipient.id AND mail.payload IS NOT NULL
+        AND mail.kind IN ('signup-code', 'reset')
         AND mail.consumed_at IS NULL AND mail.expires_at > now() AND mail.attempts < 2 AND mail.available_at <= now()
         AND (mail.kind <> 'reset' OR mail.expires_at > now() + interval '1 minute')
         AND recipient."emailVerified" = (mail.kind = 'reset')
@@ -159,11 +213,13 @@ export function previewMultiAccount(input: {
     if (!job) return;
     try {
       if (previewCandidateMailbox(job.email) !== job.email) throw new Error("Invalid staged mail recipient");
-      const url = unseal(job.payload, job.kind, job.subject);
+      const content = unseal(job.payload, job.kind, job.subject);
       await transport({
         from: sender.from, to: [job.email],
-        subject: job.kind === "verification" ? "Verify your Africa Career Desk review account" : "Reset your Africa Career Desk review password",
-        text: `${job.kind === "verification" ? "Verify your email" : "Reset your password"} for the protected Africa Career Desk review:\n\n${url}\n\nThis link expires in 15 minutes.`,
+        subject: job.kind === "signup-code" ? "Your Africa Career Desk verification code" : "Reset your Africa Career Desk review password",
+        text: job.kind === "signup-code"
+          ? `Enter this verification code on the Africa Career Desk signup screen:\n\n${content}\n\nThis code expires in ${codeLifetimeMinutes} minutes. If you did not request it, you can ignore this email.`
+          : `Reset your password for the protected Africa Career Desk review:\n\n${content}\n\nThis link expires in ${resetLifetimeMinutes} minutes.`,
         idempotencyKey: `acd-multi-review/${digest("mail-id", id)}`,
       });
     } catch {
@@ -184,13 +240,6 @@ export function previewMultiAccount(input: {
     }
   }
 
-  async function queueVerification(who: Identity) {
-    const token = randomBytes(32).toString("base64url");
-    const url = new URL("/account/start/?mode=verify", origin);
-    url.hash = new URLSearchParams({ token }).toString();
-    await schedule(await queue("verification", who, url.href, digest("verify", token)));
-  }
-
   async function deliverReset(email: string, raw: string) {
     const who = await identity(email);
     const dest = new URL(raw);
@@ -198,49 +247,71 @@ export function previewMultiAccount(input: {
     if (!who?.emailVerified || dest.origin !== origin || !match) return;
     const url = new URL("/account/start/?mode=reset", origin);
     url.hash = new URLSearchParams({ token: match[1] }).toString();
-    await schedule(await queue("reset", who, url.href, null));
+    await schedule(await queue(who, { kind: "reset", url: url.href }));
   }
 
-  async function confirm(token: string, password: unknown, cookie: string | undefined) {
-    const verification = digest("verify", token);
-    const { rows: [pending] } = await db.query<{ subject: string }>(`
-      SELECT subject FROM multi_account_mail WHERE verification_digest = $1
-        AND consumed_at IS NULL AND expires_at > now()
-    `, [verification]);
-    if (!pending) return reply(400, "INVALID_TOKEN");
-    const proof = digest("signup-proof", pending.subject);
-    const sameBrowser = typeof cookie === "string" && tokenPattern.test(cookie)
-      && timingSafeEqual(Buffer.from(proof), Buffer.from(cookie));
-    if (!sameBrowser && (typeof password !== "string" || password.length < CANDIDATE_PASSWORD_MIN_LENGTH
-      || password.length > CANDIDATE_PASSWORD_MAX_LENGTH)) return reply(409, "SIGNUP_PASSWORD_REQUIRED");
-    const passwordHash = sameBrowser ? null : await hashPassword(password as string);
+  async function confirm(email: string, code: string, password: unknown, nonce: string | undefined) {
+    const who = await identity(email);
+    if (!who || who.emailVerified) return reply(400, "INVALID_CODE");
+    const result = await transaction(db, async c => {
+      await lockMail(c, who.id, "signup-code");
+      const { rows: [pending] } = await c.query<{ id: string; verification_digest: string; signup_proof_digest: string | null }>(`
+        SELECT id, verification_digest, signup_proof_digest FROM multi_account_mail
+        WHERE subject = $1 AND kind = 'signup-code' AND consumed_at IS NULL
+          AND expires_at > now() AND code_attempts < $2
+        ORDER BY code_issued_at DESC LIMIT 1 FOR UPDATE
+      `, [who.id, codeAttemptLimit]);
+      if (!pending) return "invalid";
+      if (!sameDigest(pending.verification_digest, verificationDigest(who.id, pending.id, code))) {
+        await c.query(`
+          UPDATE multi_account_mail SET code_attempts = code_attempts + 1,
+            consumed_at = CASE WHEN code_attempts + 1 >= $2 THEN now() ELSE consumed_at END,
+            payload = CASE WHEN code_attempts + 1 >= $2 THEN NULL ELSE payload END
+          WHERE id = $1
+        `, [pending.id, codeAttemptLimit]);
+        return "invalid";
+      }
 
-    const verified = await transaction(db, async c => {
-      const claim = await c.query<{ subject: string }>(`
-        SELECT subject FROM multi_account_mail WHERE verification_digest = $1
-          AND consumed_at IS NULL AND expires_at > now() FOR UPDATE
-      `, [verification]);
-      if (claim.rowCount !== 1) return false;
-      const subject = claim.rows[0].subject;
-      const result = await c.query(`
+      const sameBrowser = nonce && pending.signup_proof_digest
+        && sameDigest(pending.signup_proof_digest, proofDigest(who.id, nonce));
+      let passwordHash: string | null = null;
+      if (!sameBrowser) {
+        if (typeof password !== "string" || password.length < CANDIDATE_PASSWORD_MIN_LENGTH
+          || password.length > CANDIDATE_PASSWORD_MAX_LENGTH) return "password-required";
+        passwordHash = await hashPassword(password);
+      }
+      // Recheck expiry after password hashing and commit the challenge, credential and identity together.
+      const claimed = await c.query(`
+        UPDATE multi_account_mail SET consumed_at = now(), payload = NULL, signup_proof_digest = NULL
+        WHERE id = $1 AND expires_at > statement_timestamp() RETURNING id
+      `, [pending.id]);
+      if (!claimed.rowCount) return "invalid";
+      const updated = await c.query(`
         UPDATE "user" SET "emailVerified" = true, "updatedAt" = now()
         WHERE id = $1 AND NOT "emailVerified" RETURNING id
-      `, [subject]);
-      if (result.rowCount !== 1) return false;
-      if (passwordHash) {
+      `, [who.id]);
+      if (!updated.rowCount) return "invalid";
+      if (passwordHash !== null) {
         const updated = await c.query(`
           UPDATE "account" SET password = $2, "updatedAt" = now()
           WHERE "userId" = $1 AND "providerId" = 'credential' RETURNING id
-        `, [subject, passwordHash]);
+        `, [who.id, passwordHash]);
         if (updated.rowCount !== 1) throw new Error("Missing pending credential");
+        await c.query('DELETE FROM "session" WHERE "userId" = $1', [who.id]);
       }
-      await c.query(`UPDATE multi_account_mail SET consumed_at = now(), payload = NULL
-        WHERE subject = $1 AND kind = 'verification' AND consumed_at IS NULL`, [subject]);
-      return true;
+      return "verified";
     });
-    return verified ? accepted({ "set-cookie": `${signupProofCookie}=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0` })
-      : reply(400, "INVALID_TOKEN");
+    if (result === "password-required") return reply(409, "SIGNUP_PASSWORD_REQUIRED");
+    return result === "verified" ? accepted({ "set-cookie": proofCookie("", 0) }) : reply(400, "INVALID_CODE");
   }
+
+  const readProof = (headers: Headers) => {
+    const value = headers.get("cookie")?.split(/;\s*/).find(cookie => cookie.startsWith(signupProofCookie + "="))
+      ?.slice(signupProofCookie.length + 1);
+    return value && tokenPattern.test(value) ? value : undefined;
+  };
+  const proofCookie = (nonce: string, maxAge: number) =>
+    `${signupProofCookie}=${nonce}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 
   async function handle(auth: AuthHandler, url: URL, method: string, headers: Headers, body?: Record<string, unknown>) {
     const path = url.pathname.slice("/v1/auth/".length).replace(/\/$/, "");
@@ -253,22 +324,26 @@ export function previewMultiAccount(input: {
 
     const operation = path as Operation;
     const sessionOperation = operation === "change-password" || operation === "delete-user";
-    const usesToken = operation === "verify-email" || operation === "reset-password";
+    const usesToken = operation === "reset-password";
     const session = sessionOperation && headers.get("cookie")?.split("; ").find(value =>
       value.startsWith("__Secure-acd_candidate.session_token="));
     if (sessionOperation && !session) return reply(401, "UNAUTHENTICATED");
     const identifier = sessionOperation ? session : usesToken ? body?.token : previewCandidateMailbox(body?.email);
     if (typeof identifier !== "string" || (usesToken && !/^[a-zA-Z0-9_-]{1,128}$/.test(identifier))) {
-      return reply(400, usesToken ? "INVALID_TOKEN" : "INVALID_EMAIL");
+      return reply(400, usesToken ? "INVALID_TOKEN" : operation === "verify-email" ? "INVALID_CODE" : "INVALID_EMAIL");
     }
     if (!await permitted(operation, client, identifier)) {
       return reply(429, "RATE_LIMITED", { "retry-after": String(attempts[operation].seconds) });
     }
 
     if (operation === "verify-email") {
-      if (!tokenPattern.test(identifier)) return reply(400, "INVALID_TOKEN");
-      const cookie = headers.get("cookie")?.split("; ").find(value => value.startsWith(signupProofCookie + "="));
-      return confirm(identifier, body?.newPassword, cookie?.slice(signupProofCookie.length + 1));
+      if (typeof body?.code !== "string" || !signupCodePattern.test(body.code)) return reply(400, "INVALID_CODE");
+      return confirm(identifier, body.code, body.newPassword, readProof(headers));
+    }
+    if (operation === "resend-signup-code") {
+      const who = await identity(identifier);
+      if (who && !who.emailVerified) await schedule(await queue(who, { kind: "signup-code" }));
+      return accepted();
     }
     if (operation === "reset-password" || sessionOperation) return auth(url, method, headers, body);
     const payload = { ...body, email: identifier };
@@ -280,14 +355,19 @@ export function previewMultiAccount(input: {
       return accepted();
     }
     if (operation === "sign-in/email") return auth(url, method, headers, payload);
-    const created = await auth(url, method, headers, { ...payload, callbackURL: "/account/start/" });
-    if (!created.ok) return created;
-    const data = await created.json() as { user?: { id?: unknown } };
-    const who = await identity(identifier);
-    if (who && !who.emailVerified) await queueVerification(who);
-    const subject = typeof data.user?.id === "string" ? data.user.id : randomBytes(32).toString("base64url");
-    return accepted({
-      "set-cookie": `${signupProofCookie}=${digest("signup-proof", subject)}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=900`,
+    return input.exclusiveSignup(digest("signup-lock", identifier), async () => {
+      const created = await auth(url, method, headers, { ...payload, callbackURL: "/account/start/" });
+      if (!created.ok) return created;
+      const data = await created.json() as { user?: { id?: unknown } };
+      const who = await identity(identifier);
+      // Better Auth generates a decoy ID for duplicates. A retry must never
+      // provision proof for the password stored by an earlier signup.
+      const createdHere = who && who.id === data.user?.id;
+      const nonce = (!createdHere && readProof(headers)) || randomBytes(32).toString("base64url");
+      if (who && !who.emailVerified) {
+        await schedule(await queue(who, { kind: "signup-code", proofDigest: createdHere ? proofDigest(who.id, nonce) : undefined }));
+      }
+      return accepted({ "set-cookie": proofCookie(nonce, proofLifetimeMinutes * 60) });
     });
   }
 

@@ -42,7 +42,11 @@ async function connect(config: PreviewConfig) {
   try {
     const [identityState, candidateState, lockState] = await Promise.all([
       identity.query<{ role: string; schema: string; mail_ready: boolean }>(
-        "SELECT current_user AS role, current_schema() AS schema, to_regclass('multi_account_mail') IS NOT NULL AND to_regclass('multi_account_budget') IS NOT NULL AS mail_ready",
+        `SELECT current_user AS role, current_schema() AS schema,
+          to_regclass('multi_account_budget') IS NOT NULL AND (
+            SELECT count(*) = 3 FROM pg_attribute WHERE attrelid = to_regclass('multi_account_mail')
+              AND attname IN ('code_issued_at', 'signup_proof_digest', 'code_attempts') AND NOT attisdropped
+          ) AS mail_ready`,
       ),
       candidate.query<{ role: string; ready: boolean }>("SELECT current_user AS role, acd.candidate_privacy_ready() AND EXISTS(SELECT 1 FROM acd.public_snapshot) AS ready"),
       lock.query<{ role: string }>("SELECT current_user AS role"),

@@ -52,9 +52,17 @@ export function previewCandidateAuth(input: {
   const ownerDelivery = ownerMail && ownerMailDelivery(ownerMail, input.mailTransport ?? resendTransport(ownerMail.apiKey));
   const secret = input.multiMail ? createHmac("sha256", input.secret).update("acd-multi-review").digest("base64url")
     : ownerMail ? createHmac("sha256", input.secret).update(`acd-owner-review\0${ownerMail.recipient}`).digest("base64url") : input.secret;
+  function exclusive<T>(key: string, run: () => Promise<T>) {
+    return transaction(input.lockDatabase, async db => {
+      await db.query("SET LOCAL lock_timeout = '5s'");
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd-preview-candidate:" + key]);
+      return run();
+    });
+  }
   const multi = input.multiMail && previewMultiAccount({
     db: input.authDatabase, secret, origin: input.origin, sender: input.multiMail,
     transport: input.mailTransport ?? resendTransport(input.multiMail.apiKey), defer: input.deferMail,
+    exclusiveSignup: (key, run) => exclusive("signup:" + key, run),
   });
   const service = candidateCredentialAuth({
     ...input,
@@ -74,13 +82,7 @@ export function previewCandidateAuth(input: {
     ownerEmail: ownerMail?.recipient,
     multiAccount: Boolean(multi),
     linkLifetimeSeconds: 15 * 60,
-    exclusive(id, run) {
-      return transaction(input.lockDatabase, async db => {
-        await db.query("SET LOCAL lock_timeout = '5s'");
-        await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd-preview-candidate:" + id]);
-        return run();
-      });
-    },
+    exclusive,
   });
   async function recoveryReady() {
     const { rows: [state] } = await input.candidateDatabase.query<{ ready: boolean }>(

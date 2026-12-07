@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { hashPassword } from "better-auth/crypto";
 import { Pool } from "pg";
 import { neonPreviewCatalogueBootstrap } from "./neon-preview-bootstrap.ts";
 import { transaction } from "./postgres-transaction.ts";
@@ -31,13 +32,28 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   t.after(async () => { await Promise.all([admin, db, candidate, lock].map(pool => pool.end())); });
   const roles = await readFile(new URL("./preview-postgres-roles.sql", import.meta.url), "utf8");
   const multiSql = await readFile(new URL("./preview-multi-identity.sql", import.meta.url), "utf8");
+  const signupCodeSql = await readFile(new URL("./preview-multi-signup-code.sql", import.meta.url), "utf8");
   const bootstrap = await neonPreviewCatalogueBootstrap();
+  const secret = randomBytes(32).toString("base64url");
+  const signingSecret = createHmac("sha256", secret).update("acd-multi-review").digest("base64url");
+  const digest = (scope: string, value: string) => createHmac("sha256", signingSecret).update(scope).update("\0").update(value).digest("base64url");
+  const legacyEmail = "pending-before-upgrade@example.org";
+  const legacyId = randomBytes(16).toString("hex");
+  const legacyToken = randomBytes(32).toString("base64url");
+  const legacyHash = await hashPassword("Legacy6");
   await transaction(admin, async c => {
     for (const sql of bootstrap) await c.query(sql);
     await c.query(roles);
     await c.query(multiSql);
     const declared = await c.query("SELECT rolcanlogin FROM pg_roles WHERE rolname = 'acd_preview_multi_identity_login'");
     assert.equal(declared.rows[0].rolcanlogin, false);
+    await c.query(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, 'Pending Candidate', $2, false)`,
+      [legacyId, legacyEmail]);
+    await c.query(`INSERT INTO "account" (id, "accountId", "providerId", "userId", password, "updatedAt")
+      VALUES (gen_random_uuid(), $1, 'credential', $1, $2, now())`, [legacyId, legacyHash]);
+    await c.query(`INSERT INTO multi_account_mail (subject, kind, verification_digest, expires_at, sent_at)
+      VALUES ($1, 'verification', $2, now() + interval '15 minutes', now())`, [legacyId, digest("verify", legacyToken)]);
+    await c.query(signupCodeSql);
     for (const url of [candidateUrl, lockUrl, identityUrl]) {
       await c.query(`ALTER ROLE ${url.username} LOGIN PASSWORD '${url.password}'`);
     }
@@ -56,7 +72,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   };
   const config = {
     origin, authDatabase: db, candidateDatabase: candidate, lockDatabase: lock,
-    secret: randomBytes(32).toString("base64url"), identityKey: randomBytes(32),
+    secret, identityKey: randomBytes(32),
     multiMail: { from: "accounts@auth.africacareerdesk.com", apiKey: "re_mock_multi_only_key" }, mailTransport: transport,
   };
   const auth = previewCandidateAuth(config);
@@ -80,6 +96,32 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     name: "Synthetic Candidate", email, password: "First6", to: ["overridden@example.net"],
     callbackURL: "https://other.example.net/",
   }, opts);
+  const verify = (email: string, code: unknown, opts?: Parameters<typeof call>[2], newPassword?: string) =>
+    call("verify-email", { email, code, newPassword }, opts);
+  const resend = (email: string, opts?: Parameters<typeof call>[2]) => call("resend-signup-code", { email }, opts);
+  const codeFor = (email: string) => {
+    const message = messages.findLast(m => m.to[0] === email);
+    assert.ok(message);
+    assert.match(message.subject, /verification code/);
+    assert.doesNotMatch(message.text, /https?:\/\//);
+    const code = message.text.split("\n\n")[1];
+    assert.match(code, /^[0-9]{6}$/);
+    return code;
+  };
+  const assertInvalidCode = async (res: Response) => {
+    assert.equal(res.status, 400);
+    assert.deepEqual(await res.json(), { code: "INVALID_CODE" });
+  };
+  const signupMail = (email: string) => db.query<{ id: string; verification_digest: string; code_attempts: number;
+    consumed_at: Date | null; signup_proof_digest: string | null; minutes: number }>(`
+      SELECT mail.*, extract(epoch FROM expires_at - code_issued_at)::int / 60 AS minutes
+      FROM multi_account_mail mail JOIN "user" u ON u.id = mail.subject
+      WHERE u.email = $1 AND kind = 'signup-code' ORDER BY code_issued_at DESC
+    `, [email]);
+  const ageCode = (id: string, expired = false) => db.query(`
+    UPDATE multi_account_mail SET code_issued_at = now() - interval '61 seconds',
+      expires_at = CASE WHEN $2 THEN now() - interval '1 second' ELSE expires_at END WHERE id = $1
+  `, [id, expired]);
   const login = (email: string, password: string, client = "192.0.2.12") => call("sign-in/email", { email, password }, { client });
   const [first, second] = ["first+alias@example.com", "second@example.net"];
   assert.equal(stagingClientAddress("192.0.2.20, 192.0.2.21"), null);
@@ -102,16 +144,29 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   assert.equal(messages.length, 2);
   const proof = cookie(one, "__Host-acd-signup-proof");
   assert.ok(proof);
-  const token = linkToken(messages.find(m => m.to[0] === first)!, "verify");
-  const tokenTwo = linkToken(messages.find(m => m.to[0] === second)!, "verify");
-  const staleProof = await call("verify-email", { token: tokenTwo }, { cookie: proof });
+  assert.ok(one.headers.getSetCookie().some(header => header.includes("Secure; HttpOnly; SameSite=Lax; Path=/")));
+  const firstCode = codeFor(first);
+  const secondCode = codeFor(second);
+  const firstMail = (await signupMail(first)).rows[0];
+  assert.equal(firstMail.minutes, 10);
+  assert.match(firstMail.verification_digest, /^[a-zA-Z0-9_-]{43}$/);
+  assert.notEqual(firstMail.verification_digest, firstCode);
+  await assertInvalidCode(await verify(first, Number(firstCode), { cookie: proof }));
+  await assertInvalidCode(await verify(first, firstCode === "000000" ? "000001" : "000000", { cookie: proof }));
+  assert.equal((await signupMail(first)).rows[0].code_attempts, 1);
+  const staleProof = await verify(second, secondCode, { cookie: proof });
   assert.equal(staleProof.status, 409);
-  assert.equal((await call("verify-email", { token: tokenTwo, newPassword: "Fresh6" }, { second: true })).status, 200);
+  assert.deepEqual(await staleProof.json(), { code: "SIGNUP_PASSWORD_REQUIRED" });
+  assert.equal((await verify(second, secondCode, { second: true }, "short")).status, 409);
+  assert.equal((await verify(second, secondCode, { second: true }, "Fresh6")).status, 200);
   const raced = await Promise.all([
-    call("verify-email", { token }, { cookie: proof }),
-    call("verify-email", { token }, { cookie: proof, second: true }),
+    verify(first, firstCode, { cookie: proof }),
+    verify(first, firstCode, { cookie: proof, second: true }),
   ]);
   assert.deepEqual(raced.map(x => x.status).sort(), [200, 400]);
+  const verified = raced.find(x => x.ok)!;
+  assert.deepEqual(await verified.json(), { status: true });
+  assert.ok(verified.headers.getSetCookie().every(header => !header.startsWith("__Secure-acd_candidate.session_token")));
   assert.equal((await login(second, "First6")).status, 401);
 
   const [sessionOne, sessionTwo] = await Promise.all([login(first, "First6"), login(second, "Fresh6")]);
@@ -140,6 +195,91 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   assert.ok(await auth.withIdentity(new Headers({ cookie: cookieTwo }), async value => value));
   assert.equal((await login(first, "First6")).status, 401);
   assert.equal((await login(first, "Reset6")).status, 200);
+
+  await t.test("a pre-upgrade pending signup takes a fresh code and replaces its selected password", async () => {
+    const testClient = { client: "192.0.2.41" };
+    const oldProof = "__Host-acd-signup-proof=" + digest("signup-proof", legacyId);
+    await assertInvalidCode(await call("verify-email", { token: legacyToken }, { ...testClient, cookie: oldProof }));
+    assert.equal((await login(legacyEmail, "Legacy6")).status, 403);
+    const prior = messages.length;
+    assert.equal((await resend(legacyEmail, testClient)).status, 200);
+    assert.equal(messages.length, prior + 1);
+    const code = codeFor(legacyEmail);
+    const reused = await signUp(legacyEmail, testClient);
+    assert.equal(reused.status, 200);
+    assert.equal(messages.length, prior + 1);
+    const newProof = cookie(reused, "__Host-acd-signup-proof");
+    assert.ok(newProof);
+    assert.equal((await verify(legacyEmail, code, { ...testClient, cookie: newProof })).status, 409);
+    assert.equal((await verify(legacyEmail, code, { ...testClient, cookie: oldProof }, "Chosen")).status, 200);
+    await assertInvalidCode(await verify(legacyEmail, code, testClient));
+    const users = await db.query('SELECT id, "emailVerified" FROM "user" WHERE email = $1', [legacyEmail]);
+    assert.deepEqual(users.rows, [{ id: legacyId, emailVerified: true }]);
+    assert.equal((await db.query("SELECT consumed_at IS NOT NULL AS spent FROM multi_account_mail WHERE subject = $1 AND kind = 'verification'", [legacyId])).rows[0].spent, true);
+    assert.equal((await login(legacyEmail, "Legacy6")).status, 401);
+    assert.equal((await login(legacyEmail, "Chosen")).status, 200);
+    const verifiedResend = await resend(legacyEmail, testClient);
+    const unknownResend = await resend("unregistered-otp@example.org", testClient);
+    assert.equal(verifiedResend.status, 200);
+    assert.equal(unknownResend.status, 200);
+    assert.deepEqual(await verifiedResend.json(), await unknownResend.json());
+    assert.equal(messages.length, prior + 1);
+  });
+
+  await t.test("cooldown, expiry, old-code invalidation and leading zeros", async () => {
+    const email = "expiry@example.org";
+    const opts = { client: "192.0.2.42", cookie: cookie(await signUp(email, { client: "192.0.2.42" }), "__Host-acd-signup-proof") };
+    assert.ok(opts.cookie);
+    const firstCode = codeFor(email);
+    const original = (await signupMail(email)).rows[0];
+    const prior = messages.length;
+    assert.equal((await resend(email, { ...opts, origin: "https://other.example.org" })).status, 403);
+    assert.equal((await resend(email, opts)).status, 200);
+    assert.equal(messages.length, prior);
+    await ageCode(original.id, true);
+    await assertInvalidCode(await verify(email, firstCode, opts));
+    assert.equal((await resend(email, { ...opts, second: true })).status, 200);
+    assert.equal(messages.length, prior + 1);
+    const fresh = codeFor(email);
+    assert.notEqual(fresh, firstCode);
+    await assertInvalidCode(await verify(email, firstCode, opts));
+    const replacement = (await signupMail(email)).rows[0];
+    const { rows: [subject] } = await db.query<{ id: string }>('SELECT id FROM "user" WHERE email = $1', [email]);
+    // A deterministic fixture avoids probabilistic coverage of the leading zero.
+    const leadingCode = firstCode === "012345" ? "012346" : "012345";
+    await db.query("UPDATE multi_account_mail SET verification_digest = $2 WHERE id = $1", [
+      replacement.id, digest("signup-code", `${subject.id}\0${replacement.id}\0${leadingCode}`),
+    ]);
+    await assertInvalidCode(await verify(email, Number(leadingCode), opts));
+    assert.equal((await verify(email, leadingCode, opts)).status, 200);
+    await assertInvalidCode(await verify(email, leadingCode, opts));
+  });
+
+  await t.test("challenge, account and client limits are shared across replicas", async () => {
+    const email = "limit@example.org";
+    const client = "192.0.2.43";
+    const first = await signUp(email, { client });
+    const proof = cookie(first, "__Host-acd-signup-proof");
+    assert.ok(proof);
+    const code = codeFor(email);
+    const incorrect = code === "000000" ? "000001" : "000000";
+    const results = await Promise.all(Array.from({ length: 5 }, (_, i) =>
+      verify(email, incorrect, { client: `198.51.100.${i + 30}`, second: i % 2 === 0 })));
+    for (const result of results) await assertInvalidCode(result);
+    const limited = (await signupMail(email)).rows[0];
+    assert.equal(limited.code_attempts, 5);
+    assert.ok(limited.consumed_at);
+    await assertInvalidCode(await verify(email, code, { client, cookie: proof }));
+    for (let index = 0; index < 4; index++) {
+      await assertInvalidCode(await verify(email, incorrect, { client: `198.51.100.${index + 35}` }));
+    }
+    assert.equal((await verify(email, code, { client: "198.51.100.40", second: true })).status, 429);
+    const clientLimit = "192.0.2.44";
+    for (let index = 0; index < 25; index++) {
+      await assertInvalidCode(await verify(`unregistered-${index}@example.net`, incorrect, { client: clientLimit, second: index % 2 === 0 }));
+    }
+    assert.equal((await verify("unregistered-otp@example.net", incorrect, { client: clientLimit })).status, 429);
+  });
 
   await t.test("shared account and client throttles across replicas", async () => {
     for (let index = 0; index < 12; index++) {
