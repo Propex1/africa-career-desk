@@ -12,7 +12,12 @@ const errors = {
 
 const subscribe = () => () => {};
 
-export default function VerificationCode({ initialEmail = "", onChangeEmail }: { initialEmail?: string; onChangeEmail?: () => void }) {
+export default function VerificationCode({ initialEmail = "", signupPassword, onVerificationComplete, onChangeEmail }: {
+  initialEmail?: string;
+  signupPassword?: string;
+  onVerificationComplete?: () => void;
+  onChangeEmail?: () => void;
+}) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const input = useRef<HTMLInputElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
@@ -55,6 +60,27 @@ export default function VerificationCode({ initialEmail = "", onChangeEmail }: {
     return () => window.clearInterval(timer);
   }, [initialEmail, retryAt]);
 
+  async function continueOnboarding(authenticated: boolean, password: string | undefined) {
+    try {
+      if (!authenticated && password) {
+        const login = await fetch("/api/auth/sign-in/email/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email.trim(), password, rememberMe: false }),
+        });
+        if (!login.ok) return false;
+      }
+      const session = await fetch("/account/session/", { cache: "no-store" });
+      if (!session.ok) return false;
+      const { state } = await session.json();
+      if (state !== "setup" && state !== "candidate") return false;
+      window.location.replace("/account/profile/");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function request(action: "verify" | "resend") {
     if (inFlight.current || (action === "resend" && seconds > 0)) return;
     setMessage("");
@@ -72,7 +98,7 @@ export default function VerificationCode({ initialEmail = "", onChangeEmail }: {
       input.current?.focus();
       return;
     }
-    const newPassword = passwordInput.current?.value;
+    const newPassword = signupPassword || passwordInput.current?.value;
     if (action === "verify" && needsPassword &&
       (!newPassword || newPassword.length < CANDIDATE_PASSWORD_MIN_LENGTH || newPassword.length > CANDIDATE_PASSWORD_MAX_LENGTH)) {
       setPasswordError(`Use ${CANDIDATE_PASSWORD_MIN_LENGTH} to ${CANDIDATE_PASSWORD_MAX_LENGTH} characters.`);
@@ -92,8 +118,11 @@ export default function VerificationCode({ initialEmail = "", onChangeEmail }: {
       const result = await response.json().catch(() => null);
       if (response.ok && result?.status === true) {
         setCode("");
-        if (action === "verify") setVerified(true);
-        else {
+        if (action === "verify") {
+          if (passwordInput.current) passwordInput.current.value = "";
+          onVerificationComplete?.();
+          if (!await continueOnboarding(result.authenticated === true, newPassword)) setVerified(true);
+        } else {
           setNeedsPassword(false);
           setRetryAt(Date.now() + 60_000);
           setSeconds(60);
@@ -103,8 +132,11 @@ export default function VerificationCode({ initialEmail = "", onChangeEmail }: {
       } else if (response.status === 429) {
         setMessage(errors.limited);
       } else if (action === "verify" && response.status === 409 && result?.code === "SIGNUP_PASSWORD_REQUIRED") {
-        setNeedsPassword(true);
-        passwordInput.current?.focus();
+        if (signupPassword) setMessage(errors.unavailable);
+        else {
+          setNeedsPassword(true);
+          passwordInput.current?.focus();
+        }
       } else if (action === "verify" && response.status === 400 && result?.code === "INVALID_CODE") {
         setCodeError(errors.invalid);
         input.current?.focus();
@@ -126,10 +158,10 @@ export default function VerificationCode({ initialEmail = "", onChangeEmail }: {
   }
 
   return <div className="candidate-entry-inner">
-    <p className="candidate-entry-step candidate-entry-step-two"><span aria-hidden="true"><i /><i /><i /></span>Step 2 of 3</p>
+    <p className="candidate-entry-step"><span aria-hidden="true"><i /><i /><i /></span>Step 1 of 3</p>
     <h1 ref={heading} tabIndex={-1}>{verified ? "Email verified" : "Verify your email"}</h1>
     {verified ? <>
-      <p>Log in to continue setting up your profile and job preferences.</p>
+      <p>Your email is verified. We couldn’t start a session. Log in to continue setting up your job preferences.</p>
       <p className="candidate-entry-alt"><Link href="/account/start/?mode=login">Continue to log in</Link></p>
     </> : <>
       <p id="entry-code-guidance">Look for a six-digit verification code in {initialEmail ? <>the inbox for <strong className="break-all">{initialEmail}</strong></> : "your inbox"}.</p>

@@ -29,6 +29,7 @@ export default function AccountEntry({ flow, token, ownerEmailMode, multiAccount
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [message, setMessage] = useState("");
   const [sentTo, setSentTo] = useState("");
+  const [signupPassword, setSignupPassword] = useState("");
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const signup = flow === "signup";
@@ -132,6 +133,7 @@ export default function AccountEntry({ flow, token, ownerEmailMode, multiAccount
         return;
       }
       if (signup || recover) {
+        if (signup && multiAccountMode) setSignupPassword(password);
         setSentTo(email);
         return;
       }
@@ -158,7 +160,9 @@ export default function AccountEntry({ flow, token, ownerEmailMode, multiAccount
     return errors[field] && <p className="candidate-entry-error" id={`entry-${field}-error`}>{errors[field]}</p>;
   }
 
-  if (sentTo && signup && multiAccountMode) return <VerificationCode initialEmail={sentTo} onChangeEmail={() => setSentTo("")} />;
+  if (sentTo && signup && multiAccountMode) return <VerificationCode initialEmail={sentTo}
+    signupPassword={signupPassword} onVerificationComplete={() => setSignupPassword("")}
+    onChangeEmail={() => { setSignupPassword(""); setSentTo(""); }} />;
 
   if (sentTo) return <div className="candidate-entry-inner">
     <h1>Check your inbox</h1>
@@ -212,7 +216,7 @@ export default function AccountEntry({ flow, token, ownerEmailMode, multiAccount
     <p className="candidate-entry-alt">{signup ? <>Already have an account? <Link href={`${entry}?mode=login`}>Log in</Link></>
       : login ? <>New to Africa Career Desk? <Link href={`${entry}?mode=signup`}>Create a free account</Link></>
       : <Link href={`${entry}?mode=login`}>Back to log in</Link>}</p>
-    {multiAccountMode && signup && <p className="candidate-entry-alt"><Link href={`${entry}?mode=verify`}>Already have a verification code?</Link></p>}
+    {multiAccountMode && (signup || login) && <p className="candidate-entry-alt"><Link href={`${entry}?mode=verify`}>Already have a verification code?</Link></p>}
     {reset && <p className="candidate-entry-alt"><Link href={`${entry}?mode=recover`}>Request a new reset link</Link></p>}
   </div>;
 }

@@ -86,7 +86,6 @@
 }
 @media (prefers-reduced-motion: reduce) { .candidate-entry-panel > div { animation: none; } }
 
-.candidate-entry-step-two i:nth-child(2) { background: var(--color-acd-green); }
 .candidate-entry-code {
   font-variant-numeric: tabular-nums;
   letter-spacing: .35em;
