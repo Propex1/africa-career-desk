@@ -67,10 +67,7 @@ export function previewCandidateAuth(input: {
   const service = candidateCredentialAuth({
     ...input,
     async deliver({ kind, to, url }) {
-      if (multi) {
-        if (kind === "reset") await multi.deliverReset(to, url);
-        return;
-      }
+      if (multi) return;
       if (ownerDelivery) return ownerDelivery({ kind, to, url });
       await input.authDatabase.query(
         "INSERT INTO acd_preview_mail.auth_outbox (kind, recipient, entry_url) VALUES ($1, $2, $3)", [kind, to, url],

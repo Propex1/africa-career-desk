@@ -7,7 +7,7 @@ const reply = (data: unknown, status = 200) => Response.json(data, {
 
 export async function POST(request: Request, { params }: { params: Promise<{ operation: string }> }) {
   const { operation } = await params;
-  if (!["preferences", "profile", "match-count", "my-jobs", "sign-out", "opt-out"].includes(operation)) return reply({}, 404);
+  if (!["preferences", "profile", "onboarding-complete", "match-count", "my-jobs", "sign-out", "opt-out"].includes(operation)) return reply({}, 404);
   const service = await candidateSessionService();
   if (!service) return reply({}, 404);
   if (request.headers.get("origin") !== candidateActionOrigin()) return reply({}, 403);
@@ -35,6 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ ope
     const text = await request.text();
     if (text.length > 12_000) return reply({}, 400);
     input = JSON.parse(text);
+    if (!input || typeof input !== "object" || Array.isArray(input)) return reply({}, 400);
   } catch {
     return reply({}, 400);
   }

@@ -24,6 +24,7 @@ export async function candidateHttpAction(candidate: ReturnType<typeof postgresC
     case "GET candidate/settings": return candidate.getSettings();
     case "PUT candidate/settings": return candidate.updateSettings(await json() as unknown as CandidateSettings);
     case "PUT candidate/profile": return candidate.updateProfile(await json());
+    case "PUT candidate/onboarding-complete": return candidate.completeOnboarding(await json());
     case "PUT candidate/preferences": return candidate.updatePreferences(await json());
     case "GET candidate/for-you": return candidate.forYou();
     case "GET candidate/jobs-board": return candidate.jobsBoard();

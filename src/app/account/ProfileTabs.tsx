@@ -15,7 +15,7 @@ const fields = [
 const inputClass = "mt-1 block min-h-11 w-full rounded-lg border border-acd-control bg-white px-3";
 const primary = "min-h-11 rounded-[10px] bg-acd-green px-4 font-semibold text-white disabled:opacity-50";
 
-function PersonalInformation({ profile, onboarding = false }: { profile: Profile; onboarding?: boolean }) {
+function PersonalInformation({ profile, onboarding = false, persistCompletion = false }: { profile: Profile; onboarding?: boolean; persistCompletion?: boolean }) {
   const [draft, setDraft] = useState<Profile>(profile);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -24,13 +24,18 @@ function PersonalInformation({ profile, onboarding = false }: { profile: Profile
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await update(false);
+  }
+
+  async function update(skip: boolean) {
+    if (busy) return;
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/account/action/profile/", {
+      const response = await fetch(persistCompletion ? "/account/action/onboarding-complete/" : "/account/action/profile/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
+        body: JSON.stringify(persistCompletion ? skip ? {} : { profile: draft } : draft),
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error();
@@ -62,7 +67,10 @@ function PersonalInformation({ profile, onboarding = false }: { profile: Profile
     </fieldset>)}
     <p className="text-sm text-acd-muted">Your professional details are private and never shown to employers.</p>
     <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-acd-border pt-3">
-      {onboarding ? <Link className="inline-flex min-h-11 items-center px-3 font-semibold text-acd-green" href="/" onNavigate={event => {
+      {onboarding ? persistCompletion
+        ? <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green"
+            onClick={() => void update(true)}>Skip for now</button>
+        : <Link className="inline-flex min-h-11 items-center px-3 font-semibold text-acd-green" href="/" onNavigate={event => {
         const destination = candidateDestination();
         if (destination !== "/") {
           event.preventDefault();

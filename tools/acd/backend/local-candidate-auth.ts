@@ -8,6 +8,8 @@ import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentit
 import { previewCandidateMailbox } from "./preview-owner-mail.ts";
 
 const basePath = "/api/auth";
+const shortSessionSeconds = 12 * 60 * 60;
+const rememberedSessionSeconds = 30 * 24 * 60 * 60;
 const postRoutes = new Set([
   "/sign-up/email", "/sign-in/email", "/send-verification-email", "/request-password-reset", "/reset-password",
   "/change-password", "/change-email", "/update-user", "/delete-user", "/sign-out",
@@ -67,7 +69,14 @@ export function candidateCredentialAuth(input: CandidateAuthInput, options: Cand
     trustedOrigins: [input.origin],
     logger: { disabled: true },
     telemetry: { enabled: false },
-    session: { cookieCache: { enabled: false }, expiresIn: 60 * 60 * 12, disableSessionRefresh: true },
+    session: { cookieCache: { enabled: false },
+      expiresIn: options.multiAccount ? rememberedSessionSeconds : shortSessionSeconds, disableSessionRefresh: true },
+    databaseHooks: options.multiAccount ? {
+      session: { create: { async before(session, context) {
+        if (context?.path === "/sign-in/email" && context.body?.rememberMe === true) return;
+        return { data: { ...session, expiresAt: new Date(session.createdAt.getTime() + shortSessionSeconds * 1000) } };
+      } } },
+    } : undefined,
     rateLimit: { enabled: !options.multiAccount, storage: options.rateLimitStorage, customRules: options.ownerEmail ? {
       "/send-verification-email": { window: 1800, max: 1 },
       "/request-password-reset": { window: 1800, max: 1 },

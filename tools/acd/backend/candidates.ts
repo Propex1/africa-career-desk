@@ -53,7 +53,12 @@ type PreferencesRow = {
   experience: string[];
   alerts: CandidateAlertChoice;
 };
-type Account = PreferencesRow & { id: string; profile: CandidateProfile; contact_email: string | null };
+type Account = PreferencesRow & {
+  id: string;
+  profile: CandidateProfile;
+  contact_email: string | null;
+  onboarding_about_pending: boolean;
+};
 const careerInterests: string[] = CAREER_AREAS.map(area => area.id);
 const careerSelections = CAREER_FILTER_OPTIONS.filter(id => id !== "unclassified");
 const experiences = JOB_EXPERIENCE_BUCKETS;
@@ -127,6 +132,7 @@ const savedPreferences = (row: PreferencesRow): CandidatePreferences => ({
 const settings = (row: Account) => ({
   candidateId: row.id, profile: row.profile, verifiedEmail: row.contact_email,
   preferences: savedPreferences(row),
+  onboardingAboutPending: row.onboarding_about_pending,
 });
 
 async function catalogue(db: QueryClient, expectedSnapshot?: string) {
@@ -161,7 +167,7 @@ async function requireRecoveryReady(db: QueryClient) {
 
 async function account(db: QueryClient, lock = false): Promise<Account> {
   const { rows: [row] } = await db.query<Account>(`
-    SELECT id, profile, contact_email, career_interests, countries, experience, alerts
+    SELECT id, profile, contact_email, career_interests, countries, experience, alerts, onboarding_about_pending
     FROM acd.candidate_accounts${lock ? " FOR UPDATE" : ""}
   `);
   if (!row) throw new CandidateError("not-found", "Candidate account not found");
@@ -280,7 +286,8 @@ export function postgresCandidateService(pool: Pool, {
         if (deletion) {
           const parts = typeof challenge === "string" ? /^(\d{10,15})\.([a-f\d]{64})$/.exec(challenge) : null;
           const issued = Number(parts?.[1]);
-          if (!parts || issued >= identity.authenticatedAt.getTime() || now.getTime() - issued > challengeAge
+          if (now.getTime() - identity.authenticatedAt.getTime() > authAge || !parts
+            || issued >= identity.authenticatedAt.getTime() || now.getTime() - issued > challengeAge
             || !timingSafeEqual(Buffer.from(parts[2], "hex"), challengeSignature(key, deletion, issued))) {
             throw new CandidateError("reauthenticate", "Obtain a new registration challenge and authenticate again");
           }
@@ -288,13 +295,14 @@ export function postgresCandidateService(pool: Pool, {
         const { profile, preferences } = settingsInput(input, CANDIDATE_COUNTRIES, now.getUTCFullYear());
         const { rows: [row] } = await db.query<Account>(`
           INSERT INTO acd.candidate_accounts
-            (identity_key, identity_since, contact_email, profile, career_interests, countries, experience, alerts, opted_in_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8='off' THEN NULL ELSE clock_timestamp() END)
+            (identity_key, identity_since, contact_email, profile, career_interests, countries, experience, alerts,
+              opted_in_at, onboarding_about_pending)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8='off' THEN NULL ELSE clock_timestamp() END, true)
           ON CONFLICT (identity_key) DO NOTHING RETURNING *
         `, [key, identity.authenticatedAt.toISOString(), email(identity.verifiedEmail, preferences.alerts), profile,
           preferences.careerInterests, preferences.countries, preferences.experience, preferences.alerts]);
         return settings(row ?? await account(db));
-      }, "recent-auth");
+      });
     },
     async getSettings() {
       return withIdentity(async db => settings(await account(db)));
@@ -310,6 +318,18 @@ export function postgresCandidateService(pool: Pool, {
         const current = await account(db, true);
         const { rows: [updated] } = await db.query<Account>("UPDATE acd.candidate_accounts SET profile=$2 WHERE id=$1 RETURNING *",
           [current.id, profileInput(input, now.getUTCFullYear())]);
+        return settings(updated);
+      });
+    },
+    async completeOnboarding(input: Record<string, unknown>) {
+      if (Object.keys(input).some(key => key !== "profile")) throw new CandidateError("invalid", "Invalid onboarding fields");
+      return withIdentity(async (db, _identity, _key, now) => {
+        const current = await account(db, true);
+        if (!current.onboarding_about_pending) return settings(current);
+        const profile = input.profile === undefined ? current.profile : profileInput(input.profile, now.getUTCFullYear());
+        const { rows: [updated] } = await db.query<Account>(`
+          UPDATE acd.candidate_accounts SET profile=$2, onboarding_about_pending=false WHERE id=$1 RETURNING *
+        `, [current.id, profile]);
         return settings(updated);
       });
     },

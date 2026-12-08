@@ -12,7 +12,10 @@ export async function GET() {
     const service = await candidateSessionService();
     if (!service) return response({ state: "guest" });
     const settings = await service("candidate/settings");
-    if (settings.ok) return response({ state: "candidate" });
+    if (settings.ok) {
+      const account = await settings.json() as { onboardingAboutPending?: boolean };
+      return response({ state: "candidate", onboardingAboutPending: account.onboardingAboutPending === true });
+    }
     if (settings.status === 404) return response({ state: "setup" });
     if (settings.status === 401) return response({ state: "guest" });
     return response({}, 503);

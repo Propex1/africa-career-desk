@@ -92,3 +92,22 @@
 }
 .candidate-entry-resend { color: var(--color-acd-green); font-weight: 600; text-decoration: underline; }
 .candidate-entry-resend:disabled { color: var(--color-acd-muted); text-decoration: none; }
+
+.candidate-entry-remember {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin-block: .75rem;
+}
+
+.candidate-entry-duplicate {
+  width: min(26rem, calc(100% - 2rem));
+  margin: auto;
+  padding: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+}
+
+.candidate-entry-duplicate::backdrop {
+  background: rgb(8 23 40 / 55%);
+}

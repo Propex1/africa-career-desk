@@ -154,6 +154,7 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
       sort: "curated", limit: 100 }, context)).items.some(item => item.opportunity.id === original.id));
     await assert.rejects(guest.getSettings(), { code: "unauthenticated" });
     await assert.rejects(a.getSettings(), { code: "not-found" });
+    await assert.rejects(a.completeOnboarding({}), { code: "not-found" });
     const choices = await a.preferenceOptions();
     assert.equal(choices.careerInterests.length, 7);
     assert.ok(choices.countries.includes("Kenya") && choices.countries.includes("Morocco"));
@@ -175,6 +176,13 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     aliceId = account.candidateId;
     const other = await b.register({ ...prefs, profile: {} });
     bobId = other.candidateId;
+    assert.equal(account.onboardingAboutPending, true);
+    assert.equal((await a.getSettings()).onboardingAboutPending, true);
+    assert.equal((await b.completeOnboarding({})).onboardingAboutPending, false);
+    const completed = await a.completeOnboarding({ profile: prefs.profile });
+    assert.equal(completed.onboardingAboutPending, false);
+    assert.deepEqual(completed.profile, prefs.profile);
+    assert.deepEqual(await a.completeOnboarding({ profile: {} }), completed);
     assert.notEqual(aliceId, bobId, "Shared contact data is never an account identifier");
     assert.deepEqual((await b.getSettings()).profile, {});
     assert.deepEqual((await a.getSettings()).profile, prefs.profile);

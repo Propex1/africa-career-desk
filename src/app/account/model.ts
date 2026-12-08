@@ -22,4 +22,4 @@ export type Profile = {
   graduationYear?: number;
 };
 
-export type Settings = { preferences: Preferences; profile: Profile };
+export type Settings = { preferences: Preferences; profile: Profile; onboardingAboutPending?: boolean };

@@ -6,7 +6,7 @@ import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentit
 import { candidateErrorStatus, candidateHttpAction } from "../../tools/acd/backend/candidate-http";
 import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd/backend/preview-candidate-auth";
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
-import { signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
+import { resetGrantCookie, signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
 import { classifiedPreviewEnabled, previewSnapshotJobs } from "./preview-job-visibility";
 
 type PreviewConfig = NonNullable<ReturnType<typeof previewPostgresConfig>>;
@@ -45,8 +45,9 @@ async function connect(config: PreviewConfig) {
       identity.query<{ role: string; schema: string; mail_ready: boolean }>(
         `SELECT current_user AS role, current_schema() AS schema,
           to_regclass('multi_account_budget') IS NOT NULL AND (
-            SELECT count(*) = 3 FROM pg_attribute WHERE attrelid = to_regclass('multi_account_mail')
-              AND attname IN ('code_issued_at', 'signup_proof_digest', 'code_attempts') AND NOT attisdropped
+            SELECT count(*) = 5 FROM pg_attribute WHERE attrelid = to_regclass('multi_account_mail')
+              AND attname IN ('code_issued_at', 'signup_proof_digest', 'code_attempts',
+                'reset_grant_digest', 'reset_grant_expires_at') AND NOT attisdropped
           ) AS mail_ready`,
       ),
       candidate.query<{ role: string; ready: boolean }>("SELECT current_user AS role, acd.candidate_privacy_ready() AND EXISTS(SELECT 1 FROM acd.public_snapshot) AS ready"),
@@ -75,7 +76,7 @@ async function previewRequest(method: string, allowExternalEntryNavigation = fal
   const requestHeaders = new Headers();
   const cookies = (incoming.get("cookie") ?? "").split(";").map(value => value.trim())
     .filter(value => value.length <= 4096 && (value.startsWith(cookiePrefix)
-      || (config.multiMail && value.startsWith(signupProofCookie + "="))));
+      || (config.multiMail && (value.startsWith(signupProofCookie + "=") || value.startsWith(resetGrantCookie + "=")))));
   if (cookies.length) requestHeaders.set("cookie", cookies.join("; "));
   const origin = incoming.get("origin");
   if (origin) requestHeaders.set("origin", origin);

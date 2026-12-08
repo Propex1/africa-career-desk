@@ -12,12 +12,15 @@ const errors = {
 
 const subscribe = () => () => {};
 
-export default function VerificationCode({ initialEmail = "", signupPassword, onVerificationComplete, onChangeEmail }: {
+export default function VerificationCode({ initialEmail = "", signupPassword, onVerificationComplete, onChangeEmail, onRecoveryVerified, onRecover }: {
   initialEmail?: string;
   signupPassword?: string;
   onVerificationComplete?: () => void;
   onChangeEmail?: () => void;
+  onRecoveryVerified?: () => void;
+  onRecover?: (email: string) => void;
 }) {
+  const recovery = Boolean(onRecoveryVerified);
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const input = useRef<HTMLInputElement>(null);
   const addressInput = useRef<HTMLInputElement>(null);
@@ -109,16 +112,22 @@ export default function VerificationCode({ initialEmail = "", signupPassword, on
     inFlight.current = true;
     setBusy(action);
     try {
-      const operation = action === "verify" ? "verify-email" : "resend-signup-code";
+      const operation = recovery
+        ? action === "verify" ? "verify-password-reset-code" : "request-password-reset"
+        : action === "verify" ? "verify-email" : "resend-signup-code";
       const response = await fetch(`/api/auth/${operation}/`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action === "verify" ? { email: email.trim(), code, newPassword } : { email: email.trim() }),
+        body: JSON.stringify(action === "verify" ? { email: email.trim(), code, ...(recovery ? {} : { newPassword }) } : { email: email.trim() }),
       });
       const result = await response.json().catch(() => null);
       if (response.ok && result?.status === true) {
         setCode("");
         if (action === "verify") {
+          if (onRecoveryVerified) {
+            onRecoveryVerified();
+            return;
+          }
           if (passwordInput.current) passwordInput.current.value = "";
           onVerificationComplete?.();
           if (!await continueOnboarding(result.authenticated === true, newPassword)) setVerified(true);
@@ -158,13 +167,13 @@ export default function VerificationCode({ initialEmail = "", signupPassword, on
   }
 
   return <div className="candidate-entry-inner">
-    <p className="candidate-entry-step"><span aria-hidden="true"><i /><i /><i /></span>Step 1 of 3</p>
-    <h1 ref={heading} tabIndex={-1}>{verified ? "Email verified" : "Verify your email"}</h1>
+    {!recovery && <p className="candidate-entry-step"><span aria-hidden="true"><i /><i /><i /></span>Step 1 of 3</p>}
+    <h1 ref={heading} tabIndex={-1}>{verified ? "Email verified" : recovery ? "Enter your recovery code" : "Verify your email"}</h1>
     {verified ? <>
       <p>Your email is verified. We couldn’t start a session. Log in to continue setting up your job preferences.</p>
       <p className="candidate-entry-alt"><Link href="/account/start/?mode=login">Continue to log in</Link></p>
     </> : <>
-      <p id="entry-code-guidance">Look for a six-digit verification code in {initialEmail ? <>the inbox for <strong className="break-all">{initialEmail}</strong></> : "your inbox"}.</p>
+      <p id="entry-code-guidance">{recovery ? "If an account can be recovered, look for a six-digit code in" : "Look for a six-digit verification code in"} {initialEmail ? <>the inbox for <strong className="break-all">{initialEmail}</strong></> : "your inbox"}. Check your spam folder if needed.</p>
       <form method="post" noValidate onSubmit={submit} aria-busy={Boolean(busy)}>
         {!initialEmail && <div className="candidate-entry-field">
           <label htmlFor="verification-email">Email address</label>
@@ -179,7 +188,7 @@ export default function VerificationCode({ initialEmail = "", signupPassword, on
           {emailError && <p id="verification-email-error" className="candidate-entry-error" role="alert">{emailError}</p>}
         </div>}
         <div className="candidate-entry-field">
-          <label htmlFor="entry-code">Verification code</label>
+          <label htmlFor="entry-code">{recovery ? "Recovery code" : "Verification code"}</label>
           <input id="entry-code" ref={input} name="code" type="text" inputMode="numeric"
             autoComplete="one-time-code" pattern="[0-9]{6}" required spellCheck={false}
             readOnly={Boolean(busy)} className="candidate-entry-code"
@@ -200,7 +209,7 @@ export default function VerificationCode({ initialEmail = "", signupPassword, on
           {passwordError && <p id="verification-password-error" className="candidate-entry-error" role="alert">{passwordError}</p>}
         </div>}
         <button type="submit" className="candidate-entry-submit" disabled={!hydrated || Boolean(busy)}>
-          {busy === "verify" ? "Verifying…" : "Verify email"}
+          {busy === "verify" ? "Verifying…" : recovery ? "Verify recovery code" : "Verify email"}
         </button>
       </form>
       <p className="candidate-entry-alt">
@@ -212,8 +221,14 @@ export default function VerificationCode({ initialEmail = "", signupPassword, on
       </p>
       {message && <p className="candidate-entry-summary" role="alert">{message}</p>}
       {notice && <p role="status">{notice}</p>}
+      {!recovery && <p className="candidate-entry-alt">
+        Already have an account? <Link href="/account/start/?mode=login">Log in</Link>
+        {" or "}{onRecover
+          ? <button type="button" className="candidate-entry-resend" disabled={Boolean(busy)} onClick={() => onRecover(email)}>reset your password</button>
+          : <Link href="/account/start/?mode=recover">reset your password</Link>}.
+      </p>}
       <p className="candidate-entry-alt">{onChangeEmail
-        ? <button type="button" className="candidate-entry-resend" disabled={Boolean(busy)} onClick={onChangeEmail}>Use a different email address</button>
+        ? <button type="button" className="candidate-entry-resend" disabled={Boolean(busy)} onClick={onChangeEmail}>{recovery ? "Change email address" : "Use a different email address"}</button>
         : <Link href="/account/start/?mode=signup">Back to sign up</Link>}</p>
     </>}
   </div>;

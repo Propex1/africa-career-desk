@@ -31,11 +31,11 @@ export default async function CandidatePage({ params, searchParams }: { params: 
         if (!options.ok || (!settings.ok && settings.status !== 404)) throw new Error();
         const saved = settings.ok ? await settings.json() as Settings : null;
         const query = await searchParams;
-        if (saved && query.onboarding === "about") return <>
+        if (saved && (saved.onboardingAboutPending ?? query.onboarding === "about")) return <>
           <p className="mb-1 text-sm font-semibold text-acd-green">Step 3 of 3 · About you</p>
           <h2 className="mb-2 font-serif text-3xl">Tell us a little about yourself.</h2>
           <p className="mb-4 text-acd-muted">Optional. Answer any, all or none, and edit it later in My Profile.</p>
-          <PersonalInformation profile={saved.profile} onboarding />
+          <PersonalInformation profile={saved.profile} onboarding persistCompletion={saved.onboardingAboutPending === true} />
         </>;
         return <>
           {!saved && <div className="mb-4">
