@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getJobBySlug, JOBS } from "@/data/opportunities";
+import { jobForDiscovery, jobsForDiscovery } from "@/lib/preview-job-visibility";
 import Link from "next/link";
 import LogoContainer from "@/components/LogoContainer";
 import BackButton from "@/components/BackButton";
@@ -20,23 +20,23 @@ interface Props {
 }
 
 export async function generateStaticParams() {
-  return JOBS.map((j) => ({ slug: j.slug }));
+  return jobsForDiscovery().map((j) => ({ slug: j.slug }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const job = getJobBySlug(slug);
+  const job = jobForDiscovery(slug);
   if (!job) return { title: "Role not found | Africa Career Desk", robots: NO_INDEX_ROBOTS };
   return jobPageMetadata(job);
 }
 
 export default async function JobDetailPage({ params }: Props) {
   const { slug } = await params;
-  const job = getJobBySlug(slug);
+  const job = jobForDiscovery(slug);
   if (!job) notFound();
   const categoryPages = getEnabledJobCategoriesForJob(job);
   const countryPages = getEnabledJobCountriesForJob(job);
-  const relatedJobs = getRelatedJobs(job, JOBS, 4);
+  const relatedJobs = getRelatedJobs(job, jobsForDiscovery(), 4);
   const needsVerification = job.lifecycleStatus === "needs_verification";
 
   const metaItems = [

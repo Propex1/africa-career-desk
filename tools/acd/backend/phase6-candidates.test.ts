@@ -201,6 +201,15 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     assert.deepEqual(await previewService.matchCount(prefs.preferences), { ...preview, count: preview.count + 1 });
     assert.equal((await reader.getById(unclassified.id, context))?.classification, null);
     assert.deepEqual(await a.forYou(), feed);
+    const hidden = postgresCandidateService(candidatePool, {
+      resolveIdentity: async () => bob, identityKey, clock: () => now,
+      previewCareerOverlay: jobs => jobs.filter(job => job.id !== original.id),
+    });
+    await assert.rejects(hidden.setMyJob(original.id, ownJobs, randomUUID()), { code: "not-found" });
+    await b.setMyJob(original.id, ownJobs, randomUUID());
+    assert.deepEqual(await hidden.myJobs(), [{ opportunityId: original.id, ...ownJobs, opportunity: null }]);
+    await hidden.setMyJob(original.id, { saved: false, applied: false, archived: false }, randomUUID());
+    assert.deepEqual(await b.myJobs(), []);
     assert.equal((await a.matchCount({ ...prefs.preferences, countries: ["Comoros"] })).count, 0);
     assert.deepEqual((await a.getSettings()).preferences, account.preferences);
     await transaction(candidatePool, async db => {

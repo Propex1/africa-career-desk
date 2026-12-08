@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import BeehiivNewsletterSection from "@/components/BeehiivNewsletterSection";
-import { JOBS } from "@/data/opportunities";
+import { jobsForDiscovery } from "@/lib/preview-job-visibility";
 import { canonicalPath } from "@/lib/seo";
 
 export const metadata: Metadata = {
@@ -33,11 +33,12 @@ const AUDIENCES = [
   ["Global & diaspora talent", "Professionals seeking to work in Africa or move into Africa-focused mandates."],
 ] as const;
 
+const discoveryJobs = jobsForDiscovery();
 const PLATFORM_METRICS = [
-  { value: JOBS.length, label: "Live roles" },
-  { value: new Set(JOBS.map((job) => job.company)).size, label: "Employers" },
-  { value: new Set(JOBS.flatMap((job) => (job.country ? [job.country] : []))).size, label: "Countries" },
-  { value: new Set(JOBS.map((job) => job.roleType)).size, label: "Role categories" },
+  { value: discoveryJobs.length, label: "Live roles" },
+  { value: new Set(discoveryJobs.map((job) => job.company)).size, label: "Employers" },
+  { value: new Set(discoveryJobs.flatMap((job) => (job.country ? [job.country] : []))).size, label: "Countries" },
+  { value: new Set(discoveryJobs.map((job) => job.roleType)).size, label: "Role categories" },
 ];
 
 function ProofIcon({ type }: { type: "curated" | "reviewed" | "official" | "africa" }) {

@@ -359,7 +359,12 @@ export function postgresCandidateService(pool: Pool, {
           LEFT JOIN acd.public_jobs j USING (opportunity_id)
           WHERE m.candidate_id=$1 ORDER BY m.opportunity_id
         `, [id]);
-        return rows.map(row => ({ ...row, opportunity: row.opportunity && visibleOnBoard(row.opportunity, day(now)) ? row.opportunity : null }));
+        const mapped = previewCareerOverlay && new Map(previewCareerOverlay(rows.flatMap(row =>
+          row.opportunity ? [row.opportunity] : [])).map(job => [job.id, job]));
+        return rows.map(row => {
+          const job = mapped ? mapped.get(row.opportunityId) : row.opportunity;
+          return { ...row, opportunity: job && visibleOnBoard(job, day(now)) ? job : null };
+        });
       });
     },
     async setMyJob(opportunityId: string, state: MyJobState, requestKey: string) {
@@ -383,7 +388,8 @@ export function postgresCandidateService(pool: Pool, {
           SELECT EXISTS(SELECT FROM acd.candidate_jobs WHERE candidate_id=$1 AND opportunity_id=$2) AS tracked,
             (SELECT payload FROM acd.public_jobs WHERE opportunity_id=$2) AS payload
         `, [id, opportunityId]);
-        if (!job.tracked && (!job.payload || !visibleOnBoard(job.payload, day(now)))) {
+        const projected = job.payload && (!previewCareerOverlay || previewCareerOverlay([job.payload]).length > 0);
+        if (!job.tracked && (!job.payload || !projected || !visibleOnBoard(job.payload, day(now)))) {
           throw new CandidateError("not-found", "This opportunity is unavailable");
         }
         if (result.saved || result.applied) {

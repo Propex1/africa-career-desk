@@ -7,7 +7,7 @@ import { candidateErrorStatus, candidateHttpAction } from "../../tools/acd/backe
 import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd/backend/preview-candidate-auth";
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
 import { signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
-import { withCareerPreviewProposals } from "./career-preview";
+import { classifiedPreviewEnabled, previewSnapshotJobs } from "./preview-job-visibility";
 
 type PreviewConfig = NonNullable<ReturnType<typeof previewPostgresConfig>>;
 
@@ -140,7 +140,7 @@ export async function previewCandidateService() {
         const candidate = postgresCandidateService(pool, {
           identityKey: preview.config.identityKey,
           resolveIdentity: async () => identity,
-          previewCareerOverlay: process.env.ACD_CAREER_PREVIEW === "true" ? withCareerPreviewProposals : undefined,
+          previewCareerOverlay: classifiedPreviewEnabled() ? previewSnapshotJobs : undefined,
         });
         const result = await candidateHttpAction(candidate, method, path, async () => requestObject(body));
         return Response.json(result, { headers: cache });
