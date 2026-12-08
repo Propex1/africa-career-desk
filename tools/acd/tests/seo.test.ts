@@ -211,6 +211,6 @@ test("all existing public routes declare canonicals and sitemap uses live jobs o
   }
 
   const sitemapSource = readFileSync(new URL("sitemap.ts", appRoot), "utf8");
-  assert.match(sitemapSource, /buildSitemap\(JOBS\)/);
+  assert.match(sitemapSource, /buildSitemap\(jobsForDiscovery\(\)\)/);
   assert.doesNotMatch(sitemapSource, /OPPORTUNITIES/);
 });

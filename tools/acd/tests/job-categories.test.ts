@@ -166,7 +166,7 @@ test("category routes are static allowlist-only and contain no JobPosting schema
   const source = readFileSync(new URL("../../../src/app/jobs/category/[slug]/page.tsx", import.meta.url), "utf8");
   assert.match(source, /export const dynamicParams = false/);
   assert.match(source, /generateStaticParams[\s\S]*ENABLED_JOB_CATEGORY_PAGES/);
-  assert.match(source, /filterJobsForCategory\(JOBS, category\)/);
+  assert.match(source, /filterJobsForCategory\(jobsForDiscovery\(\), category\)/);
   assert.match(source, /All Jobs/);
   assert.doesNotMatch(source, /JobPostingJsonLd|createJobPostingJsonLd/);
 
