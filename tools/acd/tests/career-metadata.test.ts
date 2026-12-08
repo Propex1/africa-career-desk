@@ -5,11 +5,13 @@ import { MAINTENANCE_2026_12_05_FIELDS } from "../../../src/data/approved-mainte
 import { JOB_FUNCTIONS } from "../../../src/data/job-functions.ts";
 import { isClassificationMetadata, getApprovedCareerClassification } from "../../../src/lib/career-classification.ts";
 import { filterJobsForBoard, getJobFilterCounts } from "../../../src/lib/job-filters.ts";
+import { visibleOnBoard } from "../../../src/lib/job-freshness.ts";
 import { EMPTY_JOB_BOARD_FILTERS, parseJobBoardState, serializeJobBoardState } from "../../../src/lib/job-board-state.ts";
 import { withCareerPreviewProposals } from "../../../src/lib/career-preview.ts";
 import { publicModules } from "../lifecycle/public-data.mjs";
 import type { Opportunity } from "../../../src/types/index.ts";
 import drafts from "../../../src/data/career-classification-proposals.json" with { type: "json" };
+import boardProposals from "../../../src/lib/career-preview-board-proposals.json" with { type: "json" };
 import review from "../../../src/data/career-classification-review.json" with { type: "json" };
 import audit from "../../../docs/acd-v2-classification-audit-2026-11-28.json" with { type: "json" };
 import previousAudit from "../../../docs/acd-v2-classification-audit-2026-11-19.json" with { type: "json" };
@@ -96,16 +98,16 @@ test("revised finance scope preserves strategic finance and publication holds", 
   const records = publicModules().records as Opportunity[];
   const projected = withCareerPreviewProposals(records);
   assert.equal(projected.find(job => job.id === "DRAFT-c93d3acd7658")?.careerClassification?.subcategoryId, "strategic-finance-investments");
-  assert.equal(projected.find(job => job.id === "DRAFT-aa4d33a969b6")?.careerClassification, undefined);
+  assert.equal(projected.find(job => job.id === "DRAFT-aa4d33a969b6")?.careerClassification?.status, "proposed");
   for (const item of review) {
     assert.equal(item.publicationAction, "none");
     const before = records.find(job => job.id === item.id)!;
-    assert.strictEqual(projected.find(job => job.id === item.id), before);
+    if (item.id !== "DRAFT-aa4d33a969b6") assert.strictEqual(projected.find(job => job.id === item.id), before);
     assert.ok(item.reason.length > 40);
   }
 });
 
-test("Orange FP&A maps on its frozen evidence and a changed source invalidates the proposal", () => {
+test("Orange FP&A requires the matching historical or reviewed current source", () => {
   const id = "DRAFT-ac7c1fc547f6";
   const current = (publicModules().records as Opportunity[]).find(job => job.id === id);
   assert.ok(current);
@@ -124,15 +126,11 @@ test("Orange FP&A maps on its frozen evidence and a changed source invalidates t
 
   const revised = {
     ...historical,
-    sourceUrl: "https://careersfr-orange.icims.com/jobs/28470/business-performance-partner-%e2%80%93-lines-of-solution-orange-wholesale-intl/job",
+    sourceUrl: `${boardProposals[id].classification.sourceUrl}?revision=unreviewed`,
   };
   const [unmapped] = withCareerPreviewProposals([revised]);
   assert.strictEqual(unmapped, revised);
   assert.equal(filterJobsForBoard([unmapped], filters, "", true).length, 0);
-  if (current.sourceUrl !== historical.sourceUrl) {
-    assert.strictEqual(withCareerPreviewProposals([current])[0], current);
-  }
-
   const records = publicModules().records as Opportunity[];
   for (const orangeId of [id, "DRAFT-22fd3e5c8b1f"]) {
     const row = records.find(job => job.id === orangeId);
@@ -140,7 +138,9 @@ test("Orange FP&A maps on its frozen evidence and a changed source invalidates t
     assert.ok(row && official);
     assert.equal(row.sourceUrl, official);
     assert.equal(row.applyUrl, official);
-    assert.equal(withCareerPreviewProposals([row])[0].careerClassification, undefined);
+    const classification = withCareerPreviewProposals([row])[0].careerClassification;
+    if (orangeId === id) assert.deepEqual(classification, boardProposals[id].classification);
+    else assert.equal(classification, undefined);
   }
 });
 
@@ -196,17 +196,49 @@ test("broader finance scope, investment advice and ESG functions follow responsi
     ["DRAFT-c07abbd13795", "infrastructure-real-assets", "Impact & ESG"],
     ["DRAFT-542bfcbb7027", "institutional-sales-trading", "Trading"],
     ["DRAFT-adb4aab0efa4", "structuring-financial-engineering", "Structuring & Financial Engineering"],
+    ["DRAFT-aa4d33a969b6", "strategic-finance-investments", "Strategic Finance"],
   ]) {
     const result = filterJobsForBoard(jobs, { ...EMPTY_JOB_BOARD_FILTERS, career: [sub] }, fn, true);
     assert.ok(result.some(job => job.id === id), `${id} should be searchable by its specialist function`);
   }
-  for (const id of ["DRAFT-aa4d33a969b6", "DRAFT-69b14b6c42ef", "DRAFT-43904592e8cf", "DRAFT-b2b3e647c4a8"]) {
+  for (const id of ["DRAFT-69b14b6c42ef", "DRAFT-43904592e8cf", "DRAFT-b2b3e647c4a8"]) {
     assert.ok(filterJobsForBoard(jobs, { ...EMPTY_JOB_BOARD_FILTERS, career: ["unclassified"] }, "", true).some(job => job.id === id));
   }
   assert.equal(jobs.find(job => job.id === "ACD-0193")?.careerClassification?.subcategoryId, "private-equity-growth");
   assert.equal(jobs.find(job => job.id === "ACD-0231")?.careerClassification?.subcategoryId, "fund-investments-secondaries");
   assert.ok(filterJobsForBoard(jobs, EMPTY_JOB_BOARD_FILTERS, "climate", true).some(job => job.id === "DRAFT-c07abbd13795"));
   assert.ok(filterJobsForBoard(jobs, { ...EMPTY_JOB_BOARD_FILTERS, career: ["advisory-capital-mobilisation"] }, "blended finance", true).length > 0);
+});
+
+test("current board proposals cover eligible Jobs without changing canonical publication", () => {
+  const today = "2026-12-08";
+  const jobs = (publicModules().jobs as Opportunity[]).filter(job => visibleOnBoard(job, today));
+  const projected = withCareerPreviewProposals(jobs);
+  const exceptions = new Set([
+    "DRAFT-c5e4cf423769", // Payments product management
+    "DRAFT-ab70fe1b5687", // Accelerator business readiness
+    "DRAFT-8ef3f54f7385", // Natural-capital stakeholder engagement
+    "DRAFT-00fe1ab79fde", // Vendor-managed inventory sales
+    "DRAFT-22fd3e5c8b1f", // Satellite programme management
+    "DRAFT-2d7b2c277bb4", // Logistics PMO studies
+    "DRAFT-d7c9cc824e36", // Logistics product development
+  ]);
+  assert.deepEqual(projected.map(job => job.id), jobs.map(job => job.id));
+  for (const job of projected) {
+    if (job.careerClassification) assert.ok(isClassificationMetadata(job.careerClassification), job.id);
+    else assert.ok(exceptions.has(job.id), `Missing preview classification for ${job.id}`);
+  }
+  for (const [id, proposal] of Object.entries(boardProposals)) {
+    const source = jobs.find(job => job.id === id);
+    if (!source) continue;
+    assert.equal(source.careerClassification, undefined);
+    assert.equal(getApprovedCareerClassification(proposal.classification), undefined);
+    const filters = { ...EMPTY_JOB_BOARD_FILTERS, career: [proposal.classification.subcategoryId] };
+    assert.ok(filterJobsForBoard(projected, filters, "", true).some(job => job.id === id));
+    assert.ok(!filterJobsForBoard(projected, filters, "", false).some(job => job.id === id));
+    const revised = { ...source, responsibilities: [...source.responsibilities ?? [], "Unreviewed duties"] };
+    assert.strictEqual(withCareerPreviewProposals([revised])[0], revised);
+  }
 });
 
 
