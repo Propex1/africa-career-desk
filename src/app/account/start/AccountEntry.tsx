@@ -1,5 +1,6 @@
 "use client";
 
+import { setupDestination } from "../onboarding/paths";
 import Link from "next/link";
 import RecoveryPassword from "./RecoveryPassword";
 import VerificationCode from "./VerificationCode";
@@ -195,9 +196,9 @@ export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode,
       }
       const session = await fetch("/account/session/", { cache: "no-store" });
       if (!session.ok) throw new Error("Session check failed");
-      const { state, onboardingAboutPending } = await session.json();
+      const { state, next, onboardingAboutPending } = await session.json();
       if (state === "setup" || state === "candidate") {
-        window.location.assign(state === "setup" || onboardingAboutPending ? "/account/profile/" : candidateDestination());
+        window.location.assign(state === "setup" || onboardingAboutPending ? setupDestination(next) : candidateDestination());
       } else {
         setMessage("We couldn't verify your session. Try logging in again.");
       }

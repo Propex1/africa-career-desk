@@ -16,7 +16,7 @@ const inputClass = "mt-1 block min-h-11 w-full rounded-lg border border-acd-cont
 const primary = "min-h-11 rounded-[10px] bg-acd-green px-4 font-semibold text-white disabled:opacity-50";
 
 function PersonalInformation({ profile, onboarding = false, persistCompletion = false, onBack }: {
-  profile: Profile; onboarding?: boolean; persistCompletion?: boolean; onBack?: () => void;
+  profile: Profile; onboarding?: boolean; persistCompletion?: boolean; onBack?: (profile: Profile) => void;
 }) {
   const [draft, setDraft] = useState<Profile>(profile);
   const [busy, setBusy] = useState(false);
@@ -71,7 +71,7 @@ function PersonalInformation({ profile, onboarding = false, persistCompletion = 
     <p className="text-sm text-acd-muted">Your professional details are private and never shown to employers.</p>
     <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-acd-border pt-3">
       {onBack && <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green"
-        onClick={onBack}>Back to preferences</button>}
+        onClick={() => onBack(draft)}>Back to preferences</button>}
       {onboarding ? persistCompletion
         ? <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green"
             onClick={() => void update(true)}>Skip for now</button>

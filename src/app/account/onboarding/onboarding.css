@@ -1,11 +1,3 @@
-body:has(.candidate-onboarding) > :is(header, footer) {
-  display: none;
-}
-
 .candidate-onboarding {
   min-height: 100%;
-}
-
-.candidate-onboarding [hidden] {
-  display: none;
 }

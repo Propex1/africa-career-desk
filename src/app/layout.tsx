@@ -3,6 +3,7 @@ import "./fonts.css";
 import "./globals.css";
 import "./mobile-density.css";
 import "./jobs-preview.css";
+import PublicChrome from "./account/onboarding/PublicChrome";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import DemoBanner from "@/components/DemoBanner";
@@ -55,10 +56,12 @@ export default function RootLayout({
         <DemoBanner />
         <ReleaseFeatures value={features}>
           <NewsletterRehearsalProvider enabled={features.candidate && !newsletter && !ownerEmailPreview}>
-            <Header />
-            {newsletter && <NewsletterPromptProvider />}
+            <PublicChrome>
+              <Header />
+              {newsletter && <NewsletterPromptProvider />}
+            </PublicChrome>
             <main className="flex-1">{children}</main>
-            <Footer newsletter={newsletter} ownerEmailPreview={ownerEmailPreview} />
+            <PublicChrome><Footer newsletter={newsletter} ownerEmailPreview={ownerEmailPreview} /></PublicChrome>
           </NewsletterRehearsalProvider>
         </ReleaseFeatures>
       </body>

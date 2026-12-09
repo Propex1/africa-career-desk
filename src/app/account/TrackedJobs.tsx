@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { setupDestination } from "./onboarding/paths";
 import Link from "next/link";
 import { clearBookmark, pendingBookmark, rememberBookmark } from "./bookmark-intent";
 import type { Opportunity } from "@/types";
@@ -30,6 +31,7 @@ export function SaveOpportunity({ id, slug, title }: { id: string; slug: string;
   const attempt = useRef("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [access, setAccess] = useState<"guest" | "setup" | null>(null);
+  const [setupNext, setSetupNext] = useState<string>();
   const [returnFailed, setReturnFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -37,9 +39,12 @@ export function SaveOpportunity({ id, slug, title }: { id: string; slug: string;
     async function load() {
       const session = await fetch("/account/session/", { signal, cache: "no-store" });
       if (!session.ok) return;
-      const { state: sessionState } = await session.json();
+      const { state: sessionState, next } = await session.json();
       if (sessionState === "guest" || sessionState === "setup") {
-        if (!signal.aborted) setAccess(sessionState);
+        if (!signal.aborted) {
+          setAccess(sessionState);
+          if (sessionState === "setup") setSetupNext(setupDestination(next));
+        }
         return;
       }
       if (sessionState !== "candidate") return;
@@ -89,15 +94,15 @@ export function SaveOpportunity({ id, slug, title }: { id: string; slug: string;
         <button type="button" className={action} aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
       </div>
       <p className="my-4">{access === "setup"
-        ? "Set up your preferences to save this role to My Jobs."
+        ? "Finish setting up your account to save this role to My Jobs."
         : "Create a free account or log in to save this role to My Jobs."}</p>
       <div className="flex flex-wrap gap-2">
         {access === "guest" ? <>
         <Link href="/account/start/?mode=signup" className={action} onNavigate={withBookmark}>Create a free account</Link>
         <Link href="/account/start/?mode=login" className={action} onNavigate={withBookmark}>Log in</Link>
         </> : <button type="button" className={action} onClick={() => {
-          if (prepareBookmark()) window.location.assign("/account/profile/");
-        }}>Set up preferences</button>}
+          if (setupNext && prepareBookmark()) window.location.assign(setupNext);
+        }}>Continue setup</button>}
       </div>
       {returnFailed && <p role="alert">This browser couldn’t keep the bookmark. You can still save the role after setting up your account.</p>}
     </dialog>

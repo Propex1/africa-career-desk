@@ -1,6 +1,7 @@
 "use client";
 
 import { useContext, useEffect, useRef, useState } from "react";
+import { setupDestination } from "@/app/account/onboarding/paths";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -45,6 +46,7 @@ type Session = {
   state: "guest" | "setup" | "candidate";
   identity?: { name: string; email: string };
   savedCount: number;
+  setupNext?: string;
 };
 
 export default function Header() {
@@ -89,10 +91,10 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
       try {
         const response = await fetch("/account/session/", options);
         if (!response.ok || signal.aborted) return;
-        const { state } = await response.json();
+        const { state, next } = await response.json();
         if (state !== "guest" && state !== "setup" && state !== "candidate") return;
         let identity: Session["identity"];
-        if (state !== "guest" && !signal.aborted) {
+        if (state === "candidate" && !signal.aborted) {
           const session = await fetch("/api/auth/get-session/", options);
           if (session.ok) {
             const { user } = await session.json();
@@ -102,7 +104,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
           }
         }
         if (signal.aborted) return;
-        setAccount({ state, identity, savedCount: 0 });
+        setAccount({ state, identity, savedCount: 0, setupNext: state === "setup" ? setupDestination(next) : undefined });
         if (state === "candidate") {
           activeSession = signal;
           void refreshSavedCount();
@@ -130,13 +132,13 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
   }, [candidate]);
 
   const session = account?.state;
-  const signedIn = session === "candidate" || session === "setup";
+  const signedIn = session === "candidate";
   const identity = account?.identity;
   const savedCount = account?.savedCount ?? 0;
   const initials = identity?.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   const publicLinks = session === "candidate" ? NAV_LINKS.filter(link => link.href !== "/for-employers") : NAV_LINKS;
   const accountLinks = session === "candidate" ? CANDIDATE_LINKS
-    : session === "setup" ? CANDIDATE_LINKS.filter(link => link.href !== "/account/my-jobs")
+    : session === "setup" && account?.setupNext ? [{ label: "Continue setup", href: account.setupNext }]
     : session === "guest" ? [
     { label: "Log in", href: "/account/start/" },
     { label: "Sign up", href: "/account/start/?mode=signup" },

@@ -1,5 +1,6 @@
 "use client";
 
+import { isOnboardingPath } from "../onboarding/paths";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -16,7 +17,7 @@ export default function StartSession() {
           const response = await fetch("/account/session/", { method: "POST", signal: AbortSignal.timeout(10_000) });
           if (!response.ok) throw new Error();
           const { next } = await response.json();
-          if (next !== "/account/profile/" && next !== "/account/for-you/") throw new Error();
+          if (!isOnboardingPath(next) && next !== "/account/profile/" && next !== "/account/for-you/") throw new Error();
           router.push(next);
         } catch {
           setError("This browser has no active candidate test identity.");

@@ -4,6 +4,7 @@ import { useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ReleaseFeatures } from "@/components/ReleaseFeatures";
 import type { Opportunity } from "@/types";
+import { setupDestination } from "./onboarding/paths";
 import { rememberBookmark } from "./bookmark-intent";
 import type { JobsBoardMatches, JobState } from "./model";
 import { watchCandidateSession } from "./watch-candidate-session";
@@ -15,6 +16,7 @@ type Role = Pick<Opportunity, "id" | "slug" | "title">;
 export function useBoardBookmarks() {
   const { candidate } = useContext(ReleaseFeatures);
   const [access, setAccess] = useState<Access | null>(null);
+  const [setupNext, setSetupNext] = useState<string>();
   const [matches, setMatches] = useState<JobsBoardMatches | null | undefined>();
   const [selected, setSelected] = useState<Role | null>(null);
   const [states, setStates] = useState<Record<string, JobState> | null>(null);
@@ -36,9 +38,10 @@ export function useBoardBookmarks() {
       try {
         const response = await fetch("/account/session/", options);
         if (!response.ok) return;
-        const { state } = await response.json();
+        const { state, next } = await response.json();
         if (signal.aborted) return;
         if (state === "guest" || state === "setup") {
+          setSetupNext(state === "setup" ? setupDestination(next) : undefined);
           setAccess(state);
           return;
         }
@@ -58,6 +61,7 @@ export function useBoardBookmarks() {
     }
     return watchCandidateSession(read, () => {
       setAccess(null);
+      setSetupNext(undefined);
       setMatches(undefined);
       setStates(null);
       setSelected(null);
@@ -120,10 +124,10 @@ export function useBoardBookmarks() {
     }
   }
 
-  return { access, matches, selected, states, waiting, notice, toggle, dismiss: () => setSelected(null) };
+  return { access, setupNext, matches, selected, states, waiting, notice, toggle, dismiss: () => setSelected(null) };
 }
 
-export function BoardBookmarkPrompt({ role, setup, onClose }: { role: Role; setup: boolean; onClose: () => void }) {
+export function BoardBookmarkPrompt({ role, setupNext, onClose }: { role: Role; setupNext?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const router = useRouter();
   const [storageError, setStorageError] = useState(false);
@@ -146,16 +150,16 @@ export function BoardBookmarkPrompt({ role, setup, onClose }: { role: Role; setu
   return <dialog className="board-bookmark-dialog" ref={dialog} aria-labelledby="board-bookmark-title"
     onClose={event => { if (!event.currentTarget.open) onClose(); }}>
     <button type="button" className="board-bookmark-close" aria-label="Close" onClick={() => dialog.current?.close()}>×</button>
-    <h2 id="board-bookmark-title">{setup ? "Finish setting up to save roles" : "Save this role for later"}</h2>
-    <p>{setup
-      ? `Choose your preferences first. It takes about a minute, and we’ll save “${role.title}” when you’re done.`
+    <h2 id="board-bookmark-title">{setupNext ? "Finish setting up to save roles" : "Save this role for later"}</h2>
+    <p>{setupNext
+      ? `Finish setting up your account and we’ll save “${role.title}” when you’re done.`
       : `Create a free account to save “${role.title}”, see jobs matched to your interests and choose job alerts. You can still browse and apply without an account.`}</p>
     {storageError && <p role="alert">This browser couldn’t keep the bookmark. You can still save the role after setting up your account.</p>}
     <div className="board-bookmark-actions">
-      <button type="button" className="board-bookmark-primary" onClick={() => proceed(setup ? "/account/profile/" : "/account/start/?mode=signup")}>
-        {setup ? "Continue setup" : "Create free account"}
+      <button type="button" className="board-bookmark-primary" onClick={() => proceed(setupNext ?? "/account/start/?mode=signup")}>
+        {setupNext ? "Continue setup" : "Create free account"}
       </button>
-      {!setup && <button type="button" className="board-bookmark-secondary" onClick={() => proceed("/account/start/?mode=login")}>Log in</button>}
+      {!setupNext && <button type="button" className="board-bookmark-secondary" onClick={() => proceed("/account/start/?mode=login")}>Log in</button>}
       <button type="button" className="board-bookmark-dismiss" onClick={() => dialog.current?.close()}>Not now</button>
     </div>
   </dialog>;

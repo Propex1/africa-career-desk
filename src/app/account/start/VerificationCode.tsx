@@ -1,5 +1,7 @@
 "use client";
 
+import { candidateDestination } from "../bookmark-intent";
+import { setupDestination } from "../onboarding/paths";
 import Link from "next/link";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "@/lib/candidate-password";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -75,9 +77,9 @@ export default function VerificationCode({ initialEmail = "", signupPassword, on
       }
       const session = await fetch("/account/session/", { cache: "no-store" });
       if (!session.ok) return false;
-      const { state } = await session.json();
+      const { state, next } = await session.json();
       if (state !== "setup" && state !== "candidate") return false;
-      window.location.replace("/account/profile/");
+      window.location.replace(state === "setup" ? setupDestination(next) : candidateDestination());
       return true;
     } catch {
       return false;

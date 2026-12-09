@@ -575,7 +575,7 @@ export default function JobsBoard({
       </div>}
 
       {bookmarks.selected && <BoardBookmarkPrompt role={bookmarks.selected}
-        setup={bookmarks.access === "setup"} onClose={bookmarks.dismiss} />}
+        setupNext={bookmarks.setupNext} onClose={bookmarks.dismiss} />}
       <p role="status" className={bookmarks.notice ? "mb-3 text-sm font-medium text-acd-green" : "sr-only"}>{bookmarks.notice}</p>
 
       {personalViews && <div role="tabpanel" id="jobs-for-you" aria-labelledby="jobs-for-you-tab" hidden={!showingMatches}>

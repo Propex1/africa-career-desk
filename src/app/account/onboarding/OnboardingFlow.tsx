@@ -1,21 +1,24 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { OnboardingDraftContext } from "../../onboarding/draft-context";
+import { aboutYouPath, preferencesPath } from "./paths";
 import { discardBookmark } from "../bookmark-intent";
 import type { Options, Preferences, Profile } from "../model";
 import PreferencesForm from "../PreferencesForm";
 import { PersonalInformation } from "../ProfileTabs";
 import "./onboarding.css";
 
-export default function OnboardingFlow({ step: initialStep, options, preferences, profile }: {
+export default function OnboardingFlow({ step, options, preferences, profile }: {
   step: 2 | 3;
   options: Options;
   preferences: Preferences | null;
   profile: Profile;
 }) {
-  const [step, setStep] = useState(initialStep);
-  const [saved, setSaved] = useState(preferences);
+  const router = useRouter();
+  const { draft, update } = useContext(OnboardingDraftContext);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -30,7 +33,7 @@ export default function OnboardingFlow({ step: initialStep, options, preferences
     setLoggingOut(true);
     setLogoutError(false);
     try {
-      const response = await fetch("/api/auth/sign-out/", {
+      const response = await fetch("/account/action/sign-out/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
@@ -71,13 +74,14 @@ export default function OnboardingFlow({ step: initialStep, options, preferences
           ? "Choose your career areas, markets, experience levels and email alert frequency to personalise your For You feed."
           : "Add any details you’d like to include, or skip this step. You can edit them later in My Profile."}
       </p>
-      {step === 2 && <PreferencesForm options={options} saved={saved} onContinue={next => {
-        setSaved(next);
-        setStep(3);
+      {step === 2 && <PreferencesForm options={options} saved={draft.preferences ?? preferences} onContinue={next => {
+        update({ preferences: next });
+        router.push(aboutYouPath);
       }} />}
-      <div hidden={step !== 3}>
-        <PersonalInformation profile={profile} onboarding persistCompletion onBack={() => setStep(2)} />
-      </div>
+      {step === 3 && <PersonalInformation profile={draft.profile ?? profile} onboarding persistCompletion onBack={next => {
+        update({ profile: next });
+        router.push(preferencesPath);
+      }} />}
     </section>
   </div>;
 }
