@@ -1,3 +1,5 @@
+import type { Opportunity } from "../../../src/types/index.ts";
+
 // Proposed candidate preference labels. Keep this local to the candidate
 // backend until an owner-approved location vocabulary is shared.
 export const CANDIDATE_COUNTRIES = [
@@ -21,4 +23,16 @@ export function candidateCountryMatchKey(label: string) {
     case "cape verde": return "cabo verde";
     default: return key;
   }
+}
+
+/** Only structured work locations supply countries for candidate matching. */
+export function candidateJobCountryKeys(job: Pick<Opportunity, "country" | "locations">): string[] {
+  if (!job.locations?.length) return job.country ? [candidateCountryMatchKey(job.country)] : [];
+  return job.locations.flatMap(location => {
+    if (location.scope === "city" || location.scope === "country") {
+      return [candidateCountryMatchKey(location.country)];
+    }
+    if (location.scope === "multi_market") return location.countries.map(candidateCountryMatchKey);
+    return [];
+  });
 }

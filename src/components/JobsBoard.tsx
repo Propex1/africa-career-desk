@@ -12,8 +12,9 @@ import {
 import Link from "next/link";
 import CareerAreaFilter from "./CareerAreaFilter";
 import FilterOption from "./JobFilterOption";
-import { CAREER_FILTER_OPTIONS, careerFilterLabel, toggleCareerSelection } from "@/data/career-taxonomy";
+import { CAREER_AREAS, CAREER_FILTER_OPTIONS, careerFilterLabel, toggleCareerSelection } from "@/data/career-taxonomy";
 import { addedWithin, localCalendarDay, newestJobs, publicationDay, visibleOnBoard } from "@/lib/job-freshness";
+import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "../../tools/acd/backend/candidate-locations";
 import type { Opportunity } from "@/types";
 import BeehiivNewsletterSection from "./BeehiivNewsletterSection";
 import CompactJobCard from "./CompactJobCard";
@@ -288,7 +289,16 @@ function ForYouResults({ feed, today, bookmark, showAll, careerPreview }: {
   const [sort, setSort] = useState<JobBoardSort>("curated");
   const [limit, setLimit] = useState(25);
   const { careerInterests, countries, experience } = feed.preferences;
-  const summary = [careerInterests.map(careerFilterLabel), countries, experience].map(group => group.join(", ")).join(" · ");
+  const areas = CAREER_AREAS.filter(area => careerInterests.includes(area.id) ||
+    area.subcategories.some(type => careerInterests.includes(type.id)));
+  const countryKeys = new Set(countries.map(candidateCountryMatchKey));
+  const summary = [
+    CAREER_AREAS.every(area => careerInterests.includes(area.id)) ? "All career areas"
+      : `${areas.length} career ${areas.length === 1 ? "area" : "areas"}`,
+    CANDIDATE_COUNTRIES.every(country => countryKeys.has(candidateCountryMatchKey(country))) ? "All African markets"
+      : `${countryKeys.size} ${countryKeys.size === 1 ? "country" : "countries"}`,
+    experience.length <= 3 ? experience.join(" · ") : `${experience.length} experience levels`,
+  ].filter(Boolean);
   const edit = "/account/profile/?tab=preferences";
   const matches = sortJobs(filterJobsForBoard(feed.jobs, EMPTY_JOB_BOARD_FILTERS, search, careerPreview), sort);
   const searching = Boolean(search.trim());
@@ -296,7 +306,12 @@ function ForYouResults({ feed, today, bookmark, showAll, careerPreview }: {
   return <>
     <JobsSearch search={search} onChange={value => { setSearch(value); setLimit(25); }} personal />
     <div className="jobs-match-summary">
-      <p><strong>Matching your preferences</strong> · {summary}. Roles appear when their career area, country and experience level match.</p>
+      <div>
+        <h2>Your preferences</h2>
+        <ul aria-label="Selected preferences">
+          {summary.map(value => <li key={value}>{value}</li>)}
+        </ul>
+      </div>
       <Link href={edit} className="jobs-match-action">Edit preferences</Link>
     </div>
     <div className="jobs-resultsbar">

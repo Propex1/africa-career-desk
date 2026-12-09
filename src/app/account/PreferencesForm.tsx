@@ -24,13 +24,16 @@ const countryKey = (value: string) => value.normalize("NFD").replace(/\p{Diacrit
 
 const primary = "min-h-11 rounded-[10px] bg-acd-green px-4 font-semibold text-white disabled:opacity-50";
 
-export default function PreferencesForm({ options, saved }: { options: Options; saved: Preferences | null }) {
+export default function PreferencesForm({ options, saved, onContinue }: {
+  options: Options; saved: Preferences | null; onContinue?: (preferences: Preferences) => void;
+}) {
   const [initial, setInitial] = useState<Options & { alerts: Preferences["alerts"] | "" }>(saved ?? { careerInterests: [], countries: [], experience: [], alerts: "" });
   const [draft, setDraft] = useState(initial);
   const [search, setSearch] = useState("");
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
+  const valid = Boolean(draft.alerts) && groups.every(({ key }) => draft[key].length > 0);
 
   const selectedAreas = CAREER_AREAS.filter(area =>
     draft.careerInterests.includes(area.id) || area.subcategories.some(type => draft.careerInterests.includes(type.id)),
@@ -65,7 +68,7 @@ export default function PreferencesForm({ options, saved }: { options: Options; 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const intent = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
-    if (!draft.alerts || groups.some(({ key }) => !draft[key].length)) {
+    if (!valid || busy) {
       setFeedback("Choose at least one option in each group and set an alert preference.");
       return;
     }
@@ -87,6 +90,10 @@ export default function PreferencesForm({ options, saved }: { options: Options; 
         setInitial(preferences);
         setDraft(preferences);
         setFeedback("Preferences saved.");
+        if (onContinue) {
+          onContinue(preferences);
+          return;
+        }
         router.push(saved ? "/" : "/account/profile/?tab=personal&onboarding=about");
         router.refresh();
       }
@@ -99,7 +106,7 @@ export default function PreferencesForm({ options, saved }: { options: Options; 
 
   return (
     <>
-    {saved && initial.alerts && <AlertPreview frequency={initial.alerts} disabled={busy} onOptOut={() => {
+    {!onContinue && saved && initial.alerts && <AlertPreview frequency={initial.alerts} disabled={busy} onOptOut={() => {
       setInitial(previous => ({ ...previous, alerts: "off" }));
       setDraft(previous => ({ ...previous, alerts: "off" }));
     }} />}
@@ -211,11 +218,11 @@ export default function PreferencesForm({ options, saved }: { options: Options; 
           )}
         </div>
       </fieldset>
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-3 border-t border-acd-border bg-acd-surface p-3">
+      <div className={`${onContinue ? "" : "sticky bottom-0 "}flex flex-wrap items-center justify-end gap-3 border-t border-acd-border bg-acd-surface p-3`}>
         <p role="status" className="mr-auto text-sm text-acd-muted">{feedback}</p>
-        <button type="button" disabled={busy} className="min-h-11 px-2 font-semibold text-acd-green" onClick={() => { setDraft(initial); setFeedback(""); }}>Discard</button>
-        <button type="submit" value="count" disabled={busy} className="min-h-11 rounded-lg border border-acd-control px-3">Check matches</button>
-        <button type="submit" value="save" disabled={busy} className={primary}>{busy ? "Working…" : "Save preferences"}</button>
+        {!onContinue && <button type="button" disabled={busy} className="min-h-11 px-2 font-semibold text-acd-green" onClick={() => { setDraft(initial); setFeedback(""); }}>Discard</button>}
+        <button type="submit" value="count" disabled={busy || Boolean(onContinue && !valid)} className="min-h-11 rounded-lg border border-acd-control px-3">Check matches</button>
+        <button type="submit" value="save" disabled={busy || Boolean(onContinue && !valid)} className={primary}>{busy ? "Working…" : onContinue ? "Continue" : "Save preferences"}</button>
       </div>
     </form>
     </>

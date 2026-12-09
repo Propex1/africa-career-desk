@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { readCandidateAccount } from "@/lib/candidate-account-state";
 import { candidateEntryMode, candidateSessionService } from "@/lib/candidate-session";
 import type { Opportunity } from "@/types";
-import type { Options, Settings, TrackedJob } from "../model";
-import ProfileTabs, { PersonalInformation } from "../ProfileTabs";
+import type { Options, TrackedJob } from "../model";
+import ProfileTabs from "../ProfileTabs";
 import TrackedJobs from "../TrackedJobs";
 import AccountSettings from "../AccountSettings";
 
@@ -16,42 +17,35 @@ const accountLinks = [
   { id: "settings", label: "Account Settings", icon: "M4 7h10m4 0h2M4 17h4m4 0h8M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM12 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" },
 ];
 
-export default async function CandidatePage({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ tab?: string; onboarding?: string }> }) {
+export default async function CandidatePage({ params, searchParams }: { params: Promise<{ section: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { section } = await params;
   const title = section === "for-you" ? "For You" : accountLinks.find(item => item.id === section)?.label;
   if (!title) notFound();
+  const entryMode = await candidateEntryMode();
+  if (!entryMode) notFound();
   const service = await candidateSessionService();
-  if (!service) notFound();
+  const account = await readCandidateAccount(service);
+  if (account.state === "guest") notFound();
+  if (account.state === "setup") redirect(account.next);
+  const unavailable = <p role="alert">The local candidate service is unavailable. Check your test session and try again.</p>;
+  if (account.state === "unavailable" || !service) return <section className="mx-auto max-w-xl px-4 py-12">{unavailable}</section>;
+  const { settings } = account;
 
   async function content() {
     if (!service) return null;
     try {
       if (section === "profile") {
-        const [options, settings] = await Promise.all([service("candidate/options"), service("candidate/settings")]);
-        if (!options.ok || (!settings.ok && settings.status !== 404)) throw new Error();
-        const saved = settings.ok ? await settings.json() as Settings : null;
+        const options = await service("candidate/options");
+        if (!options.ok) throw new Error();
         const query = await searchParams;
-        if (saved && (saved.onboardingAboutPending ?? query.onboarding === "about")) return <>
-          <p className="mb-1 text-sm font-semibold text-acd-green">Step 3 of 3 · About you</p>
-          <h2 className="mb-2 font-serif text-3xl">Tell us a little about yourself.</h2>
-          <p className="mb-4 text-acd-muted">Optional. Answer any, all or none, and edit it later in My Profile.</p>
-          <PersonalInformation profile={saved.profile} onboarding persistCompletion={saved.onboardingAboutPending === true} />
-        </>;
-        return <>
-          {!saved && <div className="mb-4">
-            <p className="text-sm font-semibold text-acd-green">Step 2 of 3 · Job preferences</p>
-            <h2 className="font-serif text-3xl">What are you looking for?</h2>
-          </div>}
-          <ProfileTabs options={await options.json() as Options} settings={saved} initial={query.tab === "personal" ? "personal" : "preferences"} />
-        </>;
+        return <ProfileTabs options={await options.json() as Options} settings={settings}
+          initial={query.tab === "personal" ? "personal" : "preferences"} />;
       }
       if (section === "settings") {
-        const entryMode = await candidateEntryMode();
         return <AccountSettings fixtureMode={entryMode === "fixture"}
           ownerEmailMode={entryMode === "owner-email" || entryMode === "multi-account"} />;
       }
       const jobs = await service("candidate/my-jobs");
-      if (jobs.status === 404) return <Link className="font-semibold text-acd-green underline" href="/account/profile/">Set up your job preferences</Link>;
       if (!jobs.ok) throw new Error();
       const entries = await jobs.json() as TrackedJob[];
       if (section === "my-jobs") return <TrackedJobs entries={entries} />;
@@ -59,7 +53,7 @@ export default async function CandidatePage({ params, searchParams }: { params: 
       if (!feed.ok) throw new Error();
       return <TrackedJobs entries={entries} matches={(await feed.json() as { jobs: Opportunity[] }).jobs} />;
     } catch {
-      return <p role="alert">The local candidate service is unavailable. Check your test session and try again.</p>;
+      return unavailable;
     }
   }
 

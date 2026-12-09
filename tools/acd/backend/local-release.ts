@@ -381,7 +381,8 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
   const browser = await localChromium();
   try {
     const profile = origin + "/account/profile/";
-    const aboutYou = profile + "?tab=personal&onboarding=about";
+    const preferences = origin + "/onboarding/preferences/";
+    const aboutYou = origin + "/onboarding/about-you/";
     const myJobs = origin + "/account/my-jobs/";
     const forYou = origin + "/account/for-you/";
     const jobsHome = origin + "/";
@@ -449,12 +450,11 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     };
 
     const page = await alice.newPage();
-    await startSession(page, start + "?mode=signup", profile);
-    await page.getByRole("heading", { name: "What are you looking for?" }).waitFor();
+    await startSession(page, start + "?mode=signup", preferences);
+    await page.getByRole("heading", { name: "Set your job preferences" }).waitFor();
     const preferencesTab = page.getByRole("tab", { name: "Job preferences" });
     const personalTab = page.getByRole("tab", { name: "Personal information" });
-    await preferencesTab.waitFor();
-    assert.equal(await preferencesTab.getAttribute("aria-selected"), "true");
+    assert.equal(await preferencesTab.count(), 0);
     await page.getByRole("checkbox", { name: "Private Markets", exact: true }).check();
     await openCountryPicker(page);
     await page.getByLabel("Search countries").fill("Kenya");
@@ -469,19 +469,19 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     assert.equal((await alice.request.get(myJobs)).status(), 200);
     const unregistered = await alice.request.get(jobsAction + "?id=" + encodeURIComponent(liveJob.id));
     assert.equal(unregistered.status(), 404);
-    const savePreferences = async (destination = jobsHome) => {
+    const savePreferences = async (destination = jobsHome, button = "Save preferences") => {
       const saved = page.waitForResponse((response: { url(): string; request(): { method(): string } }) =>
         response.url() === preferenceAction && response.request().method() === "POST");
-      await page.getByRole("button", { name: "Save preferences" }).click();
+      await page.getByRole("button", { name: button, exact: true }).click();
       assert.equal((await saved).status(), 200);
       await page.waitForURL(destination);
     };
-    await savePreferences(aboutYou);
-    await page.getByRole("heading", { name: "Tell us a little about yourself." }).waitFor();
+    await savePreferences(aboutYou, "Continue");
+    await page.getByRole("heading", { name: "Tell us about yourself" }).waitFor();
     await page.getByLabel("Current position").fill(onboardingProfile.position);
     const onboardingSave = page.waitForResponse((response: { url(): string; request(): { method(): string } }) =>
-      response.url() === profileAction && response.request().method() === "POST");
-    await page.getByRole("button", { name: "Save and continue", exact: true }).click();
+      response.url() === origin + "/account/action/onboarding-complete/" && response.request().method() === "POST");
+    await page.getByRole("button", { name: "Finish setup", exact: true }).click();
     const onboardingResponse = await onboardingSave;
     assert.equal(onboardingResponse.status(), 200);
     assert.deepEqual((await onboardingResponse.json()).profile, onboardingProfile);
@@ -555,16 +555,16 @@ async function candidateBrowserSmoke(origin: string, liveJob: Opportunity, synth
     await row.getByRole("link", { name: liveJob.title, exact: true }).waitFor();
 
     const other = await bob.newPage();
-    await startSession(other, start + "?mode=signup", profile);
+    await startSession(other, start + "?mode=signup", preferences);
     await other.getByRole("checkbox", { name: "Development Finance", exact: true }).check();
     await openCountryPicker(other);
     await other.getByLabel("Search countries").fill("Kenya");
     await other.getByRole("checkbox", { name: "Kenya", exact: true }).check();
     await other.getByRole("checkbox", { name: "Associate", exact: true }).check();
     await other.getByRole("radio", { name: "No email alerts", exact: true }).check();
-    await other.getByRole("button", { name: "Save preferences", exact: true }).click();
+    await other.getByRole("button", { name: "Continue", exact: true }).click();
     await other.waitForURL(aboutYou);
-    await other.getByRole("link", { name: "Skip for now", exact: true }).click();
+    await other.getByRole("button", { name: "Skip for now", exact: true }).click();
     await other.waitForURL(jobsHome);
     await startSession(other, start, forYou);
     await other.getByRole("button", { name: "Open menu", exact: true }).press("Enter");

@@ -5,7 +5,7 @@ import { JOB_EXPERIENCE_BUCKETS } from "../../../src/data/opportunities.ts";
 import { EMPTY_JOB_BOARD_FILTERS } from "../../../src/lib/job-board-state.ts";
 import { publicationDay, visibleOnBoard } from "../../../src/lib/job-freshness.ts";
 import type { Opportunity } from "../../../src/types/index.ts";
-import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "./candidate-locations.ts";
+import { CANDIDATE_COUNTRIES, candidateCountryMatchKey, candidateJobCountryKeys } from "./candidate-locations.ts";
 import { transaction } from "./postgres-transaction.ts";
 import { jsonHash } from "./revisions.ts";
 import { queryPublishedJobs } from "./storage.ts";
@@ -153,7 +153,7 @@ function options(existing: readonly string[] = []) {
 function matchingJobs(jobs: readonly Opportunity[], preferences: Pick<CandidatePreferences, "careerInterests" | "countries" | "experience">,
   today: string, allowCareerProposals = false) {
   const countries = new Set(preferences.countries.map(candidateCountryMatchKey));
-  return queryPublishedJobs(jobs.filter(job => job.country && countries.has(candidateCountryMatchKey(job.country))), {
+  return queryPublishedJobs(jobs.filter(job => candidateJobCountryKeys(job).some(country => countries.has(country))), {
     filters: { ...EMPTY_JOB_BOARD_FILTERS, career: preferences.careerInterests,
       experience: preferences.experience },
     search: "", sort: "curated", asOfDate: today,
@@ -171,6 +171,11 @@ async function account(db: QueryClient, lock = false): Promise<Account> {
     FROM acd.candidate_accounts${lock ? " FOR UPDATE" : ""}
   `);
   if (!row) throw new CandidateError("not-found", "Candidate account not found");
+  return row;
+}
+
+function requireCompleteOnboarding(row: Account) {
+  if (row.onboarding_about_pending) throw new CandidateError("conflict", "Finish candidate onboarding first");
   return row;
 }
 
@@ -252,7 +257,7 @@ export function postgresCandidateService(pool: Pool, {
 
   function jobsBoard() {
     return withIdentity(async (db, _identity, _key, now) => {
-      const { careerInterests, countries, experience } = savedPreferences(await account(db));
+      const { careerInterests, countries, experience } = savedPreferences(requireCompleteOnboarding(await account(db)));
       const preferences = { careerInterests, countries, experience };
       const { snapshotId, jobs } = await catalogue(db);
       if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
@@ -308,14 +313,17 @@ export function postgresCandidateService(pool: Pool, {
       return withIdentity(async db => settings(await account(db)));
     },
     async updateSettings(input: CandidateSettings) {
-      return saveSettings((current, now) => settingsInput(input, options(current.countries).countries, now.getUTCFullYear()));
+      return saveSettings((current, now) => {
+        requireCompleteOnboarding(current);
+        return settingsInput(input, options(current.countries).countries, now.getUTCFullYear());
+      });
     },
     async updatePreferences(input: unknown) {
       return saveSettings(current => ({ profile: current.profile, preferences: preferencesInput(input, options(current.countries).countries) }));
     },
     async updateProfile(input: unknown) {
       return withIdentity(async (db, _identity, _key, now) => {
-        const current = await account(db, true);
+        const current = requireCompleteOnboarding(await account(db, true));
         const { rows: [updated] } = await db.query<Account>("UPDATE acd.candidate_accounts SET profile=$2 WHERE id=$1 RETURNING *",
           [current.id, profileInput(input, now.getUTCFullYear())]);
         return settings(updated);
@@ -372,7 +380,7 @@ export function postgresCandidateService(pool: Pool, {
     },
     async myJobs() {
       return withIdentity(async (db, _identity, _key, now) => {
-        const { id } = await account(db);
+        const { id } = requireCompleteOnboarding(await account(db));
         const { rows } = await db.query<MyJobState & { opportunityId: string; opportunity: Opportunity | null }>(`
           SELECT m.opportunity_id AS "opportunityId", m.saved, m.applied, m.archived, j.payload AS opportunity
           FROM acd.candidate_jobs m
@@ -396,7 +404,7 @@ export function postgresCandidateService(pool: Pool, {
         }
         const result = { opportunityId, saved: state.saved, applied: state.applied, archived: state.archived };
         const hash = jsonHash(result);
-        const { id } = await account(db, true);
+        const { id } = requireCompleteOnboarding(await account(db, true));
         const { rows: [prior] } = await db.query<{ request_hash: string; result: typeof result }>(`
           SELECT request_hash, result FROM acd.candidate_job_requests WHERE candidate_id=$1 AND request_key=$2
         `, [id, requestKey]);

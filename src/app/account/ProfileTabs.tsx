@@ -15,7 +15,9 @@ const fields = [
 const inputClass = "mt-1 block min-h-11 w-full rounded-lg border border-acd-control bg-white px-3";
 const primary = "min-h-11 rounded-[10px] bg-acd-green px-4 font-semibold text-white disabled:opacity-50";
 
-function PersonalInformation({ profile, onboarding = false, persistCompletion = false }: { profile: Profile; onboarding?: boolean; persistCompletion?: boolean }) {
+function PersonalInformation({ profile, onboarding = false, persistCompletion = false, onBack }: {
+  profile: Profile; onboarding?: boolean; persistCompletion?: boolean; onBack?: () => void;
+}) {
   const [draft, setDraft] = useState<Profile>(profile);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -42,7 +44,8 @@ function PersonalInformation({ profile, onboarding = false, persistCompletion = 
       const updated = await response.json() as Settings;
       setDraft(updated.profile);
       setMessage("Personal information saved.");
-      if (onboarding) router.push(candidateDestination());
+      if (onBack) window.location.replace(candidateDestination());
+      else if (onboarding) router.push(candidateDestination());
     } catch {
       setMessage("Personal information couldn’t be saved. Your edits are still here.");
     } finally {
@@ -67,6 +70,8 @@ function PersonalInformation({ profile, onboarding = false, persistCompletion = 
     </fieldset>)}
     <p className="text-sm text-acd-muted">Your professional details are private and never shown to employers.</p>
     <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-acd-border pt-3">
+      {onBack && <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green"
+        onClick={onBack}>Back to preferences</button>}
       {onboarding ? persistCompletion
         ? <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green"
             onClick={() => void update(true)}>Skip for now</button>
@@ -78,7 +83,7 @@ function PersonalInformation({ profile, onboarding = false, persistCompletion = 
         }
       }}>Skip for now</Link>
         : <button type="button" disabled={busy} className="min-h-11 px-3 font-semibold text-acd-green" onClick={() => { setDraft({}); setMessage(""); }}>Clear optional details</button>}
-      <button type="submit" disabled={busy} className={primary}>{busy ? "Saving…" : onboarding ? "Save and continue" : "Save personal information"}</button>
+      <button type="submit" disabled={busy} className={primary}>{busy ? "Saving…" : onBack ? "Finish setup" : onboarding ? "Save and continue" : "Save personal information"}</button>
     </div>
     <p role="status" className="mt-2 text-sm text-acd-muted">{message}</p>
   </form>;

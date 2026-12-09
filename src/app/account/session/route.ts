@@ -1,5 +1,6 @@
 import { localReleaseService } from "@/lib/local-release-session";
 import { candidateEntryMode, candidateInterfaceEnabled, candidateSessionService } from "@/lib/candidate-session";
+import { readCandidateAccount } from "@/lib/candidate-account-state";
 
 function response(body: object, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } });
@@ -9,16 +10,14 @@ export async function GET() {
   if (!candidateInterfaceEnabled()) return response({}, 404);
   try {
     if (!await candidateEntryMode()) return response({}, 404);
-    const service = await candidateSessionService();
-    if (!service) return response({ state: "guest" });
-    const settings = await service("candidate/settings");
-    if (settings.ok) {
-      const account = await settings.json() as { onboardingAboutPending?: boolean };
-      return response({ state: "candidate", onboardingAboutPending: account.onboardingAboutPending === true });
+    const account = await readCandidateAccount(await candidateSessionService());
+    if (account.state === "unavailable") return response({}, 503);
+    if (account.state === "setup") {
+      return response({ state: "setup", onboardingStep: account.onboardingStep, next: account.next });
     }
-    if (settings.status === 404) return response({ state: "setup" });
-    if (settings.status === 401) return response({ state: "guest" });
-    return response({}, 503);
+    return response(account.state === "candidate"
+      ? { state: "candidate", onboardingAboutPending: false }
+      : { state: "guest" });
   } catch {
     return response({}, 503);
   }
@@ -31,9 +30,10 @@ export async function POST(request: Request) {
   try {
     const authentication = await service("candidate/test-authenticate", { method: "POST" });
     if (!authentication.ok) return response({}, authentication.status);
-    const settings = await service("candidate/settings");
-    if (!settings.ok && settings.status !== 404) return response({}, settings.status);
-    return response({ next: settings.ok ? "/account/for-you/" : "/account/profile/" });
+    const account = await readCandidateAccount(service);
+    if (account.state === "guest") return response({}, 401);
+    if (account.state === "unavailable") return response({}, 503);
+    return response({ next: account.state === "setup" ? account.next : "/account/for-you/" });
   } catch {
     return response({}, 502);
   }

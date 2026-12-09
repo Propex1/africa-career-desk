@@ -41,7 +41,10 @@
   background: #f4f7f4;
   font-size: 13px;
 }
-.jobs-match-summary p { flex: 1 1 290px; margin: 0; }
+.jobs-match-summary > div { flex: 1 1 265px; min-width: 0; }
+.jobs-match-summary h2 { margin: 0 0 7px; color: #173346; font-size: 14px; font-weight: 700; }
+.jobs-match-summary ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.jobs-match-summary li { padding: 4px 9px; border-radius: 7px; background: #e5eee6; color: #16522a; }
 .jobs-match-action { border: 1px solid #aabfaf; background: white; color: #16522a; }
 .jobs-match-action.primary { border-color: #16522a; background: #16522a; color: white; }
 .jobs-match-empty {

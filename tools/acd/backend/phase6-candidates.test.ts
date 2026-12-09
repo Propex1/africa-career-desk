@@ -108,8 +108,15 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
   const wrongRegion = fixtureJob("other-country", initialDay, { country: "South Africa" });
   const wrongExperience = fixtureJob("other-experience", initialDay, { experienceBucket: "Leadership" });
   const unclassified = fixtureJob("unclassified", initialDay, { country: "Morocco", careerClassification: undefined });
+  const multiCountry = fixtureJob("multi-country", initialDay, {
+    country: "Nigeria / Egypt", locationDisplay: "Lagos, Nigeria or Cairo, Egypt",
+    locations: [{ scope: "city", city: "Lagos", country: "Nigeria" }, { scope: "city", city: "Cairo", country: "Egypt" }],
+  });
+  const regionalMandate = fixtureJob("regional-mandate", initialDay, {
+    country: undefined, locations: [{ scope: "region", region: "West Africa", countries: ["Nigeria"] }],
+  });
   const staged = fixtureJob("staged-only");
-  const extra = [original, wrongRegion, wrongExperience, unclassified];
+  const extra = [original, wrongRegion, wrongExperience, unclassified, multiCountry, regionalMandate];
   async function project(records: Opportunity[], day: string, select: boolean) {
     const source: SourceSnapshot = {
       sourceCommit: randomBytes(20).toString("hex"), projectionDate: day,
@@ -130,6 +137,7 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
   assert.ok(canonicalChoices.countries.includes("Comoros") && canonicalChoices.countries.length === 54);
   const divergentPreferences = { ...prefs, profile: {}, preferences: { ...prefs.preferences, countries: ["Comoros"], alerts: "off" as const } };
   const futureMarketAccount = await futureMarket.register(divergentPreferences);
+  await futureMarket.completeOnboarding({});
   if (!predecessor) await assert.rejects(futureMarket.forYou(), { code: "unavailable" });
   await project(extra, initialDay, true);
   await project([...extra, staged], initialDay, false);
@@ -178,6 +186,21 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     bobId = other.candidateId;
     assert.equal(account.onboardingAboutPending, true);
     assert.equal((await a.getSettings()).onboardingAboutPending, true);
+    for (const attempt of [
+      () => a.jobsBoard(),
+      () => a.forYou(),
+      () => a.myJobs(),
+      () => a.setMyJob(original.id, ownJobs, randomUUID()),
+      () => a.updateProfile({ position: "Synthetic bypass" }),
+      () => a.updateSettings(prefs),
+    ]) {
+      await assert.rejects(attempt(), { code: "conflict" });
+    }
+    const beforeCompletion = await a.matchCount(prefs.preferences);
+    const edited = await a.updatePreferences({ ...prefs.preferences, alerts: "weekly" });
+    assert.equal(edited.preferences.alerts, "weekly");
+    assert.equal(edited.onboardingAboutPending, true);
+    await a.updatePreferences(prefs.preferences);
     assert.equal((await b.completeOnboarding({})).onboardingAboutPending, false);
     const completed = await a.completeOnboarding({ profile: prefs.profile });
     assert.equal(completed.onboardingAboutPending, false);
@@ -187,9 +210,17 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     assert.deepEqual((await b.getSettings()).profile, {});
     assert.deepEqual((await a.getSettings()).profile, prefs.profile);
     const feed = await a.forYou();
+    assert.deepEqual(beforeCompletion, { snapshotId: feed.snapshotId, count: feed.jobs.length });
     assert.deepEqual(feed.jobs.filter(job => job.id.startsWith(prefix)).map(job => job.id), [original.id]);
     const { careerInterests, countries, experience } = account.preferences;
     assert.deepEqual(await a.jobsBoard(), { ...feed, preferences: { careerInterests, countries, experience } });
+    for (const country of ["Nigeria", "Egypt"]) {
+      await a.updatePreferences({ ...account.preferences, countries: [country], careerInterests: ["private-credit"] });
+      const narrow = await a.jobsBoard();
+      assert.deepEqual(narrow.jobs.filter(job => job.id.startsWith(prefix)).map(job => job.id), [multiCountry.id]);
+      assert.equal((await a.matchCount({ ...narrow.preferences, alerts: account.preferences.alerts })).count, narrow.jobs.length);
+    }
+    await a.updatePreferences(account.preferences);
     await assert.rejects(guest.jobsBoard(), { code: "unauthenticated" });
     assert.deepEqual(preview, { snapshotId: feed.snapshotId, count: feed.jobs.length });
     const previewService = postgresCandidateService(candidatePool, {
@@ -421,6 +452,8 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     assert.equal(same.candidateId, clean.candidateId);
     assert.notEqual(clean.candidateId, aliceId);
     assert.deepEqual(clean.profile, {});
+    await assert.rejects(returning.myJobs(), { code: "conflict" });
+    await returning.completeOnboarding({});
     assert.deepEqual(await returning.myJobs(), []);
     await assert.rejects(service(alice, restoredCandidatePool).getSettings(), { code: "unauthenticated" });
     await assert.rejects(service(overlappingIdentity!, restoredCandidatePool).getSettings(), { code: "not-found" });
