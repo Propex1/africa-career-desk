@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import JobsBoard from "@/components/JobsBoard";
 import ExploreOpportunities from "@/components/ExploreOpportunities";
 import SectionViewTracker from "@/components/analytics/SectionViewTracker";
 import { classifiedPreviewEnabled, jobsForDiscovery } from "@/lib/preview-job-visibility";
+import { previewJobsBoard } from "@/lib/preview-candidate-session";
 import { localCalendarDay } from "@/lib/job-freshness";
 import { canonicalPath } from "@/lib/seo";
 import {
@@ -33,15 +35,25 @@ export const metadata: Metadata = {
   },
 };
 
-export default function JobsPage() {
+export default async function JobsPage() {
   const careerPreview = classifiedPreviewEnabled();
+  if (careerPreview) await connection();
+  const today = careerPreview ? new Date().toISOString().slice(0, 10) : localCalendarDay();
+  const jobs = careerPreview ? await previewJobsBoard(today).catch(() => null) : jobsForDiscovery();
+
+  if (!jobs) {
+    return <p role="status" className="mx-auto max-w-3xl px-6 py-12">
+      Jobs are temporarily unavailable. Please try again shortly.
+    </p>;
+  }
+
   return (
     <>
       <SectionViewTracker section="Jobs" />
       <JobsBoard
         explore={<ExploreOpportunities />}
-        initialToday={localCalendarDay()}
-        jobs={jobsForDiscovery()}
+        initialToday={today}
+        jobs={jobs}
         careerPreview={careerPreview}
         regions={JOB_REGIONS}
         countries={JOB_COUNTRIES}

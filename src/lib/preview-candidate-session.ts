@@ -6,6 +6,7 @@ import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentit
 import { candidateErrorStatus, candidateHttpAction } from "../../tools/acd/backend/candidate-http";
 import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd/backend/preview-candidate-auth";
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
+import { readSelectedJobs } from "../../tools/acd/backend/storage";
 import { resetGrantCookie, signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
 import { classifiedPreviewEnabled, previewSnapshotJobs } from "./preview-job-visibility";
 
@@ -125,6 +126,15 @@ export async function previewCandidateAuthRequest(path: string, { method = "GET"
   } catch (error) {
     return Response.json({}, { status: candidateErrorStatus(error), headers: cache });
   }
+}
+
+export async function previewJobsBoard(today: string) {
+  const config = previewRuntimeConfig();
+  if (!config) throw new CandidateError("unavailable", "Preview catalogue is not configured");
+  const { candidate } = await previewRuntime(config);
+  const { snapshotId, jobs } = await readSelectedJobs(candidate);
+  if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
+  return previewSnapshotJobs(jobs, today);
 }
 
 export async function previewCandidateService() {

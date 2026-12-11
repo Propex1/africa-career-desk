@@ -3,23 +3,16 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CAREER_AREAS } from "@/data/career-taxonomy";
+import { CANDIDATE_COUNTRY_REGIONS } from "../../../tools/acd/backend/candidate-locations";
 import type { Options, Preferences, Settings } from "./model";
 import AlertPreview from "./AlertPreview";
 
 const groups = [
   { key: "careerInterests", title: "Career interests", all: "All career areas" },
   { key: "countries", title: "Preferred countries", all: "All African markets" },
-  { key: "experience", title: "Experience level", all: "All levels" },
+  { key: "experience", title: "Experience level", all: "All experience levels" },
 ] as const;
 
-// The approved handoff groups these countries for selection. The API still receives country labels.
-const countryRegions: Record<string, string[]> = {
-  "North Africa": ["Algeria", "Egypt", "Libya", "Mauritania", "Morocco", "Tunisia"],
-  "West Africa": ["Benin", "Burkina Faso", "Cabo Verde", "Côte d'Ivoire", "Gambia", "Ghana", "Guinea", "Guinea-Bissau", "Liberia", "Mali", "Niger", "Nigeria", "Senegal", "Sierra Leone", "Togo"],
-  "Central Africa": ["Burundi", "Cameroon", "Central African Republic", "Chad", "Republic of the Congo", "DR Congo", "Equatorial Guinea", "Gabon", "São Tomé and Príncipe"],
-  "East Africa": ["Comoros", "Djibouti", "Eritrea", "Ethiopia", "Kenya", "Madagascar", "Mauritius", "Rwanda", "Seychelles", "Somalia", "South Sudan", "Sudan", "Tanzania", "Uganda"],
-  "Southern Africa": ["Angola", "Botswana", "Eswatini", "Lesotho", "Malawi", "Mozambique", "Namibia", "South Africa", "Zambia", "Zimbabwe"],
-};
 const countryKey = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[‘’]/g, "'");
 
 const primary = "min-h-11 rounded-[10px] bg-acd-green px-4 font-semibold text-white disabled:opacity-50";
@@ -52,7 +45,7 @@ export default function PreferencesForm({ options, saved, onContinue }: {
 
   const countrySearch = countryKey(search.trim());
   const visibleCountries = options.countries.filter(country => countryKey(country).includes(countrySearch));
-  const visibleRegions = Object.entries(countryRegions).flatMap(([region, members]) => {
+  const visibleRegions = Object.entries(CANDIDATE_COUNTRY_REGIONS).flatMap(([region, members]) => {
     const countries = options.countries.filter(country => members.some(member => countryKey(member) === countryKey(country)));
     return countries.length && countryKey(region).includes(countrySearch) ? [{ region, countries }] : [];
   });

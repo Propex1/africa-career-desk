@@ -15,6 +15,16 @@ import { jsonHash } from "./revisions.ts";
 type PublicRow = { payload: Opportunity; classification_input_revision: string };
 type SnapshotRow = PublicRow | { payload: null; classification_input_revision: null };
 
+export async function readSelectedJobs(db: Pick<Pool, "query">, expectedSnapshot?: string) {
+  const { rows } = await db.query<{ snapshot_id: string; payload: Opportunity | null }>(`
+    SELECT s.snapshot_id, j.payload FROM acd.public_snapshot s
+    LEFT JOIN acd.public_jobs j USING (snapshot_id)
+    WHERE ($1::uuid IS NULL OR s.snapshot_id = $1)
+    ORDER BY j.ordinal
+  `, [expectedSnapshot ?? null]);
+  return { snapshotId: rows[0]?.snapshot_id, jobs: rows.flatMap(row => row.payload ? [row.payload] : []) };
+}
+
 function publicReadModel(row: PublicRow): OpportunityReadModel {
   const { careerClassification, ...opportunity } = row.payload;
   const approved = getApprovedCareerClassification(careerClassification);

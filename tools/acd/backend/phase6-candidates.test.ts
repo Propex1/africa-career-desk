@@ -16,7 +16,7 @@ import { postgresEmployerIntake, postgresEmployerQueue } from "./employer-enquir
 import { localPool } from "./local.ts";
 import { reconcileSnapshot } from "./reconcile.ts";
 import { selectActiveSnapshot, type SourceSnapshot } from "./snapshot.ts";
-import { postgresOpportunityReader } from "./storage.ts";
+import { postgresOpportunityReader, queryPublishedJobs, readSelectedJobs } from "./storage.ts";
 import { syncSnapshot } from "./sync.ts";
 import { restrictedLogin, type RestrictedRole } from "./test-db.ts";
 
@@ -217,8 +217,28 @@ test("candidate and employer workflows in disposable PostgreSQL", async t => {
     for (const country of ["Nigeria", "Egypt"]) {
       await a.updatePreferences({ ...account.preferences, countries: [country], careerInterests: ["private-credit"] });
       const narrow = await a.jobsBoard();
-      assert.deepEqual(narrow.jobs.filter(job => job.id.startsWith(prefix)).map(job => job.id), [multiCountry.id]);
+      assert.deepEqual(narrow.jobs.filter(job => job.id.startsWith(prefix)).map(job => job.id),
+        country === "Nigeria" ? [multiCountry.id, regionalMandate.id] : [multiCountry.id]);
       assert.equal((await a.matchCount({ ...narrow.preferences, alerts: account.preferences.alerts })).count, narrow.jobs.length);
+    }
+    await a.updatePreferences(account.preferences);
+    const all = { ...await a.preferenceOptions(), alerts: "daily" as const };
+    const selected = await readSelectedJobs(candidatePool);
+    const allJobs = queryPublishedJobs(selected.jobs, {
+      filters: EMPTY_JOB_BOARD_FILTERS, search: "", sort: "curated", asOfDate: now.toISOString().slice(0, 10),
+    });
+    for (const [draft, expected] of [
+      [all, allJobs.map(job => job.id)],
+      [{ ...all, careerInterests: ["private-credit"], experience: ["Analyst"] },
+        [original.id, wrongRegion.id, multiCountry.id, regionalMandate.id]],
+      [{ ...all, countries: ["Morocco"], experience: ["Analyst"] }, [unclassified.id]],
+      [{ ...all, careerInterests: ["private-credit"], countries: ["Kenya"] }, [original.id, wrongExperience.id]],
+    ] as const) {
+      await a.updatePreferences(draft);
+      const feed = await a.jobsBoard();
+      const ids = feed.jobs.map(job => job.id);
+      assert.deepEqual(draft === all ? ids : ids.filter(id => id.startsWith(prefix)), expected);
+      assert.deepEqual(await a.matchCount(draft), { snapshotId: feed.snapshotId, count: ids.length });
     }
     await a.updatePreferences(account.preferences);
     await assert.rejects(guest.jobsBoard(), { code: "unauthenticated" });

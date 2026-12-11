@@ -8,7 +8,7 @@ import type { Opportunity } from "../../../src/types/index.ts";
 import { CANDIDATE_COUNTRIES, candidateCountryMatchKey, candidateJobCountryKeys } from "./candidate-locations.ts";
 import { transaction } from "./postgres-transaction.ts";
 import { jsonHash } from "./revisions.ts";
-import { queryPublishedJobs } from "./storage.ts";
+import { queryPublishedJobs, readSelectedJobs } from "./storage.ts";
 
 export interface VerifiedCandidateIdentity {
   issuer: string;
@@ -135,16 +135,6 @@ const settings = (row: Account) => ({
   onboardingAboutPending: row.onboarding_about_pending,
 });
 
-async function catalogue(db: QueryClient, expectedSnapshot?: string) {
-  const { rows } = await db.query<{ snapshot_id: string; payload: Opportunity | null }>(`
-    SELECT s.snapshot_id, j.payload FROM acd.public_snapshot s
-    LEFT JOIN acd.public_jobs j USING (snapshot_id)
-    WHERE ($1::uuid IS NULL OR s.snapshot_id = $1)
-    ORDER BY j.ordinal
-  `, [expectedSnapshot ?? null]);
-  return { snapshotId: rows[0]?.snapshot_id, jobs: rows.flatMap(row => row.payload ? [row.payload] : []) };
-}
-
 function options(existing: readonly string[] = []) {
   const countries = [...new Set([...CANDIDATE_COUNTRIES, ...existing])].sort();
   return { careerInterests: [...careerInterests], countries, experience: [...experiences] };
@@ -153,9 +143,16 @@ function options(existing: readonly string[] = []) {
 function matchingJobs(jobs: readonly Opportunity[], preferences: Pick<CandidatePreferences, "careerInterests" | "countries" | "experience">,
   today: string, allowCareerProposals = false) {
   const countries = new Set(preferences.countries.map(candidateCountryMatchKey));
-  return queryPublishedJobs(jobs.filter(job => candidateJobCountryKeys(job).some(country => countries.has(country))), {
-    filters: { ...EMPTY_JOB_BOARD_FILTERS, career: preferences.careerInterests,
-      experience: preferences.experience },
+  const allMarkets = CANDIDATE_COUNTRIES.every(country => countries.has(candidateCountryMatchKey(country)));
+  const allCareers = careerInterests.every(area => preferences.careerInterests.includes(area));
+  const allExperience = experiences.every(level => preferences.experience.includes(level));
+
+  return queryPublishedJobs(allMarkets ? jobs : jobs.filter(job => candidateJobCountryKeys(job).some(country => countries.has(country))), {
+    filters: {
+      ...EMPTY_JOB_BOARD_FILTERS,
+      career: allCareers ? [] : preferences.careerInterests,
+      experience: allExperience ? [] : preferences.experience,
+    },
     search: "", sort: "curated", asOfDate: today,
   }, allowCareerProposals);
 }
@@ -194,7 +191,7 @@ export function postgresCandidateService(pool: Pool, {
   resolveIdentity: () => Promise<VerifiedCandidateIdentity | null>;
   identityKey: Buffer;
   clock?: () => Date;
-  previewCareerOverlay?: (jobs: readonly Opportunity[]) => Opportunity[];
+  previewCareerOverlay?: (jobs: readonly Opportunity[], today: string) => Opportunity[];
 }) {
   if (identityKey.length < 32) throw new Error("A stable private candidate identity key of at least 32 bytes is required");
 
@@ -252,14 +249,14 @@ export function postgresCandidateService(pool: Pool, {
   }
 
   function candidateMatches(jobs: readonly Opportunity[], preferences: Pick<CandidatePreferences, "careerInterests" | "countries" | "experience">, now: Date) {
-    return matchingJobs(previewCareerOverlay?.(jobs) ?? jobs, preferences, day(now), previewCareerOverlay !== undefined);
+    return matchingJobs(previewCareerOverlay?.(jobs, day(now)) ?? jobs, preferences, day(now), previewCareerOverlay !== undefined);
   }
 
   function jobsBoard() {
     return withIdentity(async (db, _identity, _key, now) => {
       const { careerInterests, countries, experience } = savedPreferences(requireCompleteOnboarding(await account(db)));
       const preferences = { careerInterests, countries, experience };
-      const { snapshotId, jobs } = await catalogue(db);
+      const { snapshotId, jobs } = await readSelectedJobs(db);
       if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
       return { snapshotId, preferences, jobs: candidateMatches(jobs, preferences, now) };
     });
@@ -373,7 +370,7 @@ export function postgresCandidateService(pool: Pool, {
       return withIdentity(async (db, _identity, _key, now) => {
         const { rows: [row] } = await db.query<{ countries: string[] }>("SELECT countries FROM acd.candidate_accounts");
         const draft = preferencesInput(input, options(row?.countries).countries);
-        const { snapshotId, jobs } = await catalogue(db);
+        const { snapshotId, jobs } = await readSelectedJobs(db);
         if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
         return { snapshotId, count: candidateMatches(jobs, draft, now).length };
       });
@@ -388,7 +385,7 @@ export function postgresCandidateService(pool: Pool, {
           WHERE m.candidate_id=$1 ORDER BY m.opportunity_id
         `, [id]);
         const mapped = previewCareerOverlay && new Map(previewCareerOverlay(rows.flatMap(row =>
-          row.opportunity ? [row.opportunity] : [])).map(job => [job.id, job]));
+          row.opportunity ? [row.opportunity] : []), day(now)).map(job => [job.id, job]));
         return rows.map(row => {
           const job = mapped ? mapped.get(row.opportunityId) : row.opportunity;
           return { ...row, opportunity: job && visibleOnBoard(job, day(now)) ? job : null };
@@ -416,7 +413,7 @@ export function postgresCandidateService(pool: Pool, {
           SELECT EXISTS(SELECT FROM acd.candidate_jobs WHERE candidate_id=$1 AND opportunity_id=$2) AS tracked,
             (SELECT payload FROM acd.public_jobs WHERE opportunity_id=$2) AS payload
         `, [id, opportunityId]);
-        const projected = job.payload && (!previewCareerOverlay || previewCareerOverlay([job.payload]).length > 0);
+        const projected = job.payload && (!previewCareerOverlay || previewCareerOverlay([job.payload], day(now)).length > 0);
         if (!job.tracked && (!job.payload || !projected || !visibleOnBoard(job.payload, day(now)))) {
           throw new CandidateError("not-found", "This opportunity is unavailable");
         }
@@ -460,7 +457,7 @@ export function postgresCandidateAlertWorker(pool: Pool, clock = () => new Date(
         const window = row.alerts === "daily" ? today : day(new Date(now.getTime() - sinceMonday * dayMs));
         const { rows: [catalogueLock] } = await db.query<{ selection: string | null }>("SELECT acd.lock_candidate_alert_catalogue() AS selection");
         if (!catalogueLock.selection) throw new CandidateError("unavailable", "No current public catalogue");
-        const { jobs } = await catalogue(db, catalogueLock.selection);
+        const { jobs } = await readSelectedJobs(db, catalogueLock.selection);
         const eligible = matchingJobs(jobs, savedPreferences(row), today).filter(job => job.lifecycleStatus !== "needs_verification"
           && publicationDay(job.publishedAt) !== null && job.publishedAt! <= today);
         const { rows: unacknowledged } = await db.query<{ opportunity_id: string }>(`

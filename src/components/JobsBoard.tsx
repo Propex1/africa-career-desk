@@ -278,12 +278,13 @@ function JobsSort({ sort, onChange }: { sort: JobBoardSort; onChange: (sort: Job
   </label>;
 }
 
-function ForYouResults({ feed, today, bookmark, showAll, careerPreview }: {
+function ForYouResults({ feed, today, bookmark, showAll, careerPreview, experienceBuckets }: {
   feed: NonNullable<ReturnType<typeof useBoardBookmarks>["matches"]>;
   today: string;
   bookmark: (job: Opportunity) => React.ComponentProps<typeof CompactJobCard>["bookmark"];
   showAll: () => void;
   careerPreview: boolean;
+  experienceBuckets: readonly string[];
 }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<JobBoardSort>("curated");
@@ -297,7 +298,8 @@ function ForYouResults({ feed, today, bookmark, showAll, careerPreview }: {
       : `${areas.length} career ${areas.length === 1 ? "area" : "areas"}`,
     CANDIDATE_COUNTRIES.every(country => countryKeys.has(candidateCountryMatchKey(country))) ? "All African markets"
       : `${countryKeys.size} ${countryKeys.size === 1 ? "country" : "countries"}`,
-    experience.length <= 3 ? experience.join(" · ") : `${experience.length} experience levels`,
+    experienceBuckets.every(level => experience.includes(level)) ? "All experience levels"
+      : experience.length <= 3 ? experience.join(" · ") : `${experience.length} experience levels`,
   ].filter(Boolean);
   const edit = "/account/profile/?tab=preferences";
   const matches = sortJobs(filterJobsForBoard(feed.jobs, EMPTY_JOB_BOARD_FILTERS, search, careerPreview), sort);
@@ -388,11 +390,11 @@ export default function JobsBoard({
       if (params.getAll("career").includes("unclassified") && !parsed.filters.career?.length) setAllSelected(true);
       setAddedDays([7,14].includes(Number(params.get("added"))) ? Number(params.get("added")) : 0);
       setLimit(Math.min(jobs.length || 25, Math.max(25, Number(params.get("shown")) || 25)));
-      setToday(localCalendarDay());
+      if (!careerPreview) setToday(localCalendarDay());
       setUrlStateReady(true);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [countries, experienceBuckets, languages, regions, roleTypes, jobs.length]);
+  }, [careerPreview, countries, experienceBuckets, languages, regions, roleTypes, jobs.length]);
 
   useEffect(() => {
     if (!urlStateReady) return;
@@ -579,7 +581,7 @@ export default function JobsBoard({
       <p role="status" className={bookmarks.notice ? "mb-3 text-sm font-medium text-acd-green" : "sr-only"}>{bookmarks.notice}</p>
 
       {personalViews && <div role="tabpanel" id="jobs-for-you" aria-labelledby="jobs-for-you-tab" hidden={!showingMatches}>
-        {showingMatches && (bookmarks.matches ? <ForYouResults feed={bookmarks.matches} today={today}
+        {showingMatches && (bookmarks.matches ? <ForYouResults feed={bookmarks.matches} today={today} experienceBuckets={experienceBuckets}
           bookmark={bookmarkFor} careerPreview={careerPreview} showAll={() => selectView(true)} />
           : bookmarks.matches === null ? <p role="alert" className="jobs-match-empty">Your matches are temporarily unavailable. <button type="button" className="jobs-match-action" onClick={() => selectView(true)}>Explore all jobs</button></p>
             : <p role="status">Loading your matches…</p>)}
