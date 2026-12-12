@@ -12,7 +12,7 @@ import { NewsletterRehearsalProvider } from "@/components/NewsletterRehearsal";
 import { ReleaseFeatures } from "@/components/ReleaseFeatures";
 import { candidateInterfaceEnabled, localCandidateInterfaceEnabled } from "@/lib/candidate-session";
 import { previewRuntimeConfig } from "@/lib/preview-candidate-session";
-import { NEWSLETTER_ENABLED } from "@/lib/features";
+import { NEWSLETTER_AUTO_PROMPT_ENABLED, NEWSLETTER_ENABLED } from "@/lib/features";
 import { ACD_SITE_URL } from "@/lib/seo";
 import { isOwnerReviewDeployment } from "../../tools/acd/backend/preview-postgres-config";
 
@@ -41,9 +41,12 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const newsletter = NEWSLETTER_ENABLED && !isOwnerReviewDeployment(process.env) && !localCandidateInterfaceEnabled();
+  const ownerReview = isOwnerReviewDeployment(process.env);
+  const liveNewsletter = NEWSLETTER_ENABLED && !ownerReview && !localCandidateInterfaceEnabled();
   const preview = previewRuntimeConfig();
   const ownerEmailPreview = Boolean(preview?.ownerMail || preview?.multiMail);
+  const simulatedNewsletter = ownerReview && ownerEmailPreview;
+  const newsletter = liveNewsletter || simulatedNewsletter;
   const features = { candidate: candidateInterfaceEnabled(), newsletter };
   return (
     <html lang="en">
@@ -58,7 +61,9 @@ export default function RootLayout({
           <NewsletterRehearsalProvider enabled={features.candidate && !newsletter && !ownerEmailPreview}>
             <PublicChrome>
               <Header />
-              {newsletter && <NewsletterPromptProvider />}
+              {newsletter && <NewsletterPromptProvider simulated={simulatedNewsletter}
+                automatic={simulatedNewsletter || NEWSLETTER_AUTO_PROMPT_ENABLED}
+                accountsAvailable={features.candidate} />}
             </PublicChrome>
             <main className="flex-1">{children}</main>
             <PublicChrome><Footer newsletter={newsletter} ownerEmailPreview={ownerEmailPreview} /></PublicChrome>

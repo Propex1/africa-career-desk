@@ -4,6 +4,7 @@ import { setupDestination } from "../onboarding/paths";
 import Link from "next/link";
 import RecoveryPassword from "./RecoveryPassword";
 import VerificationCode from "./VerificationCode";
+import { beginNewsletterRegistration } from "@/lib/newsletter-prompt";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "@/lib/candidate-password";
 import { candidateDestination, clearBookmark, pendingBookmark } from "../bookmark-intent";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -186,6 +187,7 @@ export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode,
         return;
       }
       if (signup || recover) {
+        if (signup) beginNewsletterRegistration();
         if (signup && multiAccountMode) setSignupPassword(password);
         setSentTo(email);
         return;

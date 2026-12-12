@@ -11,6 +11,7 @@ import { watchCandidateSession } from "@/app/account/watch-candidate-session";
 import { trackNewsletterCtaClicked } from "@/lib/analytics";
 import { ReleaseFeatures } from "./ReleaseFeatures";
 import {
+  CANDIDATE_SIGNUP_PATH,
   NEWSLETTER_PROMPT_OPEN_EVENT,
   NEWSLETTER_PROMPT_PREPARE_EVENT,
   type NewsletterPromptContext,
@@ -141,7 +142,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
     : session === "setup" && account?.setupNext ? [{ label: "Continue setup", href: account.setupNext }]
     : session === "guest" ? [
     { label: "Log in", href: "/account/start/" },
-    { label: "Sign up", href: "/account/start/?mode=signup" },
+    { label: "Sign up", href: CANDIDATE_SIGNUP_PATH },
   ] : [];
 
   async function logOut() {
@@ -247,7 +248,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               {accountLinks.map(link => <Link key={link.href} href={link.href} className={`inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold ${link.label === "Sign up" ? "bg-acd-green text-white hover:bg-acd-green-dark" : "border border-acd-control bg-white text-acd-navy hover:bg-acd-green-pale"}`}>{link.label}</Link>)}
             </div>
           ))}
-          {newsletter && !session && (
+          {newsletter && (!session || session === "guest") && (
             <button
               type="button"
               onClick={openNewsletter}
@@ -330,7 +331,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               ))}
             </div>
           ))}
-          {newsletter && !session && (
+          {newsletter && (!session || session === "guest") && (
             <button
               type="button"
               onClick={openNewsletter}

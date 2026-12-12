@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { consumeNewsletterRegistration } from "@/lib/newsletter-prompt";
+import { trackNewsletterRegistrationCompleted } from "@/lib/analytics";
 import { candidateDestination } from "./bookmark-intent";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -42,6 +44,7 @@ function PersonalInformation({ profile, onboarding = false, persistCompletion = 
       });
       if (!response.ok) throw new Error();
       const updated = await response.json() as Settings;
+      if (persistCompletion && consumeNewsletterRegistration()) trackNewsletterRegistrationCompleted();
       setDraft(updated.profile);
       setMessage("Personal information saved.");
       if (onBack) window.location.replace(candidateDestination());

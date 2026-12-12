@@ -96,7 +96,7 @@ function newsletterProperties(
 ): EventProps {
   return {
     ...context,
-    promptVersion: "engagement_v1",
+    promptVersion: "engagement_v2",
     pagePath:
       typeof window !== "undefined" ? window.location.pathname : undefined,
     ...additional,
@@ -129,4 +129,23 @@ export function trackNewsletterSignupSubmitted(
   context: NewsletterPromptContext
 ) {
   capture("newsletter_signup_submitted", newsletterProperties(context));
+}
+
+export function trackAccountInvitation(event: "viewed" | "dismissed" | "clicked", context: NewsletterPromptContext, details?: {
+  afterSubmission?: boolean;
+  method?: NewsletterDismissMethod;
+}) {
+  const names = {
+    viewed: "newsletter_account_invitation_viewed",
+    dismissed: "newsletter_account_invitation_dismissed",
+    clicked: "newsletter_account_invitation_clicked",
+  };
+  capture(names[event], newsletterProperties(context, {
+    afterSubmission: details?.afterSubmission ?? false,
+    ...(details?.method && { dismissMethod: details.method }),
+  }));
+}
+
+export function trackNewsletterRegistrationCompleted() {
+  capture("newsletter_account_registration_completed", { source: "newsletter_prompt", promptVersion: "engagement_v2" });
 }
