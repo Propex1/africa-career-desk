@@ -193,14 +193,13 @@
 }
 .employer-intake-close:hover { background: var(--color-acd-green-pale); }
 .employer-intake-title { padding-right: 42px; font: 500 26px/1.15 var(--font-serif), Georgia, serif; }
-.employer-intake-kicker {
-  margin-bottom: 8px;
-  color: var(--color-acd-green);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: .5px;
-  text-transform: uppercase;
+.employer-intake label { display: block; }
+.employer-intake :is(input, select, textarea) { min-height: 46px; }
+.employer-intake :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-acd-green);
+  outline-offset: 2px;
 }
+.employer-intake textarea { min-height: 110px; resize: vertical; }
 .employer-intake-ok {
   display: grid;
   width: 48px;
@@ -214,7 +213,8 @@
 }
 .employer-intake-cancel {
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 18px;
+  font-size: 14px;
   border: 1px solid var(--color-acd-control);
   border-radius: 10px;
   font-weight: 600;

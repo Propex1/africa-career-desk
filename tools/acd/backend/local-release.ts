@@ -287,7 +287,8 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     await page.waitForURL(origin + "/for-employers/");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator(".emp3-hero").getByRole("button", { name: "Submit a vacancy", exact: true }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog", { name: "Get in touch" });
+    await dialog.getByLabel("I'm interested in").selectOption("vacancy");
     await dialog.getByLabel("Company name").fill("Synthetic Employer");
     assert.equal(await dialog.getByLabel("Contact name").count(), 0);
     await dialog.getByLabel("Work email").fill("employer@example.invalid");
@@ -301,7 +302,8 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     const receipt = await response.json() as { receipt: string };
     assert.deepEqual(Object.keys(receipt), ["receipt"]);
     assert.match(receipt.receipt, /^[\da-f-]{36}$/i);
-    await dialog.getByRole("status").getByText("The test service recorded your submission. No email was sent.").waitFor();
+    await page.getByRole("dialog", { name: "Thank you" }).getByRole("status")
+      .getByText("The test service recorded your submission. No email was sent.").waitFor();
     const enquiry = response.request().postDataJSON() as EmployerSubmission;
 
     const editorialPath = origin + "/editorial/?case=" + reviewOpportunity;

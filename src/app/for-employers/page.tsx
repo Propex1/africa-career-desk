@@ -27,7 +27,7 @@ export default async function ForEmployersPage() {
             <div className="emp3-copy">
               <h1 id="emp-h" className="rise">Reach Africa’s finance talent.</h1>
               <p className="rise d1">Connect with a specialised community of finance, investment and banking professionals across Africa.</p>
-              <div className="rise d2"><button type="button" className="btn btn-primary btn-lg" data-enquiry="vacancy">Submit a vacancy</button></div>
+              <div className="rise d2"><button type="button" className="btn btn-primary btn-lg" data-enquiry="choose">Submit a vacancy</button></div>
             </div>
             <div className="map-wrap" role="img" aria-label="Map of Africa with highlighted markets including Casablanca, Cairo, Dakar, Lagos, Nairobi and Johannesburg">
               <span className="map-ring r1" aria-hidden="true"></span>
