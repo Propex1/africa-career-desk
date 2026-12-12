@@ -15,7 +15,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const item = OPEN_APPLICATIONS.find(opportunity => opportunity.slug === slug);
   if (!item) return {};
   return {
-    title: `${item.title} | Africa Career Desk`,
+    title: `${item.company} | Open Applications | Africa Career Desk`,
     description: item.summary,
     alternates: { canonical: canonicalPath(`/open-applications/${item.slug}/`) },
   };

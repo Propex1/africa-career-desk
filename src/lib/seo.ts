@@ -1,5 +1,6 @@
 import type { Metadata, MetadataRoute } from "next";
 import type { Opportunity, OpportunityLocation } from "@/types";
+import { OTHER_OPPORTUNITIES_PATH } from "./provider-paths.ts";
 import { hasVerifiedHardDeadline, isIsoCalendarDate, normalizeEmployerName } from "./opportunity-data.ts";
 
 export const ACD_SITE_URL = "https://www.africacareerdesk.com";
@@ -109,8 +110,7 @@ export function createJobPostingJsonLd(job: Opportunity): Record<string, unknown
 export function buildSitemap(jobs: readonly Pick<Opportunity, "slug">[]): MetadataRoute.Sitemap {
   const staticPages: MetadataRoute.Sitemap = [
     { url: new URL("/", ACD_SITE_URL).toString(), changeFrequency: "daily", priority: 1 },
-    { url: new URL("/programmes/", ACD_SITE_URL).toString(), changeFrequency: "weekly", priority: 0.8 },
-    { url: new URL("/open-applications/", ACD_SITE_URL).toString(), changeFrequency: "weekly", priority: 0.8 },
+    { url: new URL(OTHER_OPPORTUNITIES_PATH, ACD_SITE_URL).toString(), changeFrequency: "weekly", priority: 0.8 },
     { url: new URL("/about/", ACD_SITE_URL).toString(), changeFrequency: "monthly", priority: 0.5 },
   ];
 

@@ -252,12 +252,14 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     const navigation = page.getByRole("navigation", { name: "Main navigation" });
     const records = new Map(approved.records.map(record => [record.id, record]));
     const providerDetails: Record<string, number> = {};
-    for (const [board, path, cardAction] of [
-      ["Programmes", "/programmes/", "View programme"], ["Open Applications", "/open-applications/", "View details"],
+    const otherOpportunities = origin + "/other-opportunities/";
+    for (const [board, path, section, cardAction] of [
+      ["Programmes", "/programmes/", "programmes", "View programme"],
+      ["Open Applications", "/open-applications/", "open-applications", "View details"],
     ] as const) {
-      await navigation.getByRole("link", { name: board, exact: true }).click();
-      await page.waitForURL(origin + path);
-      await page.getByRole("heading", { level: 1 }).waitFor({ state: "visible" });
+      await navigation.getByRole("link", { name: "Other Opportunities", exact: true }).click();
+      await page.waitForURL(otherOpportunities);
+      await page.getByRole("heading", { level: 1, name: "Other Opportunities" }).waitFor({ state: "visible" });
       const items = approved.boards[board].map(id => records.get(id)!);
       const routes = items.map(item => `${path}${item.slug}/`);
       const cards = page.getByRole("main").getByRole("link", { name: cardAction, exact: true });
@@ -269,7 +271,7 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
       await page.waitForURL(origin + routes[0]);
       for (const [index, item] of items.entries()) {
         if (index > 0) assert.equal((await page.goto(origin + routes[index], { waitUntil: "domcontentloaded" }))?.status(), 200);
-        await page.getByRole("heading", { level: 1, name: item.title, exact: true }).waitFor({ state: "visible" });
+        await page.getByRole("heading", { level: 1, name: board === "Programmes" ? item.title : item.company, exact: true }).waitFor({ state: "visible" });
         const link = page.getByRole("link", { name: item.applyButtonText, exact: true });
         if (item.status === "Active" && item.lifecycleStatus !== "closed") {
           await link.waitFor({ state: "visible" });
@@ -280,7 +282,7 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
         }
       }
       await page.getByRole("link", { name: `← Back to ${board}`, exact: true }).click();
-      await page.waitForURL(origin + path);
+      await page.waitForURL(otherOpportunities + "#" + section);
       providerDetails[board] = items.length;
     }
     await navigation.getByRole("link", { name: "For Employers" }).click();

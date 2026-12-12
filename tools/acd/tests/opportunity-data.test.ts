@@ -482,7 +482,7 @@ test("Batch 2C retains every historical field and leaves all unrelated records u
 test("Batch 2C expired jobs are excluded from live discovery, sitemap and JobPosting", () => {
   const liveJobs = getLiveJobs(projectedRecords);
   const sitemap = buildSitemap(liveJobs);
-  assert.equal(sitemap.length, 70, "66 job URLs plus four core routes; categories are added separately");
+  assert.equal(sitemap.filter(({ url }) => url.startsWith(ACD_SITE_URL + "/jobs/")).length, 66);
   for (const id of batch2cIds) {
     const historical = projectedRecords.find((record) => record.id === id)!;
     assert.ok(!liveJobs.some((record) => record.id === id));
@@ -992,7 +992,7 @@ test("September refresh uses existing category discovery, sitemap and conservati
   const category = ENABLED_JOB_CATEGORY_PAGES.find((c) => c.slug === "private-equity-venture-capital")!;
   const board = filterJobsForBoard(jobs, { region: [], country: [], roleType: [category.roleType], experience: [], language: [] });
   assert.deepEqual(board.map((o) => o.id), filterJobsForCategory(jobs, category).map((o) => o.id));
-  assert.equal(buildSitemap(jobs).length, 86);
+  assert.equal(buildSitemap(jobs).filter(({ url }) => url.startsWith(ACD_SITE_URL + "/jobs/")).length, 82);
   for (const record of APPROVED_CONTENT_2026_09_27) {
     // An ACD publication date is not an employer posting date.
     assert.equal(createJobPostingJsonLd(record), null);

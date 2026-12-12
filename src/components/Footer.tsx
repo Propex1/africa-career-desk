@@ -1,13 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
+import { OTHER_OPPORTUNITIES_PATH } from "@/lib/provider-paths";
 import { NewsletterRehearsalForm } from "./NewsletterRehearsal";
 import BeehiivNewsletterSection from "./BeehiivNewsletterSection";
 
 const links = [
   { label: "Jobs", href: "/" },
   { label: "About", href: "/about/" },
-  { label: "Programmes", href: "/programmes/" },
-  { label: "Open Applications", href: "/open-applications/" },
+  { label: "Other Opportunities", href: OTHER_OPPORTUNITIES_PATH },
   { label: "For Employers", href: "/for-employers/" },
 ];
 

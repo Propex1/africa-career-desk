@@ -8,19 +8,13 @@ import { usePathname } from "next/navigation";
 import { discardBookmark } from "@/app/account/bookmark-intent";
 import type { JobState } from "@/app/account/model";
 import { watchCandidateSession } from "@/app/account/watch-candidate-session";
-import { trackNewsletterCtaClicked } from "@/lib/analytics";
+import { OTHER_OPPORTUNITIES_PATH } from "@/lib/provider-paths";
 import { ReleaseFeatures } from "./ReleaseFeatures";
-import {
-  CANDIDATE_SIGNUP_PATH,
-  NEWSLETTER_PROMPT_OPEN_EVENT,
-  NEWSLETTER_PROMPT_PREPARE_EVENT,
-  type NewsletterPromptContext,
-} from "@/lib/newsletter-prompt";
+import { CANDIDATE_SIGNUP_PATH } from "@/lib/newsletter-prompt";
 
 const NAV_LINKS = [
   { label: "Jobs", href: "/" },
-  { label: "Programmes", href: "/programmes" },
-  { label: "Open Applications", href: "/open-applications" },
+  { label: "Other Opportunities", href: OTHER_OPPORTUNITIES_PATH },
   { label: "For Employers", href: "/for-employers" },
 ];
 
@@ -56,7 +50,7 @@ export default function Header() {
 }
 
 function HeaderNavigation({ pathname }: { pathname: string }) {
-  const { candidate, newsletter } = useContext(ReleaseFeatures);
+  const { candidate } = useContext(ReleaseFeatures);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuToggle = useRef<HTMLButtonElement>(null);
   const stopWatching = useRef<() => void>(undefined);
@@ -172,26 +166,8 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
 
   function isActive(href: string) {
     if (href === "/") return pathname === "/" || pathname.startsWith("/jobs");
+    if (href === OTHER_OPPORTUNITIES_PATH) return /^\/(?:other-opportunities|programmes|open-applications)(?:\/|$)/.test(pathname);
     return pathname.startsWith(href);
-  }
-
-  function prepareNewsletter() {
-    window.dispatchEvent(new Event(NEWSLETTER_PROMPT_PREPARE_EVENT));
-  }
-
-  function openNewsletter() {
-    const context: NewsletterPromptContext = {
-      placement: "header",
-      trigger: "manual",
-    };
-
-    trackNewsletterCtaClicked(context);
-    setMenuOpen(false);
-    window.dispatchEvent(
-      new CustomEvent<NewsletterPromptContext>(NEWSLETTER_PROMPT_OPEN_EVENT, {
-        detail: context,
-      })
-    );
   }
 
   return (
@@ -203,7 +179,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
         </Link>
 
         {/* Desktop nav */}
-        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-[26px]">
+        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-6 xl:gap-7">
           {publicLinks.map(({ label, href }) => (
             <Link
               key={label}
@@ -211,7 +187,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               aria-current={isActive(href) ? "page" : undefined}
               className={`text-[15.5px] font-medium no-underline pb-[6px] pt-[6px] border-b-[2px] transition-colors focus:outline-none ${
                 isActive(href)
-                  ? "text-acd-navy border-acd-green"
+                  ? "text-acd-green border-acd-green"
                   : "text-acd-dim border-transparent hover:text-acd-navy focus-visible:shadow-[0_0_0_2px_rgba(22,82,42,0.28)] focus-visible:rounded-[3px]"
               }`}
             >
@@ -248,18 +224,6 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               {accountLinks.map(link => <Link key={link.href} href={link.href} className={`inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold ${link.label === "Sign up" ? "bg-acd-green text-white hover:bg-acd-green-dark" : "border border-acd-control bg-white text-acd-navy hover:bg-acd-green-pale"}`}>{link.label}</Link>)}
             </div>
           ))}
-          {newsletter && (!session || session === "guest") && (
-            <button
-              type="button"
-              onClick={openNewsletter}
-              onMouseEnter={prepareNewsletter}
-              onFocus={prepareNewsletter}
-              onPointerDown={prepareNewsletter}
-              className="inline-flex min-h-[42px] items-center justify-center rounded-[10px] border border-acd-green bg-acd-green px-4 text-[14px] font-semibold text-white transition-colors hover:bg-acd-green-mid focus:outline-none focus:ring-2 focus:ring-acd-green focus:ring-offset-2"
-            >
-              Weekly Job Alerts
-            </button>
-          )}
         </nav>
 
         {/* Mobile hamburger */}
@@ -331,17 +295,6 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               ))}
             </div>
           ))}
-          {newsletter && (!session || session === "guest") && (
-            <button
-              type="button"
-              onClick={openNewsletter}
-              onFocus={prepareNewsletter}
-              onPointerDown={prepareNewsletter}
-              className="mt-2 inline-flex min-h-[46px] items-center justify-center rounded-[10px] border border-acd-green bg-acd-green px-4 text-[15px] font-semibold text-white transition-colors hover:bg-acd-green-mid focus:outline-none focus:ring-2 focus:ring-acd-green focus:ring-offset-2"
-            >
-              Get Weekly Job Alerts
-            </button>
-          )}
         </nav>
       )}
     </header>

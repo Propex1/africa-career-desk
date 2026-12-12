@@ -4,15 +4,26 @@ import { useEffect } from "react";
 import type { BoardSection } from "@/types";
 import { trackSectionViewed } from "@/lib/analytics";
 
-/** Fires a `section_viewed` event once when a board section mounts. */
-export default function SectionViewTracker({
-  section,
-}: {
+/** Records a section on page entry or when its heading comes into view. */
+export default function SectionViewTracker({ section, headingId }: {
   section: BoardSection;
+  headingId?: string;
 }) {
   useEffect(() => {
-    trackSectionViewed(section);
-  }, [section]);
+    if (!headingId || !("IntersectionObserver" in window)) {
+      trackSectionViewed(section);
+      return;
+    }
+    const heading = document.getElementById(headingId);
+    if (!heading) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      observer.disconnect();
+      trackSectionViewed(section);
+    }, { rootMargin: "-72px 0px 0px" });
+    observer.observe(heading);
+    return () => observer.disconnect();
+  }, [section, headingId]);
 
   return null;
 }

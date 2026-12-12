@@ -1,16 +1,21 @@
 import jobSlugRedirects from "./src/data/job-slug-redirects.json";
 import type { NextConfig } from "next";
+import { OPEN_APPLICATIONS_SECTION, OTHER_OPPORTUNITIES_PATH, PROGRAMMES_SECTION } from "./src/lib/provider-paths";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
   trailingSlash: true,
   async redirects() {
-    return Object.entries(jobSlugRedirects).map(([from, to]) => ({
-      source: `/jobs/${from}/`,
-      destination: `/jobs/${to}/`,
-      permanent: true,
-    }));
+    return [
+      { source: "/programmes/", destination: `${OTHER_OPPORTUNITIES_PATH}#${PROGRAMMES_SECTION}`, permanent: true },
+      { source: "/open-applications/", destination: `${OTHER_OPPORTUNITIES_PATH}#${OPEN_APPLICATIONS_SECTION}`, permanent: true },
+      ...Object.entries(jobSlugRedirects).map(([from, to]) => ({
+        source: `/jobs/${from}/`,
+        destination: `/jobs/${to}/`,
+        permanent: true,
+      })),
+    ];
   },
 };
 
