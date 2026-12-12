@@ -46,50 +46,72 @@ type Session = {
 
 export default function Header() {
   const pathname = usePathname();
-  return <HeaderNavigation key={pathname} pathname={pathname} />;
-}
-
-function HeaderNavigation({ pathname }: { pathname: string }) {
   const { candidate } = useContext(ReleaseFeatures);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
+  const menuOpen = openMenuPath === pathname;
   const menuToggle = useRef<HTMLButtonElement>(null);
+  const accountMenu = useRef<HTMLDetailsElement>(null);
   const stopWatching = useRef<() => void>(undefined);
   const [account, setAccount] = useState<Session | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
+
+  if (openMenuPath !== null && !menuOpen) setOpenMenuPath(null);
+
+  useEffect(() => {
+    if (accountMenu.current) accountMenu.current.open = false;
+  }, [pathname]);
+
+  function closeMenus() {
+    setOpenMenuPath(null);
+    if (accountMenu.current) accountMenu.current.open = false;
+  }
 
   useEffect(() => {
     if (!candidate) return;
     let activeSession: AbortSignal | undefined;
     let countRequest: AbortController | undefined;
 
+    function clearAccount() {
+      activeSession = undefined;
+      countRequest?.abort();
+      setAccount(null);
+      setLogoutError(false);
+    }
+
     async function refreshSavedCount() {
       countRequest?.abort();
       if (!activeSession || activeSession.aborted) return;
       countRequest = new AbortController();
       const signal = AbortSignal.any([activeSession, countRequest.signal]);
-      let savedCount = 0;
       try {
         const response = await fetch("/account/action/my-jobs/?view=states", { signal, cache: "no-store" });
-        if (response.ok) {
-          const states = await response.json() as Record<string, JobState>;
-          savedCount = Object.values(states).filter(state => state.saved && !state.archived).length;
-        }
+        if (!response.ok) return;
+        const states = await response.json() as Record<string, JobState>;
+        const savedCount = Object.values(states).filter(state => state.saved && !state.archived).length;
+        if (!signal.aborted) setAccount(current => current?.state === "candidate" ? { ...current, savedCount } : current);
       } catch {
-        // An unavailable count is omitted for this session.
+        // Keep the last confirmed count if this request fails.
       }
-      if (!signal.aborted) setAccount(current => current?.state === "candidate" ? { ...current, savedCount } : current);
     }
 
     async function refresh(signal: AbortSignal) {
       const options = { signal, cache: "no-store" } as const;
       try {
         const response = await fetch("/account/session/", options);
-        if (!response.ok || signal.aborted) return;
+        if (signal.aborted) return;
+        if (!response.ok) {
+          clearAccount();
+          return;
+        }
         const { state, next } = await response.json();
-        if (state !== "guest" && state !== "setup" && state !== "candidate") return;
+        if (signal.aborted) return;
+        if (state !== "guest" && state !== "setup" && state !== "candidate") {
+          clearAccount();
+          return;
+        }
         let identity: Session["identity"];
-        if (state === "candidate" && !signal.aborted) {
+        if (state === "candidate") {
           const session = await fetch("/api/auth/get-session/", options);
           if (session.ok) {
             const { user } = await session.json();
@@ -99,22 +121,19 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
           }
         }
         if (signal.aborted) return;
-        setAccount({ state, identity, savedCount: 0, setupNext: state === "setup" ? setupDestination(next) : undefined });
-        if (state === "candidate") {
-          activeSession = signal;
-          void refreshSavedCount();
-        }
+        activeSession = state === "candidate" ? signal : undefined;
+        setAccount(current => ({
+          state, identity,
+          savedCount: identity && current?.identity?.email === identity.email ? current.savedCount : 0,
+          setupNext: state === "setup" ? setupDestination(next) : undefined,
+        }));
+        if (state === "candidate") await refreshSavedCount();
       } catch {
-        // An interrupted or unavailable session must never restore a previous identity.
+        if (!signal.aborted) clearAccount();
       }
     }
 
-    const unwatch = watchCandidateSession(refresh, () => {
-      activeSession = undefined;
-      countRequest?.abort();
-      setAccount(null);
-      setLogoutError(false);
-    });
+    const unwatch = watchCandidateSession(refresh, clearAccount, { keepOnFocus: true });
     const trackedJobsUpdated = () => { void refreshSavedCount(); };
     window.addEventListener("acd:tracked-jobs-updated", trackedJobsUpdated);
     const stop = () => {
@@ -165,16 +184,16 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
   </div>;
 
   function isActive(href: string) {
-    if (href === "/") return pathname === "/" || pathname.startsWith("/jobs");
+    if (href === "/") return pathname === "/" || /^\/jobs(?:\/|$)/.test(pathname);
     if (href === OTHER_OPPORTUNITIES_PATH) return /^\/(?:other-opportunities|programmes|open-applications)(?:\/|$)/.test(pathname);
-    return pathname.startsWith(href);
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   return (
     <header className="border-b border-acd-border sticky top-0 z-40 bg-[rgba(251,251,248,0.9)] backdrop-saturate-[140%] backdrop-blur-[6px]">
       <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-3 px-4 py-3 sm:gap-6 sm:px-8 sm:py-[18px]">
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-3 no-underline shrink-0 focus:outline-none focus-visible:shadow-[0_0_0_2px_rgba(22,82,42,0.28)] focus-visible:rounded-[11px]">
+        <Link href="/" onNavigate={closeMenus} className="flex items-center gap-3 no-underline shrink-0 focus:outline-none focus-visible:shadow-[0_0_0_2px_rgba(22,82,42,0.28)] focus-visible:rounded-[11px]">
           <Image src="/brand/logo-arch-light.svg" alt="Africa Career Desk" width={273} height={44} priority className="h-9 w-auto sm:h-11" />
         </Link>
 
@@ -185,6 +204,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               key={label}
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
+              onNavigate={closeMenus}
               className={`text-[15.5px] font-medium no-underline pb-[6px] pt-[6px] border-b-[2px] transition-colors focus:outline-none ${
                 isActive(href)
                   ? "text-acd-green border-acd-green"
@@ -196,11 +216,11 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
           ))}
           {accountLinks.length > 0 && (signedIn ? (
             <div className="flex items-center gap-2.5">
-              {session === "candidate" && <Link href="/account/my-jobs/" aria-label={savedCount ? `My Jobs, ${savedCount} saved` : "My Jobs"} className="relative grid size-11 place-items-center rounded-[10px] border border-acd-border-green bg-white text-acd-green hover:bg-acd-green-pale">
+              {session === "candidate" && <Link href="/account/my-jobs/" onNavigate={closeMenus} aria-current={isActive("/account/my-jobs") ? "page" : undefined} aria-label={savedCount ? `My Jobs, ${savedCount} saved` : "My Jobs"} className="relative grid size-11 place-items-center rounded-[10px] border border-acd-border-green bg-white text-acd-green hover:bg-acd-green-pale">
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6.5 4h11v16l-5.5-4-5.5 4z"/></svg>
                 {savedCount > 0 && <span aria-hidden="true" className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full border-2 border-acd-surface bg-acd-green px-1 text-center text-[11px] font-semibold text-white">{savedCount}</span>}
               </Link>}
-              <details className="relative" onKeyDown={event => {
+              <details ref={accountMenu} className="relative" onKeyDown={event => {
                 if (event.key === "Escape") {
                   event.currentTarget.open = false;
                   event.currentTarget.querySelector("summary")?.focus();
@@ -214,14 +234,14 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
                     <p className="break-words text-sm font-semibold">{identity.name}</p>
                     <p className="break-all text-[12.5px] text-acd-muted">{identity.email}</p>
                   </div>}
-                  {accountLinks.map(link => <Link key={link.href} href={link.href} className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-acd-green-pale"><AccountMenuIcon action={link.href} />{link.label}</Link>)}
+                  {accountLinks.map(link => <Link key={link.href} href={link.href} onNavigate={closeMenus} aria-current={isActive(link.href) ? "page" : undefined} className="flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-acd-green-pale"><AccountMenuIcon action={link.href} />{link.label}</Link>)}
                   {identity && logoutControl}
                 </div>
               </details>
             </div>
           ) : (
             <div className="flex items-center gap-2">
-              {accountLinks.map(link => <Link key={link.href} href={link.href} className={`inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold ${link.label === "Sign up" ? "bg-acd-green text-white hover:bg-acd-green-dark" : "border border-acd-control bg-white text-acd-navy hover:bg-acd-green-pale"}`}>{link.label}</Link>)}
+              {accountLinks.map(link => <Link key={link.href} href={link.href} onNavigate={closeMenus} className={`inline-flex min-h-11 items-center rounded-[10px] px-3 text-sm font-semibold ${link.label === "Sign up" ? "bg-acd-green text-white hover:bg-acd-green-dark" : "border border-acd-control bg-white text-acd-navy hover:bg-acd-green-pale"}`}>{link.label}</Link>)}
             </div>
           ))}
         </nav>
@@ -230,7 +250,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
         <button
           ref={menuToggle}
           type="button"
-          onClick={() => setMenuOpen((v) => !v)}
+          onClick={() => setOpenMenuPath(menuOpen ? null : pathname)}
           aria-label={menuOpen ? "Close menu" : "Open menu"}
           aria-expanded={menuOpen}
           aria-controls="mobile-navigation"
@@ -252,7 +272,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
       {menuOpen && (
         <nav id="mobile-navigation" aria-label="Mobile navigation" onKeyDown={event => {
           if (event.key === "Escape") {
-            setMenuOpen(false);
+            closeMenus();
             menuToggle.current?.focus();
           }
         }} className="lg:hidden absolute top-full left-0 right-0 bg-acd-surface border-b border-acd-border shadow-[0_16px_32px_-18px_rgba(20,43,63,0.28)] px-4 pb-[18px] pt-2 flex max-h-[calc(100dvh-68px)] flex-col gap-0.5 overflow-y-auto z-50">
@@ -261,7 +281,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
               key={label}
               href={href}
               aria-current={isActive(href) ? "page" : undefined}
-              onClick={() => setMenuOpen(false)}
+              onNavigate={closeMenus}
               className={`flex min-h-12 items-center px-3 py-3 text-left text-base font-medium no-underline rounded-[10px] transition-colors focus:outline-none ${
                 isActive(href)
                   ? "text-acd-green-mid font-semibold"
@@ -275,7 +295,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
             <div className="mt-2 grid border-t border-acd-border pt-2.5">
               {identity && <p className="px-3 pt-1 pb-1.5 text-[13px] text-acd-muted">Signed in as {identity.name}</p>}
               {accountLinks.map(link => (
-                <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)}
+                <Link key={link.href} href={link.href} onNavigate={closeMenus} aria-current={isActive(link.href) ? "page" : undefined}
                   className="flex min-h-12 items-center justify-between gap-2.5 rounded-[10px] px-3 text-base font-medium text-acd-navy hover:bg-acd-green-pale">
                   {link.label}
                   {link.label === "My Jobs" && savedCount > 0 && <span className="rounded-full bg-acd-green-pale px-2 text-xs" aria-label={`${savedCount} saved`}>{savedCount}</span>}
@@ -286,7 +306,7 @@ function HeaderNavigation({ pathname }: { pathname: string }) {
           ) : (
             <div className="mt-3 grid grid-cols-2 gap-2.5">
               {accountLinks.map(link => (
-                <Link key={link.href} href={link.href} onClick={() => setMenuOpen(false)}
+                <Link key={link.href} href={link.href} onNavigate={closeMenus}
                   className={`flex min-h-11 items-center justify-center rounded-[10px] px-3 text-sm font-semibold ${link.label === "Sign up"
                     ? "bg-acd-green text-white hover:bg-acd-green-dark"
                     : "border border-acd-control bg-white text-acd-navy hover:bg-acd-green-pale"}`}>
