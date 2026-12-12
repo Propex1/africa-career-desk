@@ -1,7 +1,7 @@
 import "server-only";
 import { Pool, type PoolConfig } from "pg";
 import { employerVacancyLink } from "./employer-vacancy-link";
-import { previewRuntimeConfig, withPreviewCandidateIdentity } from "./preview-candidate-session";
+import { previewEmployerReviewerSubject, previewRuntimeConfig, withPreviewCandidateIdentity } from "./preview-candidate-session";
 import { CandidateError } from "../../tools/acd/backend/candidates";
 import { postgresEmployerIntake, type EmployerEnquiry } from "../../tools/acd/backend/employer-enquiries";
 
@@ -37,7 +37,8 @@ async function employerRequest<T>(method: "GET" | "POST", run: (
     const email = identity.verifiedEmail?.toLowerCase();
     if (!email || identity.issuer !== reviewer.issuer) return null;
     const legacy = reviewer.issuer === "acd-protected-preview";
-    if (legacy ? identity.subject !== reviewer.subject || !syntheticEmail.test(email) : email !== reviewer.ownerEmail) return null;
+    if (legacy ? identity.subject !== reviewer.subject || !syntheticEmail.test(email)
+      : identity.subject !== await previewEmployerReviewerSubject()) return null;
     intake ??= connect(config.pool).catch(error => { intake = undefined; throw error; });
     return run(await intake, legacy ? email : undefined);
   });

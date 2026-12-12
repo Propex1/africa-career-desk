@@ -34,12 +34,15 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const multiSql = await readFile(new URL("./preview-multi-identity.sql", import.meta.url), "utf8");
   const signupCodeSql = await readFile(new URL("./preview-multi-signup-code.sql", import.meta.url), "utf8");
   const recoveryCodeSql = await readFile(new URL("./preview-multi-recovery-code.sql", import.meta.url), "utf8");
+  const emailChangeSql = await readFile(new URL("./preview-multi-email-change.sql", import.meta.url), "utf8");
   const bootstrap = await neonPreviewCatalogueBootstrap();
   const secret = randomBytes(32).toString("base64url");
   const signingSecret = createHmac("sha256", secret).update("acd-multi-review").digest("base64url");
   const digest = (scope: string, value: string) => createHmac("sha256", signingSecret).update(scope).update("\0").update(value).digest("base64url");
   const legacyEmail = "pending-before-upgrade@example.org";
   const legacyId = randomBytes(16).toString("hex");
+  const reviewerId = randomBytes(16).toString("hex");
+  const reviewerEmail = "existing-reviewer@example.org";
   const legacyToken = randomBytes(32).toString("base64url");
   const legacyHash = await hashPassword("Legacy6");
   await transaction(admin, async c => {
@@ -50,12 +53,15 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.equal(declared.rows[0].rolcanlogin, false);
     await c.query(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, 'Pending Candidate', $2, false)`,
       [legacyId, legacyEmail]);
+    await c.query(`INSERT INTO "user" (id, name, email, "emailVerified") VALUES ($1, 'Existing Reviewer', $2, true)`,
+      [reviewerId, reviewerEmail]);
     await c.query(`INSERT INTO "account" (id, "accountId", "providerId", "userId", password, "updatedAt")
       VALUES (gen_random_uuid(), $1, 'credential', $1, $2, now())`, [legacyId, legacyHash]);
     await c.query(`INSERT INTO multi_account_mail (subject, kind, verification_digest, expires_at, sent_at)
       VALUES ($1, 'verification', $2, now() + interval '15 minutes', now())`, [legacyId, digest("verify", legacyToken)]);
     await c.query(signupCodeSql);
     await c.query(recoveryCodeSql);
+    await c.query(emailChangeSql);
     for (const url of [candidateUrl, lockUrl, identityUrl]) {
       await c.query(`ALTER ROLE ${url.username} LOGIN PASSWORD '${url.password}'`);
     }
@@ -75,7 +81,8 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const config = {
     origin, authDatabase: db, candidateDatabase: candidate, lockDatabase: lock,
     secret, identityKey: randomBytes(32),
-    multiMail: { from: "accounts@auth.africacareerdesk.com", apiKey: "re_mock_multi_only_key" }, mailTransport: transport,
+    multiMail: { from: "accounts@auth.africacareerdesk.com", apiKey: "re_mock_multi_only_key" },
+    securityContact: "security@example.org", mailTransport: transport,
   };
   const auth = previewCandidateAuth(config);
   const replica = previewCandidateAuth(config);
@@ -403,5 +410,127 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.equal((await signUp("month-cap@example.com")).status, 200);
     assert.equal(messages.length, cappedStart + 1);
     assert.equal((await db.query("SELECT use_count FROM multi_account_budget WHERE bucket_key='mail:day'")).rows[0].use_count, 1);
+  });
+
+  await t.test("email changes commit both identities and revoke sessions and recovery together", async () => {
+    await db.query("DELETE FROM multi_account_budget");
+    const subject = users[0]!.subject;
+    const newEmail = "after-change@example.org";
+    const key = createHmac("sha256", config.identityKey).update(JSON.stringify(["acd-protected-preview-multi", subject])).digest("hex");
+    const { rows: [original] } = await admin.query(`
+      INSERT INTO acd.candidate_accounts(identity_key,identity_since,contact_email,profile,career_interests,countries,
+        experience,alerts,opted_in_at,onboarding_about_pending)
+      VALUES($1, now()-interval '1 day', $2, '{"university":"Synthetic university","currentEmployer":"Synthetic employer"}',
+        ARRAY['private-markets'],ARRAY['Kenya'],ARRAY['Analyst'],'weekly',now()-interval '1 day',false)
+      RETURNING *
+    `, [key, first]);
+    await admin.query("INSERT INTO acd.opportunities(id) VALUES('fixture-saved')");
+    await admin.query("INSERT INTO acd.candidate_jobs(candidate_id,opportunity_id,saved,applied,archived) VALUES($1,'fixture-saved',true,true,true)", [original.id]);
+    const loginFirst = await login(first, "Reset6");
+    const session = cookie(loginFirst, authCookie)!;
+    const another = cookie(await login(first, "Reset6"), authCookie)!;
+    assert.ok(session && another && session !== another);
+    const options = { client: "192.0.2.71", cookie: session };
+    const change = (action: string, payload: Record<string, unknown> = {}, opts = options) =>
+      call("email-change", { action, ...payload }, opts);
+    const start = (address: string, password = "Reset6") => change("start", { newEmail: address, password });
+    const confirm = (phase: string, code: string, opts?: typeof options) => change("confirm", { phase, code }, opts);
+    const currentCode = () => codeFor(first, "Confirm your Africa Career Desk email change");
+    const proposedCode = (address = newEmail) => codeFor(address, "Verify your new Africa Career Desk email address");
+    const responseCode = async (response: Response) => (await response.json()).code;
+    assert.equal((await change("status", {}, { ...options, cookie: "" })).status, 401);
+    assert.equal((await call("email-change", { action: "status" }, { ...options, origin: "https://other.example.org" })).status, 403);
+    assert.equal(await responseCode(await start(first.toUpperCase())), "SAME_EMAIL");
+    assert.equal(await responseCode(await start(newEmail, "incorrect")), "INVALID_PASSWORD");
+    const simultaneous = await Promise.all([
+      start(newEmail), call("email-change", { action: "start", newEmail, password: "Reset6" }, { ...options, second: true }),
+    ]);
+    assert.deepEqual(simultaneous.map(result => result.status).sort(), [200, 409]);
+    const abandoned = currentCode();
+    assert.equal(await responseCode(await change("resend", { phase: "current" })), "RESEND_COOLDOWN");
+    assert.equal((await change("confirm", { phase: "current", code: abandoned }, { ...options, cookie: another })).status, 409);
+    assert.equal((await change("cancel")).status, 200);
+    assert.equal(await responseCode(await confirm("current", abandoned)), "CHANGE_EXPIRED");
+
+    assert.equal((await start(second)).status, 200);
+    assert.equal((await confirm("current", currentCode())).status, 200);
+    assert.equal(await responseCode(await confirm("new", proposedCode(second))), "CHANGE_UNAVAILABLE");
+    assert.equal((await change("cancel")).status, 200);
+    await db.query("DELETE FROM multi_account_budget WHERE bucket_key=$1", [digest("email-change:password", subject)]);
+    failOnce = true;
+    assert.equal((await (await start(newEmail)).json()).delivered, false);
+    const expiredCode = currentCode();
+    await db.query("UPDATE email_change SET code_issued_at=now()-interval '11 minutes', code_expires_at=now()-interval '1 minute'");
+    assert.equal(await responseCode(await confirm("current", expiredCode)), "CODE_EXPIRED");
+    assert.equal((await change("resend", { phase: "current" })).status, 200);
+    const firstStageCode = currentCode();
+    assert.notEqual(firstStageCode, expiredCode);
+    assert.equal(await responseCode(await confirm("current", expiredCode)), "INVALID_CODE");
+    assert.equal((await confirm("current", firstStageCode)).status, 200);
+    assert.equal(await responseCode(await confirm("current", firstStageCode)), "CHANGE_UPDATED");
+    assert.equal(await responseCode(await confirm("new", firstStageCode)), "INVALID_CODE");
+    const finalCode = proposedCode();
+    const staged = (await db.query("SELECT issued_codes, proposed_address FROM email_change")).rows[0];
+    assert.equal(staged.issued_codes.length, 3);
+    assert.ok(staged.issued_codes.every((stored: string) => stored.length === 43 && stored !== finalCode));
+    assert.equal(staged.proposed_address.includes(newEmail), false);
+    await db.query("UPDATE multi_account_mail SET code_issued_at=now()-interval '2 minutes' WHERE subject=$1 AND kind='reset-code'", [subject]);
+    assert.equal((await call("request-password-reset", { email: first }, options)).status, 200);
+    const pendingGrant = cookie(await recovery(first, codeFor(first, "recovery code"), options), resetGrantName);
+    assert.ok(pendingGrant);
+
+    await admin.query("UPDATE acd.candidate_accounts SET onboarding_about_pending=true WHERE id=$1", [original.id]);
+    assert.equal((await confirm("new", finalCode)).status, 503);
+    assert.deepEqual((await db.query('SELECT email FROM "user" WHERE id=$1', [subject])).rows, [{ email: first }]);
+    assert.equal((await admin.query("SELECT contact_email FROM acd.candidate_accounts WHERE id=$1", [original.id])).rows[0].contact_email, first);
+    await admin.query("UPDATE acd.candidate_accounts SET onboarding_about_pending=false WHERE id=$1", [original.id]);
+    failOnce = true;
+    const complete = await confirm("new", finalCode);
+    assert.equal(complete.status, 200);
+    assert.deepEqual(await complete.json(), { phase: "complete" });
+    assert.ok(complete.headers.getSetCookie().some(value => value.startsWith(authCookie + "=;") && value.includes("Max-Age=0")));
+    assert.equal((await confirm("new", finalCode)).status, 401);
+    assert.equal(await auth.withIdentity(new Headers({ cookie: another }), async value => value), null);
+    assert.equal((await call("reset-password", { newPassword: "Other6", confirmPassword: "Other6" }, { cookie: pendingGrant })).status, 400);
+    assert.equal((await login(first, "Reset6")).status, 401);
+    const nextLogin = await login(newEmail, "Reset6");
+    assert.equal(nextLogin.status, 200);
+    const nextCookie = cookie(nextLogin, authCookie);
+    assert.ok(nextCookie);
+    assert.equal((await auth.withIdentity(new Headers({ cookie: nextCookie }), async value => value))?.subject, subject);
+    const changed = (await admin.query("SELECT * FROM acd.candidate_accounts WHERE id=$1", [original.id])).rows[0];
+    assert.deepEqual(changed, { ...original, contact_email: newEmail });
+    assert.deepEqual((await admin.query("SELECT saved,applied,archived FROM acd.candidate_jobs WHERE candidate_id=$1", [original.id])).rows,
+      [{ saved: true, applied: true, archived: true }]);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM email_change")).rows[0].count, 0);
+    const notices = messages.filter(m => m.to[0] === first && m.subject.includes("sign-in email changed"));
+    assert.equal(notices.length, 2);
+    assert.ok(notices.every(m => m.text.includes("security@example.org") && m.idempotencyKey === notices[0].idempotencyKey));
+    assert.equal((await call("request-password-reset", { email: newEmail }, options)).status, 200);
+    assert.equal((await recovery(newEmail, codeFor(newEmail, "recovery code"), options)).status, 200);
+
+    const newOptions = { ...options, cookie: nextCookie };
+    assert.equal((await change("start", { newEmail: first, password: "Reset6" }, newOptions)).status, 200);
+    const pendingAfterPassword = codeFor(newEmail, "Confirm your Africa Career Desk email change");
+    assert.equal((await call("change-password", { currentPassword: "Reset6", newPassword: "Changed6" }, newOptions)).status, 200);
+    assert.ok([401, 409].includes((await confirm("current", pendingAfterPassword, newOptions)).status));
+    const afterPassword = cookie(await login(newEmail, "Changed6"), authCookie);
+    assert.ok(afterPassword);
+    const afterPasswordOptions = { ...options, cookie: afterPassword };
+    assert.equal((await change("start", { newEmail: first, password: "Changed6" }, afterPasswordOptions)).status, 200);
+    assert.equal((await call("delete-user", { password: "Changed6" }, afterPasswordOptions)).status, 200);
+    assert.equal((await change("status", {}, afterPasswordOptions)).status, 401);
+    assert.equal((await db.query("SELECT count(*)::int AS count FROM email_change")).rows[0].count, 0);
+  });
+
+  await t.test("a verified email can select the existing reviewer once, and cannot transfer review access", async () => {
+    await db.query("SELECT pin_employer_reviewer($1)", [second]);
+    assert.equal((await db.query("SELECT subject FROM employer_reviewer_binding")).rows[0].subject, null);
+    await db.query("SELECT pin_employer_reviewer($1)", [legacyEmail]);
+    assert.equal((await db.query("SELECT subject FROM employer_reviewer_binding")).rows[0].subject, null);
+    await db.query("SELECT pin_employer_reviewer($1)", [reviewerEmail]);
+    await db.query("SELECT pin_employer_reviewer($1)", [second]);
+    assert.equal((await db.query("SELECT subject FROM employer_reviewer_binding")).rows[0].subject, reviewerId);
+    await assert.rejects(db.query("UPDATE employer_reviewer_binding SET subject=$1", [users[1]?.subject]), { code: "42501" });
   });
 });

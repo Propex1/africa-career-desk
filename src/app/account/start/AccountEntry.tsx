@@ -21,8 +21,8 @@ const subscribe = () => () => {};
 type Flow = keyof typeof copy;
 type Field = "name" | "email" | "password";
 
-export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode, multiAccountMode }: {
-  flow: Flow; token?: string; ownerEmailMode: boolean; multiAccountMode: boolean;
+export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode, multiAccountMode, emailChanged }: {
+  flow: Flow; token?: string; ownerEmailMode: boolean; multiAccountMode: boolean; emailChanged?: boolean;
 }) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [flow, setFlow] = useState(initialFlow === "reset" && multiAccountMode ? "recover" : initialFlow);
@@ -247,6 +247,9 @@ export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode,
   return <div className="candidate-entry-inner">
     {signup && <p className="candidate-entry-step"><span aria-hidden="true"><i /><i /><i /></span>Step 1 of 3</p>}
     <h1>{heading}</h1>
+    {login && emailChanged && <p role="status" className="rounded-lg bg-acd-green-pale px-4 py-3 text-acd-green">
+      Your email address has been changed. Log in with your new email address.
+    </p>}
     <p>{codeRecovery ? "Enter your email address to request a six-digit recovery code." : recover && !realEmailMode ? "Request a reset link in the local test outbox." : subheading}</p>
     <form key={flow} method="post" noValidate onSubmit={submit} aria-busy={busy}>
       {(message || Object.keys(errors).length > 0) &&

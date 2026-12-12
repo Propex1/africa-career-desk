@@ -62,11 +62,12 @@ export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
   if (identityKey.equals(Buffer.from(secret, "base64url"))) throw new Error("Preview identity secrets must be separate");
 
   const multiMail = previewMultiMailConfig(environment, origin);
+  const securityContact = multiMail ? previewCandidateMailbox(environment.ACD_PREVIEW_SECURITY_CONTACT) ?? undefined : undefined;
   const identityRole = multiMail ? "acd_preview_multi_identity_login" : previewRoles.identity[1];
   const identitySchema = multiMail ? "acd_preview_multi_identity" : "acd_preview_identity";
   const identity = pooledConnection(environment[multiMail ? "ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL" : previewRoles.identity[0]], identityRole);
   const candidate = pooledConnection(environment[previewRoles.candidate[0]], previewRoles.candidate[1]);
   const lock = pooledConnection(environment[previewRoles.lock[0]], previewRoles.lock[1]);
-  return { origin, secret, identityKey, identity, identityRole, identitySchema, candidate, lock,
+  return { origin, secret, identityKey, identity, identityRole, identitySchema, candidate, lock, securityContact,
     employer: employerConfig(environment, Boolean(multiMail)), ownerMail: previewOwnerMailConfig(environment, origin), multiMail };
 }

@@ -1,10 +1,12 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import type { Pool, PoolClient } from "pg";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "../../../src/lib/candidate-password.ts";
 import { transaction } from "./postgres-transaction.ts";
 import { previewCandidateMailbox, type PreviewMailSender, type TransactionalMailTransport } from "./preview-owner-mail.ts";
+import { previewEmailChange } from "./preview-email-change.ts";
 
 export const signupProofCookie = "__Host-acd-signup-proof";
 export const resetGrantCookie = "__Host-acd-reset-grant";
@@ -29,6 +31,7 @@ const attempts = {
   "reset-password": { seconds: 300, client: 30, account: 6 },
   "change-password": { seconds: 300, client: 20, account: 6 },
   "delete-user": { seconds: 300, client: 15, account: 4 },
+  "email-change": { seconds: 900, client: 60, account: 35 },
 } as const;
 
 type Operation = keyof typeof attempts;
@@ -65,7 +68,10 @@ export function previewMultiAccount(input: {
   origin: string;
   sender: PreviewMailSender;
   transport: TransactionalMailTransport;
+  identityKey: Buffer;
+  securityContact?: string;
   exclusiveSignup<T>(key: string, run: () => Promise<T>): Promise<T>;
+  exclusiveChange<T>(subject: string, loginKey: string, run: () => Promise<T>): Promise<T>;
   defer?: (send: () => Promise<void>) => void;
 }) {
   const { db, secret, origin, sender, transport } = input;
@@ -78,14 +84,14 @@ export function previewMultiAccount(input: {
     digest("reset-grant", `${subject}\0${id}\0${nonce}\0${credential}`);
   const proofDigest = (subject: string, nonce: string) => digest("signup-proof-v2", `${subject}\0${nonce}`);
   const encryptionKey = createHmac("sha256", secret).update("acd-staging-mail-outbox-v1").digest();
-  function seal(url: string, kind: Kind, subject: string) {
+  function seal(url: string, kind: Kind | "email-changed" | "email-change-address", subject: string) {
     const nonce = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", encryptionKey, nonce);
     cipher.setAAD(Buffer.from(`${kind}\0${subject}`));
     const ciphertext = Buffer.concat([cipher.update(url, "utf8"), cipher.final()]);
     return Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]);
   }
-  function unseal(payload: Buffer, kind: Kind, subject: string) {
+  function unseal(payload: Buffer, kind: Kind | "email-changed" | "email-change-address", subject: string) {
     const decipher = createDecipheriv("aes-256-gcm", encryptionKey, payload.subarray(0, 12));
     decipher.setAAD(Buffer.from(`${kind}\0${subject}`));
     decipher.setAuthTag(payload.subarray(12, 28));
@@ -109,7 +115,7 @@ export function previewMultiAccount(input: {
     return changed.rowCount === 1;
   }
 
-  async function permitted(operation: Operation, client: string, subject: string) {
+  async function permitted(operation: Operation, client: string, subject: string, passwordAttempt = false) {
     const { seconds, client: clientMax, account } = attempts[operation];
     return transaction(db, async c => {
       await c.query("SET LOCAL lock_timeout = '3s'");
@@ -118,8 +124,22 @@ export function previewMultiAccount(input: {
       )`);
       if (!await reserve(c, digest(operation + ":client", client), seconds, clientMax)) return false;
       if (!await reserve(c, digest(operation + ":account", subject), seconds, account)) return false;
+      if (passwordAttempt && !await reserve(c, digest("email-change:password", subject), seconds, 5)) return false;
       return operation !== "sign-up/email" || reserve(c, "signup:day", 86_400, 40);
     });
+  }
+
+  async function reserveMail(c: PoolClient) {
+    await c.query("SAVEPOINT multi_mail_budget");
+    for (const budget of budgets) {
+      if (!await reserve(c, "mail:" + budget.scope, budget.seconds, budget.limit)) {
+        await c.query("ROLLBACK TO SAVEPOINT multi_mail_budget");
+        await c.query("RELEASE SAVEPOINT multi_mail_budget");
+        return false;
+      }
+    }
+    await c.query("RELEASE SAVEPOINT multi_mail_budget");
+    return true;
   }
 
   async function identity(email: string) {
@@ -145,8 +165,8 @@ export function previewMultiAccount(input: {
           AND (code_issued_at IS NULL OR code_issued_at <= now() - make_interval(mins => $1))
         ORDER BY expires_at LIMIT 25 FOR UPDATE SKIP LOCKED
       )`, [proofLifetimeMinutes]);
-      const eligible = await c.query('SELECT id FROM "user" WHERE id = $1 AND "emailVerified" = $2',
-        [who.id, kind !== "signup-code"]);
+      const eligible = await c.query('SELECT id FROM "user" WHERE id = $1 AND "emailVerified" = $2 AND email = $3',
+        [who.id, kind !== "signup-code", who.email]);
       if (!eligible.rowCount) return null;
 
       const { rows: [current] } = await c.query<{
@@ -168,13 +188,7 @@ export function previewMultiAccount(input: {
       }
 
       // Reserve both UTC ceilings with the message or roll everything back.
-      await c.query("SAVEPOINT multi_mail_budget");
-      for (const budget of budgets) {
-        if (!await reserve(c, "mail:" + budget.scope, budget.seconds, budget.limit)) {
-          await c.query("ROLLBACK TO SAVEPOINT multi_mail_budget");
-          return null;
-        }
-      }
+      if (!await reserveMail(c)) return null;
       const id = randomUUID();
       if (mail.kind !== "password-changed") {
         let code: string;
@@ -206,29 +220,34 @@ export function previewMultiAccount(input: {
 
   async function dispatch(id: string | null) {
     if (!id) return;
-    const { rows: [job] } = await db.query<{ subject: string; kind: Kind; payload: Buffer; email: string; attempts: number }>(`
+    const { rows: [job] } = await db.query<{ subject: string; kind: Kind | "email-changed"; payload: Buffer; email: string; attempts: number }>(`
       UPDATE multi_account_mail AS mail
-        SET attempts = mail.attempts + 1, available_at = now() + interval '30 seconds'
+        SET attempts = mail.attempts + 1, available_at = now() +
+          CASE WHEN mail.kind = 'email-changed' THEN interval '2 seconds' ELSE interval '30 seconds' END
       FROM "user" AS recipient
       WHERE mail.id = $1 AND mail.subject = recipient.id AND mail.payload IS NOT NULL
-        AND mail.kind IN ('signup-code', 'reset-code', 'password-changed')
+        AND mail.kind IN ('signup-code', 'reset-code', 'password-changed', 'email-changed')
         AND mail.consumed_at IS NULL AND mail.expires_at > now() AND mail.attempts < 2 AND mail.available_at <= now()
         AND recipient."emailVerified" = (mail.kind <> 'signup-code')
       RETURNING mail.subject, mail.kind, mail.payload, recipient.email, mail.attempts
     `, [id]);
     if (!job) return;
     try {
-      if (previewCandidateMailbox(job.email) !== job.email) throw new Error("Invalid staged mail recipient");
       const content = unseal(job.payload, job.kind, job.subject);
+      const recipient = job.kind === "email-changed" ? content : job.email;
+      if (previewCandidateMailbox(recipient) !== recipient) throw new Error("Invalid staged mail recipient");
       await transport({
-        from: sender.from, to: [job.email],
+        from: sender.from, to: [recipient],
         subject: job.kind === "signup-code" ? "Your Africa Career Desk verification code"
-          : job.kind === "reset-code" ? "Your Africa Career Desk password recovery code" : "Your Africa Career Desk password changed",
+          : job.kind === "reset-code" ? "Your Africa Career Desk password recovery code"
+          : job.kind === "email-changed" ? "Your Africa Career Desk sign-in email changed" : "Your Africa Career Desk password changed",
         text: job.kind === "signup-code"
           ? `Enter this verification code on the Africa Career Desk signup screen:\n\n${content}\n\nThis code expires in ${codeLifetimeMinutes} minutes. If you did not request it, you can ignore this email.`
           : job.kind === "reset-code"
             ? `Enter this code on the Africa Career Desk password recovery screen:\n\n${content}\n\nThis code expires in ${codeLifetimeMinutes} minutes. If you did not request it, you can ignore this email.`
-            : "Your Africa Career Desk password was changed. If you did not make this change, use password recovery from the Africa Career Desk sign-in screen.",
+            : job.kind === "email-changed"
+              ? `Your Africa Career Desk sign-in email changed and existing sessions were signed out. If you did not make this change, report it immediately to ${input.securityContact}. Include the date you received this notice. Never send your password or any verification code.`
+              : "Your Africa Career Desk password was changed. If you did not make this change, use password recovery from the Africa Career Desk sign-in screen.",
         idempotencyKey: `acd-multi-review/${digest("mail-id", id)}`,
       });
     } catch {
@@ -236,7 +255,7 @@ export function previewMultiAccount(input: {
       if (job.attempts === 2) {
         await db.query("UPDATE multi_account_mail SET payload = NULL WHERE id = $1", [id]);
       }
-      return;
+      return job.kind === "email-changed" && job.attempts === 1;
     }
     await db.query("UPDATE multi_account_mail SET sent_at = now(), payload = NULL WHERE id = $1", [id]);
   }
@@ -244,10 +263,23 @@ export function previewMultiAccount(input: {
   async function schedule(id: string | null) {
     if (!id) return;
     if (input.defer) {
-      input.defer(() => dispatch(id).catch(() => { console.error("STAGING_AUTH_MAIL_DISPATCH_FAILED"); }));
+      input.defer(async () => {
+        await dispatch(id).catch(() => { console.error("STAGING_AUTH_MAIL_DISPATCH_FAILED"); });
+      });
     } else {
       await dispatch(id);
     }
+  }
+
+  async function scheduleChangeNotice(id: string) {
+    const send = async () => {
+      if (await dispatch(id)) {
+        await delay(2100);
+        await dispatch(id);
+      }
+    };
+    if (input.defer) input.defer(() => send().catch(() => console.error("STAGING_EMAIL_CHANGE_NOTICE_FAILED")));
+    else await send();
   }
 
   async function sendForVerifiedIdentity(email: string, kind: "reset-code" | "password-changed") {
@@ -332,6 +364,8 @@ export function previewMultiAccount(input: {
     if (!who?.emailVerified) return reply(400, "INVALID_CODE");
     return transaction(db, async c => {
       await lockMail(c, who.id, "reset-code");
+      const unchanged = await c.query('SELECT id FROM "user" WHERE id=$1 AND email=$2 AND "emailVerified"', [who.id, email]);
+      if (!unchanged.rowCount) return reply(400, "INVALID_CODE");
       const pending = await checkedCode(c, who.id, "reset-code", code);
       if (!pending) return reply(400, "INVALID_CODE");
       const { rows: [credential] } = await c.query<{ password: string }>(`
@@ -402,10 +436,14 @@ export function previewMultiAccount(input: {
     return accepted({ "set-cookie": recoveryCookie("", 0) });
   }
 
-  async function invalidateRecovery(c: PoolClient, subject: string) {
-    await c.query(`UPDATE multi_account_mail SET consumed_at = coalesce(consumed_at, now()), payload = NULL,
-      reset_grant_digest = NULL, reset_grant_expires_at = NULL
-      WHERE subject = $1 AND kind IN ('reset', 'reset-code') AND (consumed_at IS NULL OR reset_grant_digest IS NOT NULL)`, [subject]);
+  async function invalidateRecovery(c: PoolClient, subject: string, addressChanged = false) {
+    if (addressChanged) {
+      await c.query("DELETE FROM multi_account_mail WHERE subject=$1 AND kind IN ('reset','reset-code')", [subject]);
+    } else {
+      await c.query(`UPDATE multi_account_mail SET consumed_at = coalesce(consumed_at, now()), payload = NULL,
+        reset_grant_digest = NULL, reset_grant_expires_at = NULL
+        WHERE subject = $1 AND kind IN ('reset', 'reset-code') AND (consumed_at IS NULL OR reset_grant_digest IS NOT NULL)`, [subject]);
+    }
     await c.query(`DELETE FROM "verification" WHERE value = $1 AND identifier LIKE 'reset-password:%'`, [subject]);
   }
 
@@ -435,6 +473,10 @@ export function previewMultiAccount(input: {
     if (!client) return reply(503, "ACCOUNT_SERVICE_UNAVAILABLE");
 
     const operation = path as Operation;
+    if (operation === "email-change") {
+      if (!input.securityContact) return reply(404, "NOT_FOUND");
+      return emailChange(auth)(headers, client, body);
+    }
     if (operation === "reset-password") return resetCredential(headers, client, body);
     const sessionOperation = operation === "change-password" || operation === "delete-user";
     const session = sessionOperation && headers.get("cookie")?.split("; ").find(value =>
@@ -483,6 +525,7 @@ export function previewMultiAccount(input: {
           await transaction(db, async c => {
             await lockMail(c, subject, "reset-code");
             await invalidateRecovery(c, subject);
+            if (input.securityContact) await c.query("DELETE FROM email_change WHERE subject=$1", [subject]);
           }).catch(() => { console.error("STAGING_AUTH_RECOVERY_INVALIDATION_FAILED"); });
         }
         return changed;
@@ -497,6 +540,15 @@ export function previewMultiAccount(input: {
     if (operation === "sign-in/email") {
       return exclusiveCredential(identifier, async () => {
         const result = await auth(url, method, headers, { ...body, email: identifier, rememberMe: body?.rememberMe === true });
+        if (result.ok && input.securityContact) {
+          const { rows } = await db.query<{ id: string }>(`
+            SELECT m.id FROM multi_account_mail m JOIN "user" u ON m.subject=u.id
+            WHERE u.email=$1 AND m.kind='email-changed' AND m.payload IS NOT NULL
+              AND m.expires_at > statement_timestamp() AND m.available_at <= statement_timestamp() AND m.attempts < 2
+            ORDER BY m.expires_at LIMIT 2
+          `, [identifier]).catch(() => ({ rows: [] }));
+          for (const { id } of rows) await scheduleChangeNotice(id).catch(() => console.error("STAGING_EMAIL_CHANGE_NOTICE_FAILED"));
+        }
         return result.status === 401 || result.status === 403 ? reply(401, "INVALID_CREDENTIALS") : result;
       });
     }
@@ -515,6 +567,59 @@ export function previewMultiAccount(input: {
         await schedule(await queue(who, { kind: "signup-code", proofDigest: createdHere ? proofDigest(who.id, nonce) : undefined }));
       }
       return accepted({ "set-cookie": proofCookie(nonce, proofLifetimeMinutes * 60) });
+    });
+  }
+
+  function emailChange(auth: AuthHandler) {
+    return previewEmailChange({
+      db, digest, reserveMail,
+      sealAddress: (address, subject) => seal(address, "email-change-address", subject),
+      openAddress: (address, subject) => unseal(address, "email-change-address", subject),
+      exclusive: (session, run) => input.exclusiveChange(session.subject, digest("signup-lock", session.email), run),
+      async readSession(headers) {
+        const result = await auth(new URL("/v1/auth/get-session", origin), "GET", headers);
+        if (!result.ok) return null;
+        const data = await result.json();
+        const email = previewCandidateMailbox(data?.user?.email);
+        if (!email || data.user.emailVerified !== true || typeof data.user.id !== "string"
+          || typeof data.session?.id !== "string") return null;
+        return { subject: data.user.id, email, id: data.session.id };
+      },
+      permit: (client, subject, password) => permitted("email-change", client, subject, password),
+      lockRecovery: (c, subject) => lockMail(c, subject, "reset-code"),
+      async complete(c, session, proposed, authenticatedAt) {
+        const updated = await c.query(`
+          UPDATE "user" SET email=$2, "updatedAt"=statement_timestamp()
+          WHERE id=$1 AND "emailVerified" AND email=$3 RETURNING id
+        `, [session.subject, proposed, session.email]);
+        if (updated.rowCount !== 1) throw new Error("Candidate identity changed");
+        const key = createHmac("sha256", input.identityKey)
+          .update(JSON.stringify(["acd-protected-preview-multi", session.subject])).digest("hex");
+        const { rows: [result] } = await c.query<{ synced: boolean }>(
+          "SELECT sync_changed_candidate_email($1,$2,$3) AS synced", [session.subject, key, authenticatedAt],
+        );
+        if (!result.synced) throw new Error("Candidate contact update failed");
+        await invalidateRecovery(c, session.subject, true);
+        await c.query('DELETE FROM "session" WHERE "userId"=$1', [session.subject]);
+      },
+      async reserveNotification(c, subject, address) {
+        const id = randomUUID();
+        await c.query(`
+          INSERT INTO multi_account_mail (id,subject,kind,payload,expires_at)
+          VALUES($1,$2,'email-changed',$3,statement_timestamp()+interval '24 hours')
+        `, [id, subject, seal(address, "email-changed", subject)]);
+        return id;
+      },
+      async sendCode(id, phase, address, code) {
+        const previous = phase === "current";
+        await transport({
+          from: sender.from, to: [address],
+          subject: previous ? "Confirm your Africa Career Desk email change" : "Verify your new Africa Career Desk email address",
+          text: `Enter this code in Account Settings to ${previous ? "confirm access to your current email" : "verify your new email"}:\n\n${code}\n\nThis code expires in 10 minutes. If you did not request this change, do not share the code.`,
+          idempotencyKey: `acd-multi-review/${digest("email-change-mail", id)}`,
+        });
+      },
+      scheduleNotification: scheduleChangeNotice,
     });
   }
 

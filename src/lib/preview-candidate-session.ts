@@ -58,13 +58,24 @@ async function connect(config: PreviewConfig) {
       || (config.multiMail && !identityState.rows[0].mail_ready)
       || candidateState.rows[0].role !== "acd_preview_candidate_login" || candidateState.rows[0].ready !== true
       || lockState.rows[0].role !== "acd_preview_lock_login") throw new Error("Preview identity or catalogue setup is incomplete");
-    return { candidate, auth: previewCandidateAuth({
+    let employerSubject: string | undefined;
+    if (config.employer?.reviewer.issuer === "acd-protected-preview-multi") {
+      await identity.query("SELECT pin_employer_reviewer($1)", [config.employer.reviewer.ownerEmail]);
+      const { rows: [binding] } = await identity.query<{ subject: string | null }>("SELECT subject FROM employer_reviewer_binding");
+      employerSubject = binding?.subject ?? undefined;
+    }
+    return { candidate, employerSubject, auth: previewCandidateAuth({
       ...config, authDatabase: identity, candidateDatabase: candidate, lockDatabase: lock, deferMail: after,
     }) };
   } catch (error) {
     await Promise.allSettled(pools.map(pool => pool.end()));
     throw error;
   }
+}
+
+export async function previewEmployerReviewerSubject() {
+  const config = previewRuntimeConfig();
+  return config ? (await previewRuntime(config)).employerSubject : undefined;
 }
 
 async function previewRequest(method: string, allowExternalEntryNavigation = false) {

@@ -37,6 +37,7 @@ export function previewCandidateAuth(input: {
   lockDatabase: Pool;
   ownerMail?: PreviewOwnerMailConfig | null;
   multiMail?: PreviewMailSender | null;
+  securityContact?: string;
   mailTransport?: TransactionalMailTransport;
   deferMail?: (send: () => Promise<void>) => void;
 }): PreviewCandidateAuth {
@@ -53,16 +54,23 @@ export function previewCandidateAuth(input: {
   const secret = input.multiMail ? createHmac("sha256", input.secret).update("acd-multi-review").digest("base64url")
     : ownerMail ? createHmac("sha256", input.secret).update(`acd-owner-review\0${ownerMail.recipient}`).digest("base64url") : input.secret;
   function exclusive<T>(key: string, run: () => Promise<T>) {
+    return exclusiveKeys([key], run);
+  }
+  function exclusiveKeys<T>(keys: string[], run: () => Promise<T>) {
     return transaction(input.lockDatabase, async db => {
       await db.query("SET LOCAL lock_timeout = '5s'");
-      await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd-preview-candidate:" + key]);
+      for (const key of keys) {
+        await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["acd-preview-candidate:" + key]);
+      }
       return run();
     });
   }
   const multi = input.multiMail && previewMultiAccount({
     db: input.authDatabase, secret, origin: input.origin, sender: input.multiMail,
     transport: input.mailTransport ?? resendTransport(input.multiMail.apiKey), defer: input.deferMail,
+    identityKey: input.identityKey, securityContact: input.securityContact,
     exclusiveSignup: (key, run) => exclusive("signup:" + key, run),
+    exclusiveChange: (subject, key, run) => exclusiveKeys(["signup:" + key, subject], run),
   });
   const service = candidateCredentialAuth({
     ...input,

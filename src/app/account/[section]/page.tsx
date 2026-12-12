@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { readCandidateAccount } from "@/lib/candidate-account-state";
 import { candidateEntryMode, candidateSessionService } from "@/lib/candidate-session";
+import { previewRuntimeConfig } from "@/lib/preview-candidate-session";
 import type { Opportunity } from "@/types";
 import type { Options, TrackedJob } from "../model";
 import ProfileTabs from "../ProfileTabs";
@@ -43,6 +44,7 @@ export default async function CandidatePage({ params, searchParams }: { params: 
       }
       if (section === "settings") {
         return <AccountSettings fixtureMode={entryMode === "fixture"}
+          emailChangeEnabled={entryMode === "multi-account" && Boolean(previewRuntimeConfig()?.securityContact)}
           ownerEmailMode={entryMode === "owner-email" || entryMode === "multi-account"} />;
       }
       const jobs = await service("candidate/my-jobs");

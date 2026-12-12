@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { NewsletterRehearsalSettings } from "@/components/NewsletterRehearsal";
 import { CANDIDATE_PASSWORD_MAX_LENGTH, CANDIDATE_PASSWORD_MIN_LENGTH } from "@/lib/candidate-password";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { discardBookmark } from "./bookmark-intent";
 import { watchCandidateSession } from "./watch-candidate-session";
+import ChangeEmail from "./ChangeEmail";
 
 const actions = {
   "change-email": "Change email",
@@ -26,8 +27,11 @@ function SettingsRow({ title, detail, children }: { title: string; detail: strin
   </div>;
 }
 
-export default function AccountSettings({ fixtureMode, ownerEmailMode }: { fixtureMode: boolean; ownerEmailMode: boolean }) {
+export default function AccountSettings({ fixtureMode, ownerEmailMode, emailChangeEnabled }: {
+  fixtureMode: boolean; ownerEmailMode: boolean; emailChangeEnabled: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const emailDialogOpen = useRef(false);
   const inFlight = useRef(false);
   const [email, setEmail] = useState<string | null>();
   const [operation, setOperation] = useState<Operation>("change-email");
@@ -35,6 +39,7 @@ export default function AccountSettings({ fixtureMode, ownerEmailMode }: { fixtu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const setEmailDialogOpen = useCallback((open: boolean) => { emailDialogOpen.current = open; }, []);
 
   useEffect(() => {
     if (fixtureMode) return;
@@ -52,9 +57,9 @@ export default function AccountSettings({ fixtureMode, ownerEmailMode }: { fixtu
       }
     }
     return watchCandidateSession(getAccount, () => {
-      setEmail(undefined);
+      if (!emailDialogOpen.current) setEmail(undefined);
       setNotice("");
-    });
+    }, { keepOnFocus: true });
   }, [fixtureMode]);
 
   function open(next: Operation) {
@@ -139,7 +144,8 @@ export default function AccountSettings({ fixtureMode, ownerEmailMode }: { fixtu
     <section className={card}>
       <h2 className="mb-3 font-serif text-2xl">Sign-in</h2>
       <SettingsRow title="Email address" detail={email}>
-        {!ownerEmailMode && <button type="button" className={button} onClick={() => open("change-email")}>Change email</button>}
+        {emailChangeEnabled ? <ChangeEmail key={email} currentEmail={email} onOpenChange={setEmailDialogOpen} />
+          : !ownerEmailMode && <button type="button" className={button} onClick={() => open("change-email")}>Change email</button>}
       </SettingsRow>
       <SettingsRow title="Password" detail="Email and password sign-in">
         <button type="button" className={button} onClick={() => open("change-password")}>Change password</button>
