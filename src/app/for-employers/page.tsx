@@ -108,7 +108,7 @@ export default async function ForEmployersPage() {
                     <li><span className="ck" aria-hidden="true"><svg className="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"></path></svg></span>Found by candidates searching by career area, country and experience</li>
                     <li><span className="ck" aria-hidden="true"><svg className="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"></path></svg></span>Included in personalised job alerts for matching candidates</li>
                   </ul>
-                  <button type="button" className="offer2-link" data-enquiry="vacancy">Submit a vacancy<svg className="ic sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button></div>
+                  <button type="button" className="btn offer2-action" data-enquiry="vacancy">Submit a vacancy<svg className="ic sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button></div>
               </article>
               <article className="offer2-card">
                 <div className="offer2-ic"><svg className="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10v4h2.5l8 4.5v-13L6 10z"></path><path d="M6.5 14.2l1.3 4.8h2.4l-1-4"></path><path d="M17.5 9.5a3.5 3.5 0 010 5M19.5 7.5h1M19.5 16.5h1"></path></svg></div>
@@ -119,7 +119,7 @@ export default async function ForEmployersPage() {
                     <li><span className="ck" aria-hidden="true"><svg className="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"></path></svg></span>Featured in the ACD newsletter</li>
                     <li><span className="ck" aria-hidden="true"><svg className="ic" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"></path></svg></span>Planned with you personally by the ACD team</li>
                   </ul>
-                  <button type="button" className="offer2-link" data-enquiry="promotion">Promote a vacancy<svg className="ic sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button></div>
+                  <button type="button" className="btn offer2-action" data-enquiry="promotion">Promote a vacancy<svg className="ic sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button></div>
               </article>
             </div>
           </section>
