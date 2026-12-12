@@ -28,15 +28,18 @@ async function connect(config: PoolConfig) {
 const syntheticEmail = /^[^@\s]+@(?:[a-z0-9-]+\.)+invalid$/i;
 
 async function employerRequest<T>(method: "GET" | "POST", run: (
-  service: ReturnType<typeof postgresEmployerIntake>, email: string,
+  service: ReturnType<typeof postgresEmployerIntake>, requiredSyntheticEmail?: string,
 ) => Promise<T>) {
   const config = previewRuntimeConfig()?.employer;
   if (!config) return null;
   return withPreviewCandidateIdentity(method, async identity => {
-    if (identity.issuer !== "acd-protected-preview" || identity.subject !== config.subject
-      || typeof identity.verifiedEmail !== "string" || !syntheticEmail.test(identity.verifiedEmail)) return null;
+    const { reviewer } = config;
+    const email = identity.verifiedEmail?.toLowerCase();
+    if (!email || identity.issuer !== reviewer.issuer) return null;
+    const legacy = reviewer.issuer === "acd-protected-preview";
+    if (legacy ? identity.subject !== reviewer.subject || !syntheticEmail.test(email) : email !== reviewer.ownerEmail) return null;
     intake ??= connect(config.pool).catch(error => { intake = undefined; throw error; });
-    return run(await intake, identity.verifiedEmail);
+    return run(await intake, legacy ? email : undefined);
   });
 }
 
@@ -51,10 +54,14 @@ export async function previewEmployerAvailable() {
 export async function submitPreviewEmployerEnquiry(read: () => Promise<{
   requestKey: string; enquiry: EmployerEnquiry;
 }>) {
-  return employerRequest("POST", async (service, email) => {
+  return employerRequest("POST", async (service, requiredSyntheticEmail) => {
     const { requestKey, enquiry } = await read();
-    if (typeof enquiry?.contactEmail !== "string" || enquiry.contactEmail.trim().toLowerCase() !== email.toLowerCase()) {
-      throw new CandidateError("invalid", "Use the verified synthetic address for this preview");
+    if (enquiry?.intent !== "vacancy" && enquiry?.intent !== "promotion") {
+      throw new CandidateError("invalid", "Select a vacancy submission or promotion");
+    }
+    const contact = typeof enquiry.contactEmail === "string" ? enquiry.contactEmail.trim().toLowerCase() : "";
+    if (!syntheticEmail.test(contact) || (requiredSyntheticEmail && contact !== requiredSyntheticEmail)) {
+      throw new CandidateError("invalid", "Use a fictional address for this preview");
     }
     if (enquiry.vacancyLink !== undefined) {
       const link = typeof enquiry.vacancyLink === "string" && employerVacancyLink(enquiry.vacancyLink);

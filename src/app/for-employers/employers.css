@@ -128,19 +128,14 @@
 .why-band .why2 p{color:rgba(251,251,248,.78)}
 .why-band .why2>div{transition:transform .25s}
 .why-band .why2>div:hover .why2-ic{background:rgba(141,194,159,.24)}
-.cta3{position:relative;overflow:hidden;margin:80px 0 8px;background:var(--green-pale);border:1px solid var(--border-green);border-radius:18px;padding:56px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:24px 40px}
-.cta3-map{position:absolute;width:420px;max-width:none;height:auto;right:-60px;bottom:-190px;opacity:.55;pointer-events:none}
-.cta3-copy,.cta3 .btn{position:relative}
-.cta3-copy p{font-size:17px;line-height:1.6;color:var(--body);margin-top:10px}
-.cta3 .btn{min-width:190px;margin-right:120px}
 @keyframes acd-employer-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 @keyframes acd-employer-fade{from{opacity:0}to{opacity:1}}
 @keyframes acd-employer-mapin{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes acd-employer-pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(3.6);opacity:0}}
 @keyframes acd-employer-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 @keyframes acd-employer-marquee{to{transform:translateX(-50%)}}
-@media(max-width:900px){.emp3-hero{grid-template-columns:1fr;gap:28px;padding:32px 0 44px}.map-wrap{margin:0 auto;max-width:440px}.cta3 .btn{margin-right:0}}
-@media(max-width:639px){.emp3-in{padding:0 20px}.emp3-copy p{font-size:17px}.emp3-copy .btn,.cta3 .btn{width:100%}.map-label{font-size:19px;stroke-width:6px}.map-badge{font-size:12px;padding:7px 12px 7px 9px}.map-badge.b1{left:0;bottom:6%}.map-badge.b2{right:0;top:0}.ticker{padding:14px 0}.ticker-list li{font-size:18px;gap:22px;padding-right:22px}.emp3-sec{padding:48px 0}.why-band{padding:56px 0}.why-map{width:380px;right:-140px;top:-40px}.cta3{padding:32px 22px;margin-top:56px}.cta3-map{width:300px;right:-110px;bottom:-150px;opacity:.4}}
+@media(max-width:900px){.emp3-hero{grid-template-columns:1fr;gap:28px;padding:32px 0 44px}.map-wrap{margin:0 auto;max-width:440px}}
+@media(max-width:639px){.emp3-in{padding:0 20px}.emp3-copy p{font-size:17px}.emp3-copy .btn{width:100%}.map-label{font-size:19px;stroke-width:6px}.map-badge{font-size:12px;padding:7px 12px 7px 9px}.map-badge.b1{left:0;bottom:6%}.map-badge.b2{right:0;top:0}.ticker{padding:14px 0}.ticker-list li{font-size:18px;gap:22px;padding-right:22px}.emp3-sec{padding:48px 0}.why-band{padding:56px 0}.why-map{width:380px;right:-140px;top:-40px}}
 @media(prefers-reduced-motion:reduce){* , *::before{animation:none!important;transition:none!important}.comet{display:none}}
 
 /* For Employers, revision 4: accurate map, refined motion, outcome checklist */

@@ -1,29 +1,31 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { employerVacancyLink } from "@/lib/employer-vacancy-link";
 import "./employers.css";
 
-type Field = "intent" | "organisation" | "contactName" | "contactEmail" | "vacancyLink" | "message";
+type Field = "organisation" | "contactName" | "contactEmail" | "vacancyLink" | "message";
 
-type Intent = "" | "vacancy" | "promotion" | "recruitment";
+type Intent = "vacancy" | "promotion";
 
-export default function EmployerContact({ children, intake }: { children: ReactNode; intake: "local" | "preview" | null }) {
+export default function EmployerContact({ children, intake, ownerReview }: {
+  children: ReactNode;
+  intake: "local" | "preview" | null;
+  ownerReview: boolean;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const retry = useRef<{ body: string; key: string } | null>(null);
   const submitting = useRef(false);
-  const [entry, setEntry] = useState<Intent>("");
+  const [intent, setIntent] = useState<Intent>("vacancy");
   const [opening, setOpening] = useState(0);
-  const [intent, setIntent] = useState<Intent>("");
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [state, setState] = useState<"idle" | "sending" | "failed" | "sent">("idle");
 
-  const title = entry === "vacancy" ? "Submit a vacancy" : entry === "promotion" ? "Promote a vacancy" : "Get in touch";
-  const description = intake === "preview" ? "Use fictional enquiry details for this private rehearsal."
-    : intent === "vacancy"
-    ? "Relevant finance and investment vacancies can be included on Africa Career Desk for free, subject to editorial review. No account needed."
-    : entry === "promotion" ? "Tell us about the vacancy you’d like to promote."
-      : "Tell us how we can help. The ACD team reviews every message and replies personally.";
+  const title = intent === "vacancy" ? "Submit a vacancy" : "Promote a vacancy";
+  const description = intent === "vacancy"
+    ? "Relevant finance and investment vacancies can be included on Africa Career Desk for free, subject to editorial review."
+    : "Tell us about the vacancy you’d like to promote.";
 
   function fieldProps(name: Field) {
     return {
@@ -47,21 +49,17 @@ export default function EmployerContact({ children, intake }: { children: ReactN
     const vacancyLink = value("vacancyLink");
     const email = value("contactEmail");
     const nextErrors: typeof errors = {};
-    if (!intent) {
-      nextErrors.intent = "Choose what you’re interested in.";
-    } else {
-      if (!value("organisation")) nextErrors.organisation = "Enter the company name.";
-      if (intent !== "vacancy" && !value("contactName")) nextErrors.contactName = "Enter your contact name.";
-      const emailInput = form.elements.namedItem("contactEmail");
-      if (!email) nextErrors.contactEmail = "Enter your work email.";
-      else if (emailInput instanceof HTMLInputElement && emailInput.validity.typeMismatch) nextErrors.contactEmail = "Enter a valid email address.";
-      else if (intake === "preview" && !email.toLowerCase().endsWith(".invalid")) nextErrors.contactEmail = "Use your verified .invalid test email.";
-      const officialLink = vacancyLink && employerVacancyLink(vacancyLink);
-      if (intent === "vacancy" && !vacancyLink) nextErrors.vacancyLink = "Enter the official vacancy link.";
-      else if (vacancyLink && !officialLink) nextErrors.vacancyLink = "Enter an official vacancy link beginning with https://.";
-      else if (officialLink && intake === "preview" && !new URL(officialLink).hostname.endsWith(".invalid")) nextErrors.vacancyLink = "Use a HTTPS link on a .invalid domain for this test.";
-      if (intent !== "vacancy" && !value("message")) nextErrors.message = "Enter a message.";
-    }
+    if (!value("organisation")) nextErrors.organisation = "Enter the company name.";
+    if (intent !== "vacancy" && !value("contactName")) nextErrors.contactName = "Enter your contact name.";
+    const emailInput = form.elements.namedItem("contactEmail");
+    if (!email) nextErrors.contactEmail = "Enter your work email.";
+    else if (emailInput instanceof HTMLInputElement && emailInput.validity.typeMismatch) nextErrors.contactEmail = "Enter a valid email address.";
+    else if (intake === "preview" && !email.toLowerCase().endsWith(".invalid")) nextErrors.contactEmail = "Use a fictional email address ending in .invalid.";
+    const officialLink = vacancyLink && employerVacancyLink(vacancyLink);
+    if (intent === "vacancy" && !vacancyLink) nextErrors.vacancyLink = "Enter the official vacancy link.";
+    else if (vacancyLink && !officialLink) nextErrors.vacancyLink = "Enter an official vacancy link beginning with https://.";
+    else if (officialLink && intake === "preview" && !new URL(officialLink).hostname.endsWith(".invalid")) nextErrors.vacancyLink = "Use a HTTPS link on a .invalid domain for this test.";
+    if (intent !== "vacancy" && !value("message")) nextErrors.message = "Enter a message.";
     setErrors(nextErrors);
     const first = Object.keys(nextErrors)[0];
     if (first) {
@@ -109,8 +107,8 @@ export default function EmployerContact({ children, intake }: { children: ReactN
       <div onClick={(event) => {
         const trigger = event.target instanceof Element ? event.target.closest<HTMLButtonElement>("button[data-enquiry]") : null;
         if (!trigger || !event.currentTarget.contains(trigger)) return;
-        const selected = trigger.dataset.enquiry as Intent;
-        setEntry(selected);
+        const selected = trigger.dataset.enquiry;
+        if (selected !== "vacancy" && selected !== "promotion") return;
         setIntent(selected);
         setOpening(previous => previous + 1);
         setState("idle");
@@ -128,7 +126,7 @@ export default function EmployerContact({ children, intake }: { children: ReactN
         <button type="button" aria-label="Close" className="employer-intake-close" disabled={state === "sending"} onClick={() => dialog.current?.close()}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
-        {entry && state !== "sent" && <p className="employer-intake-kicker">For Employers</p>}
+        {state !== "sent" && <p className="employer-intake-kicker">For Employers</p>}
         {state === "sent" && <span className="employer-intake-ok" aria-hidden="true">✓</span>}
         <h2 id="employer-contact-title" className="employer-intake-title">
           {state === "sent" ? "Thank you" : title}
@@ -139,7 +137,9 @@ export default function EmployerContact({ children, intake }: { children: ReactN
             <button type="button" className="employer-primary mt-5" onClick={() => dialog.current?.close()}>Back to For Employers</button>
           </div>
         ) : !intake ? (
-          <p className="mt-2">Online enquiries are currently unavailable.</p>
+          <p className="mt-2">{ownerReview ? (
+            <>Use the <Link href="/account/start/?mode=login" className="font-semibold text-acd-green underline">owner review account</Link> to test vacancy submissions.</>
+          ) : "Online enquiries are currently unavailable."}</p>
         ) : (
           <form key={opening} method="post" noValidate className="mt-3 grid gap-4" onSubmit={submit} onInput={event => {
             const target = event.target;
@@ -153,39 +153,22 @@ export default function EmployerContact({ children, intake }: { children: ReactN
               Check the highlighted fields. Your answers have been kept.
             </p>}
             <fieldset className="grid gap-4" disabled={state === "sending"}>
-              {!entry && <label>I&apos;m interested in
-                <select {...fieldProps("intent")} required value={intent} onChange={event => {
-                  setIntent(event.target.value as Intent);
-                  setErrors({});
-                  setState("idle");
-                }}>
-                  <option value="">Select an option</option>
-                  <option value="vacancy">Submit a vacancy</option>
-                  <option value="promotion">Promote a vacancy</option>
-                  <option value="recruitment">Other recruitment enquiries</option>
-                </select>
-                {fieldError("intent")}
-              </label>}
-              {intent && <>
-                <label>Company name<input {...fieldProps("organisation")} required maxLength={160} />{fieldError("organisation")}</label>
-                {intent !== "vacancy" && <label>Contact name<input {...fieldProps("contactName")} required maxLength={120} />{fieldError("contactName")}</label>}
-                <label>Work email<input {...fieldProps("contactEmail")} type="email" required maxLength={254} />{fieldError("contactEmail")}</label>
-                {intent !== "recruitment" && (
-                  <label>{intent === "vacancy" ? "Official vacancy link" : "Vacancy link (optional)"}
-                    {intent === "vacancy" && <span className="text-sm font-normal text-acd-muted">The employer’s careers page or official recruitment system.</span>}
-                    <input {...fieldProps("vacancyLink")} type="url" placeholder="https://" required={intent === "vacancy"} maxLength={1800} />
-                    {fieldError("vacancyLink")}
-                  </label>
-                )}
-                <label>{intent === "vacancy" ? "Additional information (optional)" : "Message"}
-                  <textarea {...fieldProps("message")} rows={3} required={intent !== "vacancy"} maxLength={2000} />
-                  {fieldError("message")}
-                </label>
-              </>}
+              <label>Company name<input {...fieldProps("organisation")} required maxLength={160} />{fieldError("organisation")}</label>
+              {intent === "promotion" && <label>Contact name<input {...fieldProps("contactName")} required maxLength={120} />{fieldError("contactName")}</label>}
+              <label>Work email<input {...fieldProps("contactEmail")} type="email" required maxLength={254} />{fieldError("contactEmail")}</label>
+              <label>{intent === "vacancy" ? "Official vacancy link" : "Vacancy link (optional)"}
+                {intent === "vacancy" && <span className="text-sm font-normal text-acd-muted">The employer’s careers page or official recruitment system.</span>}
+                <input {...fieldProps("vacancyLink")} type="url" placeholder="https://" required={intent === "vacancy"} maxLength={1800} />
+                {fieldError("vacancyLink")}
+              </label>
+              <label>{intent === "vacancy" ? "Additional information (optional)" : "Message"}
+                <textarea {...fieldProps("message")} rows={3} required={intent === "promotion"} maxLength={2000} />
+                {fieldError("message")}
+              </label>
             </fieldset>
             {state === "failed" && <p role="alert" className="rounded-lg bg-acd-caution-bg p-3 text-acd-caution">We couldn&apos;t send your message. Your answers are still here, so please try again.</p>}
             <p className="text-xs text-acd-muted">{intake === "preview"
-              ? "Use your verified .invalid test email and HTTPS links on a .invalid domain. No email is sent."
+              ? "For this preview, use fictional details, a .invalid email address and any vacancy link on a .invalid domain. No email is sent."
               : "Test intake only. Use fictional contact details. No email is sent."}</p>
             <div className="flex flex-wrap gap-2.5">
               <button type="submit" className="employer-primary" disabled={state === "sending"}>

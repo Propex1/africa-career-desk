@@ -15,18 +15,19 @@ export const metadata: Metadata = {
 const roleTypeCount = CAREER_AREAS.reduce((count, area) => count + area.subcategories.length, 0);
 
 export default async function ForEmployersPage() {
-  if (isOwnerReviewDeployment(process.env)) await connection();
+  const ownerReview = isOwnerReviewDeployment(process.env);
+  if (ownerReview) await connection();
   const localIntake = process.env.NODE_ENV === "development" && Boolean(process.env.ACD_LOCAL_RELEASE_CANDIDATE_PORT);
   const intake = localIntake ? "local" : await previewEmployerAvailable() ? "preview" : null;
   return (
-    <EmployerContact intake={intake}>
+    <EmployerContact intake={intake} ownerReview={ownerReview}>
       <div className="emp3">
         <div className="emp3-in">
           <section className="emp3-hero" aria-labelledby="emp-h">
             <div className="emp3-copy">
               <h1 id="emp-h" className="rise">Reach Africa’s finance talent.</h1>
               <p className="rise d1">Connect with a specialised community of finance, investment and banking professionals across Africa.</p>
-              <div className="rise d2"><button type="button" className="btn btn-primary btn-lg" data-enquiry="">Get in touch</button></div>
+              <div className="rise d2"><button type="button" className="btn btn-primary btn-lg" data-enquiry="vacancy">Submit a vacancy</button></div>
             </div>
             <div className="map-wrap" role="img" aria-label="Map of Africa with highlighted markets including Casablanca, Cairo, Dakar, Lagos, Nairobi and Johannesburg">
               <span className="map-ring r1" aria-hidden="true"></span>
@@ -134,13 +135,6 @@ export default async function ForEmployersPage() {
             </div>
           </div>
         </section>
-        <div className="emp3-in">
-          <section className="cta3" aria-labelledby="cta-h">
-            <Image className="cta3-map" src="/brand/africa-map-dots-navy.svg" alt="" width="536" height="569" />
-            <div className="cta3-copy"><h2 className="emp2-h2" id="cta-h">Interested in working with us?</h2><p>Tell us about your hiring needs and we’ll get back to you personally.</p></div>
-            <button type="button" className="btn btn-primary btn-lg" data-enquiry="">Get in touch</button>
-          </section>
-        </div>
       </div>
     </EmployerContact>
   );

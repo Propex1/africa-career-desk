@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CAREER_AREAS } from "@/data/career-taxonomy";
 import { CANDIDATE_COUNTRY_REGIONS } from "../../../tools/acd/backend/candidate-locations";
@@ -15,6 +15,9 @@ const groups = [
 
 const countryKey = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[‘’]/g, "'");
 
+const countryPreviewLimit = 6;
+const preferenceChoice = "flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-acd-border px-3 py-2 has-checked:border-acd-border-green has-checked:bg-acd-green-pale";
+
 const primary = "min-h-11 rounded-[10px] bg-acd-green px-4 font-semibold text-white disabled:opacity-50";
 
 export default function PreferencesForm({ options, saved, onContinue }: {
@@ -23,6 +26,8 @@ export default function PreferencesForm({ options, saved, onContinue }: {
   const [initial, setInitial] = useState<Options & { alerts: Preferences["alerts"] | "" }>(saved ?? { careerInterests: [], countries: [], experience: [], alerts: "" });
   const [draft, setDraft] = useState(initial);
   const [search, setSearch] = useState("");
+  const [showAllCountries, setShowAllCountries] = useState(false);
+  const countryOptionsId = useId();
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
   const router = useRouter();
@@ -44,7 +49,8 @@ export default function PreferencesForm({ options, saved, onContinue }: {
   }
 
   const countrySearch = countryKey(search.trim());
-  const visibleCountries = options.countries.filter(country => countryKey(country).includes(countrySearch));
+  const matchingCountries = options.countries.filter(country => countryKey(country).includes(countrySearch));
+  const visibleCountries = countrySearch || showAllCountries ? matchingCountries : matchingCountries.slice(0, countryPreviewLimit);
   const visibleRegions = Object.entries(CANDIDATE_COUNTRY_REGIONS).flatMap(([region, members]) => {
     const countries = options.countries.filter(country => members.some(member => countryKey(member) === countryKey(country)));
     return countries.length && countryKey(region).includes(countrySearch) ? [{ region, countries }] : [];
@@ -113,54 +119,48 @@ export default function PreferencesForm({ options, saved, onContinue }: {
               setDraft(previous => ({ ...previous, [key]: clear ? [] : [...options[key]] }));
               setFeedback("");
             }}>{all}</button>
-          {key === "countries" && <details className="rounded-xl border border-acd-border">
-            <summary className="min-h-11 cursor-pointer px-3 py-3 font-medium">
-              {draft.countries.length ? `${draft.countries.length} selected` : "Choose countries"}
-            </summary>
-            <div className="px-3 pb-3">
-              <label className="block text-sm font-semibold">Search countries
-                <input type="search" value={search} onChange={event => setSearch(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border border-acd-control px-3" />
-              </label>
-              <div className="mt-2 max-h-72 overflow-auto">
-                {visibleRegions.length > 0 && <div role="group" aria-label="Regions">
-                  <p className="pt-2 text-xs font-semibold text-acd-muted">Regions</p>
-                  {visibleRegions.map(({ region, countries }) => {
-                    const selected = countries.filter(country => draft.countries.includes(country)).length;
-                    return <label key={region} className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-acd-green-pale">
-                      <input type="checkbox" checked={selected === countries.length}
-                        ref={element => { if (element) element.indeterminate = selected > 0 && selected < countries.length; }}
-                        onChange={event => toggleCountries(countries, event.target.checked)} />
-                      <span>{region}<small className="ml-2 text-acd-muted">{selected ? `${selected} of ` : ""}{countries.length} countries</small></span>
-                    </label>;
-                  })}
-                </div>}
-                {visibleCountries.length > 0 && <div role="group" aria-label="Countries">
-                  <p className="pt-2 text-xs font-semibold text-acd-muted">Countries</p>
-                  <div className="grid gap-1 sm:grid-cols-2">
-                    {visibleCountries.map(value =>
-                      <label key={value} className="flex min-h-11 items-center gap-2 rounded-lg px-2 hover:bg-acd-green-pale">
-                        <input type="checkbox" checked={draft.countries.includes(value)}
-                          onChange={event => toggleCountries([value], event.target.checked)} />
-                        {value}
-                      </label>
-                    )}
-                  </div>
-                </div>}
-                {!visibleCountries.length && !visibleRegions.length && <p className="py-3 text-sm text-acd-muted">No countries or regions match this search.</p>}
+          {key === "countries" && <div className="space-y-3">
+            <label className="block text-sm font-semibold">Search countries
+              <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+                className="mt-1 block min-h-11 w-full rounded-lg border border-acd-control px-3" />
+            </label>
+            {visibleRegions.length > 0 && <div role="group" aria-label="Regions">
+              <p className="mb-1.5 text-sm font-semibold">Regions</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {visibleRegions.map(({ region, countries }) => {
+                  const selected = countries.filter(country => draft.countries.includes(country)).length;
+                  return <label key={region} className={`${preferenceChoice} has-[:indeterminate]:border-acd-border-green`}>
+                    <input type="checkbox" checked={selected === countries.length}
+                      ref={element => { if (element) element.indeterminate = selected > 0 && selected < countries.length; }}
+                      onChange={event => toggleCountries(countries, event.target.checked)} />
+                    <span>{region} <small className="whitespace-nowrap text-acd-muted">{selected ? `${selected} of ` : ""}{countries.length}</small></span>
+                  </label>;
+                })}
               </div>
-              <div className="mt-2 flex items-center justify-between gap-2 border-t border-acd-border pt-2">
-                <span className="text-sm text-acd-muted">{draft.countries.length ? `${draft.countries.length} selected` : "None selected yet"}</span>
-                <button type="button" className="min-h-11 rounded-lg border border-acd-control px-3 text-sm font-semibold text-acd-green"
-                  onClick={event => {
-                    const disclosure = event.currentTarget.closest("details");
-                    if (disclosure) {
-                      disclosure.open = false;
-                      disclosure.querySelector("summary")?.focus();
-                    }
-                  }}>Done</button>
+            </div>}
+            {visibleCountries.length > 0 && <div role="group" aria-label="Countries">
+              <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+                <p className="text-sm font-semibold">Countries</p>
+                <span role="status" className="text-sm text-acd-muted">{draft.countries.length} selected</span>
               </div>
-            </div>
-          </details>}
+              <div id={countryOptionsId} className="grid grid-cols-2 gap-2 lg:grid-cols-3">
+                {visibleCountries.map(value =>
+                  <label key={value} className={preferenceChoice}>
+                    <input type="checkbox" checked={draft.countries.includes(value)}
+                      onChange={event => toggleCountries([value], event.target.checked)} />
+                    <span className="min-w-0 wrap-break-word">{value}</span>
+                  </label>
+                )}
+              </div>
+              {!countrySearch && matchingCountries.length > countryPreviewLimit &&
+                <button type="button" aria-expanded={showAllCountries} aria-controls={countryOptionsId}
+                  className="min-h-11 text-sm font-semibold text-acd-green underline-offset-4 hover:underline"
+                  onClick={() => setShowAllCountries(previous => !previous)}>
+                  {showAllCountries ? "Show fewer countries" : `Show all ${matchingCountries.length} countries`}
+                </button>}
+            </div>}
+            {!visibleCountries.length && !visibleRegions.length && <p role="status" className="text-sm text-acd-muted">No countries or regions match this search.</p>}
+          </div>}
           {key !== "countries" && <div className="grid gap-2 sm:grid-cols-2">
             {options[key].map(value => {
               const area = key === "careerInterests" ? CAREER_AREAS.find(item => item.id === value) : undefined;

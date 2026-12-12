@@ -66,7 +66,9 @@ test("preview employer intake requires a separate pooled role and one bound subj
     ACD_PREVIEW_EMPLOYER_DATABASE_URL: pooled("acd_preview_employer_login"),
   };
   assert.equal(previewPostgresConfig(settings)?.employer, null);
-  assert.equal(previewPostgresConfig(employer)?.employer?.subject, employer.ACD_PREVIEW_EMPLOYER_SUBJECT);
+  assert.deepEqual(previewPostgresConfig(employer)?.employer?.reviewer, {
+    issuer: "acd-protected-preview", subject: employer.ACD_PREVIEW_EMPLOYER_SUBJECT,
+  });
   assert.equal(previewPostgresConfig(employer)?.employer?.pool.enableChannelBinding, true);
   assert.equal(previewPostgresConfig({ ...employer, ACD_PREVIEW_EMPLOYER_SUBJECT: "*" })?.employer, null);
   assert.equal(previewPostgresConfig({ ...employer, ACD_PREVIEW_EMPLOYER_DATABASE_URL: pooled("acd_preview_candidate_login") })?.employer, null);
@@ -114,4 +116,24 @@ test("multi-account staging requires the exact alias and its separate identity r
   assert.throws(() => previewPostgresConfig({ ...multi, ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL: settings.ACD_PREVIEW_IDENTITY_DATABASE_URL }), /invalid pooled connection/);
   assert.throws(() => previewPostgresConfig({ ...multi, ACD_PREVIEW_ORIGIN: settings.ACD_PREVIEW_ORIGIN,
     VERCEL_BRANCH_URL: settings.VERCEL_BRANCH_URL }), /mail configuration/);
+});
+
+test("multi-account employer intake is bound to the configured owner and the separate intake login", () => {
+  const owner = {
+    ...settings,
+    VERCEL_BRANCH_URL: "africa-career-desk-git-acd2-owner-review-propex.vercel.app",
+    ACD_PREVIEW_ORIGIN: "https://africa-career-desk-git-acd2-owner-review-propex.vercel.app",
+    ACD_PREVIEW_CANDIDATE_MAIL_MODE: "multi",
+    ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL: pooled("acd_preview_multi_identity_login"),
+    ACD_PREVIEW_RESEND_FROM: "accounts@auth.africacareerdesk.com",
+    ACD_PREVIEW_RESEND_API_KEY: "re_mock_multi_only_key",
+    ACD_PREVIEW_OWNER_EMAIL: "Owner@example.com",
+    ACD_PREVIEW_EMPLOYER_DATABASE_URL: pooled("acd_preview_employer_login"),
+  };
+  assert.deepEqual(previewPostgresConfig(owner)?.employer?.reviewer, {
+    issuer: "acd-protected-preview-multi", ownerEmail: "owner@example.com",
+  });
+  assert.equal(previewPostgresConfig({ ...owner, ACD_PREVIEW_OWNER_EMAIL: undefined, ACD_PREVIEW_EMPLOYER_SUBJECT: "synthetic-owner-review-subject" })?.employer, null);
+  assert.equal(previewPostgresConfig({ ...owner, ACD_PREVIEW_OWNER_EMAIL: "owner@example.invalid" })?.employer, null);
+  assert.equal(previewPostgresConfig({ ...owner, ACD_PREVIEW_EMPLOYER_DATABASE_URL: pooled("acd_preview_candidate_login") })?.employer, null);
 });

@@ -286,7 +286,7 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     await navigation.getByRole("link", { name: "For Employers" }).click();
     await page.waitForURL(origin + "/for-employers/");
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "Submit a vacancy", exact: true }).click();
+    await page.locator(".emp3-hero").getByRole("button", { name: "Submit a vacancy", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Company name").fill("Synthetic Employer");
     assert.equal(await dialog.getByLabel("Contact name").count(), 0);

@@ -1,4 +1,4 @@
-import { previewMultiMailConfig, previewOwnerMailConfig } from "./preview-owner-mail.ts";
+import { previewCandidateMailbox, previewMultiMailConfig, previewOwnerMailConfig } from "./preview-owner-mail.ts";
 
 export const reviewBranch = "acd2/owner-review";
 const pooledHost = "ep-blue-cloud-bcsdhj5c-pooler.c-16.us-east-1.aws.neon.tech";
@@ -23,11 +23,15 @@ function pooledConnection(value: string | undefined, role: string) {
   }
 }
 
-function employerConfig(environment: NodeJS.ProcessEnv) {
+function employerConfig(environment: NodeJS.ProcessEnv, multiAccount: boolean) {
+  const ownerEmail = multiAccount ? previewCandidateMailbox(environment.ACD_PREVIEW_OWNER_EMAIL) : null;
   const subject = environment.ACD_PREVIEW_EMPLOYER_SUBJECT;
-  if (!subject || !/^[A-Za-z0-9_-]{16,128}$/.test(subject)) return null;
+  const reviewer = multiAccount
+    ? ownerEmail && { issuer: "acd-protected-preview-multi" as const, ownerEmail }
+    : subject && /^[A-Za-z0-9_-]{16,128}$/.test(subject) && { issuer: "acd-protected-preview" as const, subject };
+  if (!reviewer) return null;
   try {
-    return { subject, pool: pooledConnection(environment.ACD_PREVIEW_EMPLOYER_DATABASE_URL, "acd_preview_employer_login") };
+    return { reviewer, pool: pooledConnection(environment.ACD_PREVIEW_EMPLOYER_DATABASE_URL, "acd_preview_employer_login") };
   } catch {
     return null;
   }
@@ -64,5 +68,5 @@ export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
   const candidate = pooledConnection(environment[previewRoles.candidate[0]], previewRoles.candidate[1]);
   const lock = pooledConnection(environment[previewRoles.lock[0]], previewRoles.lock[1]);
   return { origin, secret, identityKey, identity, identityRole, identitySchema, candidate, lock,
-    employer: employerConfig(environment), ownerMail: previewOwnerMailConfig(environment, origin), multiMail };
+    employer: employerConfig(environment, Boolean(multiMail)), ownerMail: previewOwnerMailConfig(environment, origin), multiMail };
 }
