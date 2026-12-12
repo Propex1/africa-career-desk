@@ -213,8 +213,12 @@ export default function PreferencesForm({ options, saved, onContinue }: {
       </fieldset>
       <div className={`${onContinue ? "" : "sticky bottom-0 "}flex flex-wrap items-center justify-end gap-3 border-t border-acd-border bg-acd-surface p-3`}>
         <p role="status" className="mr-auto text-sm text-acd-muted">{feedback}</p>
-        {!onContinue && <button type="button" disabled={busy} className="min-h-11 px-2 font-semibold text-acd-green" onClick={() => { setDraft(initial); setFeedback(""); }}>Discard</button>}
-        <button type="submit" value="count" disabled={busy || Boolean(onContinue && !valid)} className="min-h-11 rounded-lg border border-acd-control px-3">Check matches</button>
+        {onContinue ? (
+          <button type="submit" value="count" disabled={busy || !valid} className="min-h-11 rounded-lg border border-acd-control px-3">Check matches</button>
+        ) : (
+          <button type="button" disabled={busy} className="min-h-11 rounded-lg border border-acd-control px-4 font-semibold text-acd-green disabled:opacity-50"
+            onClick={() => router.replace("/")}>Back</button>
+        )}
         <button type="submit" value="save" disabled={busy || Boolean(onContinue && !valid)} className={primary}>{busy ? "Working…" : onContinue ? "Continue" : "Save preferences"}</button>
       </div>
     </form>
