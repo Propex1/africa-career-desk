@@ -18,7 +18,7 @@ export default async function ForEmployersPage() {
   const ownerReview = isOwnerReviewDeployment(process.env);
   if (ownerReview) await connection();
   const localIntake = process.env.NODE_ENV === "development" && Boolean(process.env.ACD_LOCAL_RELEASE_CANDIDATE_PORT);
-  const intake = localIntake ? "local" : await previewEmployerAvailable() ? "preview" : null;
+  const intake = localIntake ? "local" : previewEmployerAvailable() ? "preview" : null;
   return (
     <EmployerContact intake={intake} ownerReview={ownerReview}>
       <div className="emp3">

@@ -44,14 +44,30 @@ export function isOwnerReviewDeployment(environment: NodeJS.ProcessEnv) {
     && environment.VERCEL_GIT_COMMIT_REF === reviewBranch;
 }
 
-/** Coordinator approval and the Vercel platform protection check precede setting the branch flag. */
-export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
-  if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return null;
-
+function previewOrigin(environment: NodeJS.ProcessEnv) {
   const origin = environment.ACD_PREVIEW_ORIGIN;
   const vercelHosts = [environment.VERCEL_URL, environment.VERCEL_BRANCH_URL].filter(Boolean);
   if (typeof origin !== "string" || !/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(origin)
     || !vercelHosts.includes(new URL(origin).hostname)) throw new Error("Expected the reviewed Vercel Preview origin");
+  return origin;
+}
+
+export function previewEmployerPublicConfig(environment: NodeJS.ProcessEnv) {
+  if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return null;
+  const secret = environment.ACD_PREVIEW_AUTH_SECRET;
+  const sender = previewCandidateMailbox(environment.ACD_PREVIEW_RESEND_FROM);
+  const notificationAddress = previewCandidateMailbox(
+    environment.ACD_PREVIEW_EMPLOYER_NOTIFICATION_EMAIL ?? environment.ACD_PREVIEW_SECURITY_CONTACT,
+  );
+  if (!secret || !/^[A-Za-z0-9_-]{43}$/.test(secret) || !sender?.endsWith("@auth.africacareerdesk.com") || !notificationAddress) return null;
+  return { origin: previewOrigin(environment), secret, sender, notificationAddress,
+    pool: pooledConnection(environment.ACD_PREVIEW_EMPLOYER_DATABASE_URL, "acd_preview_employer_login") };
+}
+
+/** Coordinator approval and the Vercel platform protection check precede setting the branch flag. */
+export function previewPostgresConfig(environment: NodeJS.ProcessEnv) {
+  if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return null;
+  const origin = previewOrigin(environment);
 
   const secret = environment.ACD_PREVIEW_AUTH_SECRET;
   const key = environment.ACD_PREVIEW_IDENTITY_KEY;

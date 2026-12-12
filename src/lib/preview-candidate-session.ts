@@ -2,7 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { after } from "next/server";
 import { Pool } from "pg";
-import { CandidateError, postgresCandidateService, type VerifiedCandidateIdentity } from "../../tools/acd/backend/candidates";
+import { CandidateError, postgresCandidateService } from "../../tools/acd/backend/candidates";
 import { candidateErrorStatus, candidateHttpAction } from "../../tools/acd/backend/candidate-http";
 import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd/backend/preview-candidate-auth";
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
@@ -64,18 +64,13 @@ async function connect(config: PreviewConfig) {
       const { rows: [binding] } = await identity.query<{ subject: string | null }>("SELECT subject FROM employer_reviewer_binding");
       employerSubject = binding?.subject ?? undefined;
     }
-    return { candidate, employerSubject, auth: previewCandidateAuth({
+    return { candidate, identity, employerSubject, auth: previewCandidateAuth({
       ...config, authDatabase: identity, candidateDatabase: candidate, lockDatabase: lock, deferMail: after,
     }) };
   } catch (error) {
     await Promise.allSettled(pools.map(pool => pool.end()));
     throw error;
   }
-}
-
-export async function previewEmployerReviewerSubject() {
-  const config = previewRuntimeConfig();
-  return config ? (await previewRuntime(config)).employerSubject : undefined;
 }
 
 async function previewRequest(method: string, allowExternalEntryNavigation = false) {
@@ -104,14 +99,16 @@ export async function previewCandidateEntry(allowExternalEntryNavigation = false
   return preview.config.multiMail ? "multi-account" : preview.config.ownerMail ? "owner-email" : "credentials";
 }
 
-export async function withPreviewCandidateIdentity<T>(
+export async function withPreviewEmployerReviewer<T>(
   method: "GET" | "POST",
-  run: (identity: VerifiedCandidateIdentity) => Promise<T>,
+  run: (subject: string, pool: Pool) => Promise<T>,
 ) {
   const preview = await previewRequest(method);
-  if (!preview?.sessionPresent) return null;
-  const { auth } = await previewRuntime(preview.config);
-  return auth.withIdentity(preview.requestHeaders, async identity => identity ? run(identity) : null);
+  if (!preview?.sessionPresent || preview.config.employer?.reviewer.issuer !== "acd-protected-preview-multi") return null;
+  const { auth, employerSubject, identity } = await previewRuntime(preview.config);
+  if (!employerSubject) return null;
+  return auth.withIdentity(preview.requestHeaders, current => current?.issuer === "acd-protected-preview-multi"
+    && current.subject === employerSubject ? run(employerSubject, identity) : Promise.resolve(null));
 }
 
 function requestObject(body: string | undefined) {

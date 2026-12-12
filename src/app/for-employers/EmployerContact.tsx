@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { employerVacancyLink } from "@/lib/employer-vacancy-link";
 import "./employers.css";
@@ -17,14 +16,20 @@ export default function EmployerContact({ children, intake, ownerReview }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const retry = useRef<{ body: string; key: string } | null>(null);
   const submitting = useRef(false);
+  const confirmation = useRef<HTMLHeadingElement>(null);
   const [intent, setIntent] = useState<Intent>("");
   const [opening, setOpening] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [state, setState] = useState<"idle" | "sending" | "failed" | "sent">("idle");
+  const [receipt, setReceipt] = useState("");
+  const [submitError, setSubmitError] = useState("");
 
   useEffect(() => {
     if (dialog.current?.open) dialog.current.querySelector("select")?.focus();
   }, [opening]);
+  useEffect(() => {
+    if (state === "sent") confirmation.current?.focus();
+  }, [state]);
 
   function fieldProps(name: Field, hint?: string) {
     return {
@@ -80,7 +85,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
     const enquiry = {
       intent,
       organisation: value("organisation"),
-      ...(intent !== "vacancy" && { contactName: value("contactName") }),
+      ...(value("contactName") && { contactName: value("contactName") }),
       contactEmail: value("contactEmail"),
       ...(vacancyLink && { vacancyLink }),
       message: value("message"),
@@ -95,14 +100,25 @@ export default function EmployerContact({ children, intake, ownerReview }: {
         method: "POST",
         signal: AbortSignal.timeout(15_000),
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ requestKey: retry.current.key, enquiry }),
+        body: JSON.stringify({ requestKey: retry.current.key, enquiry,
+          ...(intake === "preview" && { website: String(fields.get("website") ?? "") }) }),
       });
-      if (!response.ok) throw new Error("Enquiry submission failed");
+      if (!response.ok) {
+        setSubmitError(response.status === 429
+          ? "Too many requests. Please wait before trying again."
+          : response.status === 400 ? "Check your details and use fictional email and link domains ending in .invalid."
+          : response.status === 409 ? "This request conflicts with an earlier submission. Close the form and try again."
+          : "We couldn’t confirm your submission. Your answers are still here, so you can try again.");
+        setState("failed");
+        return;
+      }
       const result = await response.json() as { receipt?: unknown };
       if (typeof result.receipt !== "string" || !result.receipt) throw new Error("Enquiry receipt is missing");
       retry.current = null;
+      setReceipt(result.receipt);
       setState("sent");
     } catch {
+      setSubmitError("We couldn’t confirm your submission. Your answers are still here, so you can try again.");
       setState("failed");
     } finally {
       submitting.current = false;
@@ -134,19 +150,24 @@ export default function EmployerContact({ children, intake, ownerReview }: {
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
         {state === "sent" && <span className="employer-intake-ok" aria-hidden="true">✓</span>}
-        <h2 id="employer-contact-title" className="employer-intake-title">
-          {state === "sent" ? "Thank you" : "Get in touch"}
+        <h2 id="employer-contact-title" ref={confirmation} tabIndex={-1} className="employer-intake-title">
+          {state === "sent" ? intent === "vacancy" ? "Thank you for your submission." : "Thank you for your enquiry."
+            : intent === "promotion" ? "Promote a vacancy" : "Submit a vacancy"}
         </h2>
         {state === "sent" ? (
           <div role="status">
-            <p className="mt-2">The test service recorded your submission. No email was sent.</p>
+            <p className="mt-2">{intent === "vacancy"
+              ? "We have received your vacancy and will review it for relevance to Africa Career Desk. We will contact you if further information is needed."
+              : "We have received your promotion request and will contact you to discuss the available options."}</p>
+            <p className="mt-3 break-all text-sm text-acd-muted">Reference <span className="font-mono">{receipt}</span></p>
+            {(ownerReview || intake === "local") && <p className="mt-2 text-sm text-acd-muted">Email delivery is simulated for this preview.</p>}
             <button type="button" className="employer-primary mt-5" onClick={() => dialog.current?.close()}>Back to For Employers</button>
           </div>
         ) : (
           <>
-            <p className="mt-3 text-[15px] leading-relaxed text-acd-muted">
+            {!intent && <p className="mt-3 text-[15px] leading-relaxed text-acd-muted">
               Choose how you’d like to share a vacancy with Africa Career Desk.
-            </p>
+            </p>}
             <form key={opening} method="post" noValidate className="mt-5 grid gap-5" onSubmit={submit} onInput={event => {
               const target = event.target;
               if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
@@ -158,6 +179,10 @@ export default function EmployerContact({ children, intake, ownerReview }: {
                 Check the highlighted fields. Your answers have been kept.
               </p>}
               <fieldset className="grid gap-4" disabled={state === "sending"}>
+                {intake === "preview" && <div hidden>
+                  <label htmlFor="employer-website">Website</label>
+                  <input id="employer-website" name="website" tabIndex={-1} autoComplete="off" />
+                </div>}
                 <div className="grid gap-1.5">
                   <label htmlFor="employer-intent">I&apos;m interested in</label>
                   <select {...fieldProps("intent", intent === "vacancy" ? "employer-vacancy-policy" : undefined)} required
@@ -182,11 +207,11 @@ export default function EmployerContact({ children, intake, ownerReview }: {
                     <input {...fieldProps("organisation")} required maxLength={160} />
                     {fieldError("organisation")}
                   </div>
-                  {intent === "promotion" && <div className="grid gap-1.5">
-                    <label htmlFor="employer-contactName">Contact name</label>
-                    <input {...fieldProps("contactName")} required maxLength={120} />
+                  <div className="grid gap-1.5">
+                    <label htmlFor="employer-contactName">Contact name{intent === "vacancy" && <> <span className="font-normal text-acd-muted">(optional)</span></>}</label>
+                    <input {...fieldProps("contactName")} autoComplete="name" required={intent === "promotion"} maxLength={120} />
                     {fieldError("contactName")}
-                  </div>}
+                  </div>
                   <div className="grid gap-1.5">
                     <label htmlFor="employer-contactEmail">Work email</label>
                     <input {...fieldProps("contactEmail")} type="email" required maxLength={254} />
@@ -207,20 +232,16 @@ export default function EmployerContact({ children, intake, ownerReview }: {
                   </div>
                 </>}
               </fieldset>
-              {state === "failed" && <p role="alert" className="rounded-lg bg-acd-caution-bg p-3 text-acd-caution">We couldn&apos;t send your message. Your answers are still here, so please try again.</p>}
+              {state === "failed" && <p role="alert" className="rounded-lg bg-acd-caution-bg p-3 text-acd-caution">{submitError}</p>}
               {intent && <p className="text-xs leading-relaxed text-acd-muted">
                 {ownerReview
                   ? "Use fictional details, a .invalid email address and any vacancy link on a .invalid domain. No email is sent."
                   : intake ? "Test intake only. Use fictional contact details. No email is sent." : "Online enquiries are currently unavailable."}
               </p>}
               <div className="flex flex-wrap items-center gap-2.5">
-                {intent && !intake && ownerReview ? (
-                  <Link href="/account/start/?mode=login" className="employer-primary">Sign in to submit</Link>
-                ) : (
-                  <button type="submit" className="employer-primary" disabled={state === "sending" || Boolean(intent && !intake)}>
-                    {state === "sending" ? "Sending…" : state === "failed" ? "Try again" : intent === "vacancy" ? "Submit vacancy" : "Send message"}
-                  </button>
-                )}
+                <button type="submit" className="employer-primary" disabled={state === "sending" || Boolean(intent && !intake)}>
+                  {state === "sending" ? "Sending…" : intent === "vacancy" ? "Submit vacancy" : intent === "promotion" ? "Send enquiry" : "Continue"}
+                </button>
                 <button type="button" className="employer-intake-cancel" disabled={state === "sending"} onClick={() => dialog.current?.close()}>Cancel</button>
               </div>
             </form>

@@ -1,6 +1,5 @@
 import { submitPreviewEmployerEnquiry } from "@/lib/preview-employer-intake";
-import { candidateErrorStatus } from "../../../../../tools/acd/backend/candidate-http";
-import type { EmployerEnquiry } from "../../../../../tools/acd/backend/employer-enquiries";
+import { EmployerSubmissionError } from "../../../../../tools/acd/backend/preview-employer-submissions";
 
 const reply = (data: object, status: number) => Response.json(data, {
   status,
@@ -32,7 +31,7 @@ async function readSubmission(request: Request) {
     }
     const parsed: unknown = JSON.parse(body + decoder.decode());
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new InvalidSubmission(400);
-    return parsed as { requestKey: string; enquiry: EmployerEnquiry };
+    return parsed;
   } catch (error) {
     throw error instanceof InvalidSubmission ? error : new InvalidSubmission(400);
   } finally {
@@ -42,12 +41,10 @@ async function readSubmission(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const result = await submitPreviewEmployerEnquiry(() => readSubmission(request));
-    return result ? reply(result, 200) : reply({}, 404);
+    return reply(await submitPreviewEmployerEnquiry(request, () => readSubmission(request)), 200);
   } catch (error) {
-    if (error instanceof InvalidSubmission) return reply({}, error.status);
-    const status = candidateErrorStatus(error);
-    if (error instanceof Error && error.message === "Invalid employer enquiry") return reply({}, 400);
-    return reply({}, status === 500 ? 503 : status);
+    if (error instanceof InvalidSubmission || error instanceof EmployerSubmissionError) return reply({}, error.status);
+    if ((error as { code?: string } | null)?.code === "23505") return reply({}, 409);
+    return reply({}, 503);
   }
 }

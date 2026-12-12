@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { hashPassword } from "better-auth/crypto";
@@ -9,6 +9,7 @@ import { transaction } from "./postgres-transaction.ts";
 import { previewCandidateAuth } from "./preview-candidate-auth.ts";
 import { stagingClientAddress } from "./preview-multi-account.ts";
 import type { TransactionalMailTransport } from "./preview-owner-mail.ts";
+import { previewEmployerSubmissions } from "./preview-employer-submissions.ts";
 
 test("multi-account preview delivery, identity, throttles and recovery on disposable PostgreSQL", async t => {
   const testUrl = new URL(process.env.ACD_MULTI_TEST_DATABASE_URL ?? "invalid:");
@@ -20,8 +21,9 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const candidateUrl = new URL(testUrl);
   const lockUrl = new URL(testUrl);
   const identityUrl = new URL(testUrl);
+  const employerUrl = new URL(testUrl);
   for (const [url, name] of [[candidateUrl, "acd_preview_candidate_login"], [lockUrl, "acd_preview_lock_login"],
-    [identityUrl, "acd_preview_multi_identity_login"]] as const) {
+    [identityUrl, "acd_preview_multi_identity_login"], [employerUrl, "acd_preview_employer_login"]] as const) {
     url.username = name;
     url.password = randomBytes(24).toString("hex");
   }
@@ -29,12 +31,15 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const db = new Pool({ connectionString: identityUrl.href });
   const candidate = new Pool({ connectionString: candidateUrl.href });
   const lock = new Pool({ connectionString: lockUrl.href });
-  t.after(async () => { await Promise.all([admin, db, candidate, lock].map(pool => pool.end())); });
+  const employer = new Pool({ connectionString: employerUrl.href });
+  t.after(async () => { await Promise.all([admin, db, candidate, lock, employer].map(pool => pool.end())); });
   const roles = await readFile(new URL("./preview-postgres-roles.sql", import.meta.url), "utf8");
   const multiSql = await readFile(new URL("./preview-multi-identity.sql", import.meta.url), "utf8");
   const signupCodeSql = await readFile(new URL("./preview-multi-signup-code.sql", import.meta.url), "utf8");
   const recoveryCodeSql = await readFile(new URL("./preview-multi-recovery-code.sql", import.meta.url), "utf8");
   const emailChangeSql = await readFile(new URL("./preview-multi-email-change.sql", import.meta.url), "utf8");
+  const employerRoleSql = await readFile(new URL("./preview-employer-role.sql", import.meta.url), "utf8");
+  const employerIntakeSql = await readFile(new URL("./preview-public-employer-intake.sql", import.meta.url), "utf8");
   const bootstrap = await neonPreviewCatalogueBootstrap();
   const secret = randomBytes(32).toString("base64url");
   const signingSecret = createHmac("sha256", secret).update("acd-multi-review").digest("base64url");
@@ -62,7 +67,9 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     await c.query(signupCodeSql);
     await c.query(recoveryCodeSql);
     await c.query(emailChangeSql);
-    for (const url of [candidateUrl, lockUrl, identityUrl]) {
+    await c.query(employerRoleSql);
+    await c.query(employerIntakeSql);
+    for (const url of [candidateUrl, lockUrl, identityUrl, employerUrl]) {
       await c.query(`ALTER ROLE ${url.username} LOGIN PASSWORD '${url.password}'`);
     }
   });
@@ -532,5 +539,71 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     await db.query("SELECT pin_employer_reviewer($1)", [second]);
     assert.equal((await db.query("SELECT subject FROM employer_reviewer_binding")).rows[0].subject, reviewerId);
     await assert.rejects(db.query("UPDATE employer_reviewer_binding SET subject=$1", [users[1]?.subject]), { code: "42501" });
+  });
+
+  await t.test("anonymous intake persists both services, limits abuse and keeps review and mail private", async () => {
+    const before = (await admin.query("SELECT * FROM acd.public_snapshot")).rows;
+    const notice = "contact@africacareerdesk.com";
+    const employerMail: Parameters<TransactionalMailTransport>[0][] = [];
+    let failAcknowledgement = true;
+    const service = previewEmployerSubmissions(employer, {
+      secret, sender: "accounts@auth.africacareerdesk.com", notificationAddress: notice,
+    }, async message => {
+      if (failAcknowledgement && message.to[0] !== notice) throw new Error("Mock delivery unsuccessful");
+      employerMail.push(message);
+    });
+    const vacancy = { intent: "vacancy", organisation: "Fictional Banking", contactEmail: "team@fictional.invalid",
+      vacancyLink: "https://careers.fictional.invalid/example", message: "" };
+    const input = { requestKey: randomUUID(), website: "", enquiry: vacancy };
+    for (const enquiry of [{ ...vacancy, vacancyLink: "https://localhost/" }, { ...vacancy, contactEmail: "team@example.org" },
+      { ...vacancy, organisation: "Company\nBcc: other@example.org" }, { ...vacancy, message: "a".repeat(2001) },
+      { ...vacancy, intent: "promotion", vacancyLink: undefined }]) {
+      await assert.rejects(service.submit({ ...input, enquiry }, "192.0.2.1"), { status: 400 });
+    }
+    await assert.rejects(service.submit({ ...input, website: "https://bot.invalid" }, "192.0.2.1"), { status: 400 });
+    const [one, repeat] = await Promise.all([service.submit(input, "192.0.2.1"),
+      service.submit({ ...input, requestKey: randomUUID() }, "192.0.2.2")]);
+    assert.equal(one.receipt, repeat.receipt);
+    assert.deepEqual(await service.submit(input, "192.0.2.1"), one);
+    await assert.rejects(service.submit({ ...input, enquiry: { ...vacancy, message: "different" } }, "192.0.2.1"), { code: "23505" });
+    assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.employer_enquiries WHERE preview_fingerprint IS NOT NULL")).rows[0].count, 1);
+    await Promise.all([service.simulateMail(one.receipt), service.simulateMail(one.receipt)]);
+    assert.equal(employerMail.length, 1);
+    assert.equal(employerMail[0].to[0], notice);
+    assert.match(employerMail[0].subject, /New vacancy submission/);
+    assert.ok(employerMail[0].text.includes(one.receipt));
+    const list = (subject: string, reviewed = false) => db.query("SELECT * FROM acd.review_preview_employer_enquiries($1,$2,0)", [subject, reviewed]);
+    assert.equal((await list(users[0]!.subject)).rows.length, 0);
+    await assert.rejects(employer.query("SELECT * FROM acd.employer_enquiries"), { code: "42501" });
+    await assert.rejects(employer.query("SELECT * FROM acd.preview_employer_mail"), { code: "42501" });
+    await assert.rejects(employer.query("SELECT * FROM acd.review_preview_employer_enquiries($1,false,0)", [reviewerId]), { code: "42501" });
+    const row = (await list(reviewerId)).rows.find(row => row.receipt === one.receipt);
+    assert.equal(row.contact_name, null);
+    assert.equal(row.vacancy_url, vacancy.vacancyLink);
+    assert.equal(row.mail.filter((mail: { simulatedAt: string | null }) => mail.simulatedAt).length, 1);
+    await admin.query("UPDATE acd.preview_employer_mail SET available_at=now()-interval '1 second' WHERE receipt=$1", [one.receipt]);
+    failAcknowledgement = false;
+    await service.simulateMail(one.receipt);
+    assert.equal(employerMail.at(-1)?.to[0], vacancy.contactEmail);
+    assert.match(employerMail.at(-1)?.text ?? "", /Thank you for your submission/);
+
+    const promotion = { intent: "promotion", organisation: "Fictional Advisory", contactName: "Fictional Contact",
+      contactEmail: "promoter@fictional.invalid", message: "Please tell us about promotion options." };
+    const request = await service.submit({ requestKey: randomUUID(), enquiry: promotion }, "192.0.2.3");
+    await service.simulateMail(request.receipt);
+    assert.ok(employerMail.some(mail => mail.to[0] === notice && /New promotion enquiry/.test(mail.subject)
+      && mail.text.includes(promotion.contactName) && mail.text.includes(request.receipt)));
+    assert.ok(employerMail.some(mail => mail.to[0] === promotion.contactEmail && /Thank you for your enquiry/.test(mail.text)));
+    await db.query("SELECT acd.close_preview_employer_enquiry($1,$2)", [users[0]!.subject, request.receipt]);
+    assert.ok((await list(reviewerId)).rows.some(row => row.receipt === request.receipt));
+    await db.query("SELECT acd.close_preview_employer_enquiry($1,$2)", [reviewerId, request.receipt]);
+    assert.ok((await list(reviewerId, true)).rows.some(row => row.receipt === request.receipt && row.closed_at));
+    for (let i = 0; i < 8; i++) {
+      await service.submit({ requestKey: randomUUID(), enquiry: { ...vacancy, contactEmail: `fixture-${i}@fictional.invalid` } }, "192.0.2.40");
+    }
+    await assert.rejects(service.submit({ requestKey: randomUUID(), enquiry: { ...vacancy, contactEmail: "extra@fictional.invalid" } },
+      "192.0.2.40"), { status: 429 });
+    const after = (await admin.query("SELECT * FROM acd.public_snapshot")).rows;
+    assert.deepEqual(before, after);
   });
 });

@@ -304,8 +304,8 @@ async function browserSmoke(origin: string, job: Opportunity, matches: readonly 
     const receipt = await response.json() as { receipt: string };
     assert.deepEqual(Object.keys(receipt), ["receipt"]);
     assert.match(receipt.receipt, /^[\da-f-]{36}$/i);
-    await page.getByRole("dialog", { name: "Thank you" }).getByRole("status")
-      .getByText("The test service recorded your submission. No email was sent.").waitFor();
+    await page.getByRole("dialog", { name: "Thank you for your submission." }).getByRole("status")
+      .getByText("We have received your vacancy", { exact: false }).waitFor();
     const enquiry = response.request().postDataJSON() as EmployerSubmission;
 
     const editorialPath = origin + "/editorial/?case=" + reviewOpportunity;
