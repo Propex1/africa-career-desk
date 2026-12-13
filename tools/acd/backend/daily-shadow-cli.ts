@@ -7,25 +7,40 @@ import {
 import { localPool } from "./local.ts";
 import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 
+function replayTime(value: string | undefined) {
+  if (!value || !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(Date.parse(value))) {
+    throw new Error("Historical replay requires an ISO timestamp with a UTC offset");
+  }
+  return new Date(value);
+}
+
 async function main() {
   const [command, subject, reason, ...extra] = process.argv.slice(2);
-  if (!subject || extra.length || !["collect", "rollover-plan", "morning-check", "report", "abort", "pause", "resume"].includes(command)) {
-    throw new Error("Usage: daily-shadow-cli.ts collect FILE [--policy] | rollover-plan FILE | morning-check FILE | report DAY | abort DAY REASON | pause REASON | resume REASON");
+  if (!subject || extra.length || !["collect", "replay", "rollover-plan", "morning-check", "report", "replay-report", "abort", "pause", "resume"].includes(command)) {
+    throw new Error("Usage: daily-shadow-cli.ts collect FILE [--policy] | replay FILE AS_OF | report DAY | replay-report DAY AS_OF | rollover-plan FILE | morning-check FILE | abort DAY REASON | pause REASON | resume REASON");
   }
   const storage = localPool();
   try {
     switch (command) {
-      case "collect": {
-        if (reason && reason !== "--policy") throw new Error("Use --policy to enable the pinned editorial rules in the shadow run");
+      case "collect":
+      case "replay": {
+        const historical = command === "replay";
+        if (!historical && reason && reason !== "--policy") throw new Error("Use --policy to enable the pinned editorial rules in the shadow run");
+        const now = historical ? replayTime(reason) : undefined;
         const input = JSON.parse(await readFile(subject, "utf8")) as { day: string; checks: SourceCheck[] };
         const policy = reason ? await loadShadowEditorialPolicy() : undefined;
-        const state = await runDailyShadow(storage, { day: input.day, checks: input.checks, registry, policy });
-        console.log(JSON.stringify({ state, day: input.day }));
+        const state = await runDailyShadow(storage, { day: input.day, checks: input.checks, registry, policy, now });
+        console.log(JSON.stringify({ state, day: input.day, ...(now && { historicalReplayAsOf: now.toISOString() }) }));
         break;
       }
       case "report":
-        console.log(JSON.stringify(await dailyShadowReport(storage, subject), null, 2));
+      case "replay-report": {
+        if (command === "report" && reason) throw new Error("Use replay-report for a historical projection");
+        const now = command === "replay-report" ? replayTime(reason) : undefined;
+        const report = await dailyShadowReport(storage, subject, now);
+        console.log(JSON.stringify({ ...report, ...(now && { historicalReplayAsOf: now.toISOString() }) }, null, 2));
         break;
+      }
       case "rollover-plan": {
         if (reason) throw new Error("Supply one private rollover request file");
         const input = JSON.parse(await readFile(subject, "utf8")) as RolloverPlanRequest;

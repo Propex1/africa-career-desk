@@ -14,6 +14,7 @@ const preserved = [
   "editorial_discoveries", "editorial_discovery_revisions", "editorial_proposals", "editorial_decisions",
   "sqlite_recovery_archives", "sqlite_recovery_rows", "shadow_cycle_attempts", "editorial_inference_claims",
   "daily_shadow_runs", "daily_shadow_items", "daily_shadow_inference_control", "daily_shadow_morning_checks",
+  "employer_enquiries", "employer_editorial_links",
 ] as const;
 
 async function catalogueDigest(pool: Pool) {

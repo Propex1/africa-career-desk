@@ -699,7 +699,10 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
         caseId: row.case_id, prediction: row.proposal, route: row.outcome, routeReason: row.reason, ...decision,
       }))),
       eveningReview: evening ? queue.map(row => ({ caseId: row.case_id,
-        reason: isCurrent(row) ? row.reason : "case-or-proposals-changed" })) : [],
+        reason: isCurrent(row) ? row.reason : "case-or-proposals-changed",
+        reviewQueue: row.legal_required ? "investment-legal" : row.outcome === "blocked" || row.reason.startsWith("verify-")
+          ? "source-verification" : "editorial",
+      })) : [],
       proposedMorningBatch: publish,
     };
   });

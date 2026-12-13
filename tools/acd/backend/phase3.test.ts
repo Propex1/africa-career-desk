@@ -10,7 +10,7 @@ import type { Opportunity } from "../../../src/types/index.ts";
 import { migrate } from "./database.ts";
 import { recordDiscovery, type DiscoveryInput } from "./discovery.ts";
 import { editorialIntake, editorialWorkflow, type EditorialCase, type EditorialEnvelope, type EditorialInput, type EditorialReviewCommand } from "./editorial.ts";
-import { importLegacySqlite } from "./history.ts";
+import { importLegacySqlite, inspectLegacySqlite } from "./history.ts";
 import { localPool } from "./local.ts";
 import { runShadowCycle, shadowStatus } from "./shadow-cycle.ts";
 import { selectActiveSnapshot, type SourceSnapshot } from "./snapshot.ts";
@@ -223,22 +223,56 @@ test("Phase 3 authenticated editorial lifecycle", async t => {
         sqlite.exec(`
           CREATE TABLE vacancies (id INTEGER PRIMARY KEY, source_id TEXT, source_key TEXT, evidence TEXT);
           CREATE TABLE decisions (vacancy_id INTEGER PRIMARY KEY, action TEXT, decided_at TEXT, reviewer_note TEXT);
+          CREATE TABLE duplicate_matches (id INTEGER PRIMARY KEY, vacancy_id INTEGER, kind TEXT);
+          CREATE TABLE batches (id TEXT PRIMARY KEY, sequence INTEGER);
+          CREATE TABLE batch_employers (batch_id TEXT, employer_id TEXT, PRIMARY KEY(batch_id,employer_id));
+          CREATE TABLE employer_research (batch_id TEXT, employer_id TEXT, status TEXT, acknowledgement_note TEXT,
+            PRIMARY KEY(batch_id,employer_id));
           INSERT INTO vacancies VALUES (42, 'official', 'old-key', 'Original excerpt');
-          INSERT INTO decisions VALUES (42, 'rejected', '2025-10-01T00:00:00Z', NULL);
+          INSERT INTO vacancies VALUES (43, 'official', 'duplicate-key', 'Retained duplicate observation');
+          INSERT INTO duplicate_matches VALUES (7, 43, 'existing_duplicate');
+          INSERT INTO decisions VALUES (42, 'rejected', '2025-10-01T00:00:00Z', 'Original review note');
+          INSERT INTO batches VALUES ('batch-1', 1);
+          INSERT INTO batch_employers VALUES ('batch-1', 'employer-1');
+          INSERT INTO employer_research VALUES ('batch-1', 'employer-1', 'Completed with limitations', 'Source was blocked');
         `);
       } finally { sqlite.close(); }
       const before = await readFile(path);
       const origin = "legacy-fixture-" + randomUUID();
+      const audit = await inspectLegacySqlite(path);
+      assert.deepEqual(audit.savedDecisionActions, { rejected: 1 });
+      assert.equal(audit.vacanciesWithoutSavedDecision, 1);
+      assert.equal(audit.vacanciesWithDuplicateEvidence, 1);
+      assert.equal(audit.counts.employer_research, 1);
+      const boardBefore = (await admin.query("SELECT * FROM acd.active_snapshot")).rows;
       const first = await importLegacySqlite(admin, path, origin);
       const replay = await importLegacySqlite(admin, path, origin);
       assert.equal(first.archiveId, replay.archiveId);
       assert.equal(replay.disposition, "already-exists");
       assert.deepEqual(await readFile(path), before);
       const { rows: [original] } = await admin.query("SELECT payload FROM acd.sqlite_recovery_rows WHERE archive_id = $1 AND table_name = 'decisions'", [first.archiveId]);
-      assert.deepEqual(original.payload, { vacancy_id: 42, action: "rejected", decided_at: "2025-10-01T00:00:00Z", reviewer_note: null });
+      assert.deepEqual(original.payload, { vacancy_id: 42, action: "rejected", decided_at: "2025-10-01T00:00:00Z", reviewer_note: "Original review note" });
+      const olderOrigin = origin + "-previous-importer";
+      const { rows: [older] } = await admin.query(`INSERT INTO acd.sqlite_recovery_archives(origin,sha256,counts,missing_tables)
+        VALUES($1,$2,$3,'[]') RETURNING id`, [olderOrigin, audit.sha256,
+          JSON.stringify({ vacancies: 2, decisions: 1, duplicate_matches: 1 })]);
+      const supplemental = await importLegacySqlite(admin, path, olderOrigin);
+      assert.equal(supplemental.archiveId, older.id);
+      assert.equal(supplemental.disposition, "supplemented");
+      const { rows: [research] } = await admin.query(`SELECT row_key,payload FROM acd.sqlite_recovery_rows
+        WHERE archive_id=$1 AND table_name='employer_research'`, [older.id]);
+      assert.equal(research.row_key, '["batch-1","employer-1"]');
+      assert.equal(research.payload.acknowledgement_note, "Source was blocked");
+      assert.deepEqual((await admin.query("SELECT * FROM acd.active_snapshot")).rows, boardBefore);
       await assert.rejects(publicPool.query("SELECT * FROM acd.sqlite_recovery_rows"), { code: "42501" });
       await writeFile(path + "-wal", "fixture");
       await assert.rejects(importLegacySqlite(admin, path, origin), /checkpointed/);
+      await rm(path + "-wal");
+      const extended = new DatabaseSync(path);
+      try { extended.exec("CREATE TABLE dashboard_investigations (id INTEGER PRIMARY KEY)"); }
+      finally { extended.close(); }
+      assert.deepEqual((await inspectLegacySqlite(path)).unmappedTables, ["dashboard_investigations"]);
+      await assert.rejects(importLegacySqlite(admin, path, origin), /Reconcile SQLite archive tables/);
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
 });

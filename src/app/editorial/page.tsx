@@ -75,7 +75,7 @@ function Proposals({ detail }: { detail: CaseDetail }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className={heading}>AI proposals</h2>
+        <h2 className={heading}>Editorial proposals</h2>
         <span className="rounded-md bg-acd-green-pale px-2 py-1 text-xs font-semibold text-acd-green">Advisory only</span>
       </div>
       {!detail.proposals.length && <p>No evidence-bound proposals yet.</p>}
@@ -86,9 +86,12 @@ function Proposals({ detail }: { detail: CaseDetail }) {
         const mapping = result.kind === "mapped" ? result.classification : null;
         const area = mapping && CAREER_AREAS.find(item => item.id === mapping.areaId);
         const subcategory = area && mapping && area.subcategories.find(item => item.id === mapping.subcategoryId);
+        const proposalSource = proposal.producer.model === "offline-human-evidence-replay"
+          ? "Offline evidence review" : proposal.producer.model ?? proposal.producer.actorId;
         return (
           <article key={id} className="mt-4 rounded-xl border border-acd-border p-4">
             <h3 className="font-semibold">Proposal {index + 1} · {current ? "Current evidence" : "Earlier evidence"}</h3>
+            <p className="mt-1 text-sm text-acd-muted">Proposal source · {proposalSource}</p>
             <p className="mt-2 capitalize">{label(proposal.scopeRecommendation)}</p>
             <p>{proposal.scopeReason}</p>
             <p className="mt-2">{result.kind === "unresolved" ? `Unresolved · ${result.reason}` : [area?.label, subcategory?.label, mapping?.jobFunction].filter(Boolean).join(" / ")}</p>
