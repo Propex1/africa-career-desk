@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sources } from "../registry.ts";
 import type { CollectedVacancy } from "../types.ts";
-import { monitoredShadowBatch, verifyGreenhousePosting } from "./hosted-shadow.ts";
+import { verifyOfficialApplication } from "./official-application.ts";
+import { monitoredShadowBatch, verifyGreenhousePosting, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 
 const vacancy: CollectedVacancy = {
   sourceId: "acumen-greenhouse-pilot", employerId: "employer-083-acumen", sourceKey: "12345", requisitionId: "12345",
@@ -23,7 +24,7 @@ test("verification fetches only the exact registered detail and requires matchin
   assert.equal((await verifyGreenhousePosting(vacancy, requestFor({ content: "Changed evidence" }))).outcome, "conflicting");
   assert.equal((await verifyGreenhousePosting(vacancy, requestFor({ questions: [] }))).outcome, "unknown");
   const rejectNetwork = (async () => { assert.fail("An unregistered URL must not be fetched"); }) as typeof fetch;
-  assert.equal((await verifyGreenhousePosting({ ...vacancy, applyUrl: "https://localhost/" }, rejectNetwork)).outcome, "unknown");
+  assert.equal((await verifyGreenhousePosting({ ...vacancy, applyUrl: "https://localhost/" }, rejectNetwork)).outcome, "conflicting");
 });
 
 test("fresh monitor intake preserves a failed source and keeps observed links unverified", () => {
@@ -61,4 +62,93 @@ test("the private ten-source pilot is ingested by exact registered employer and 
   assert.deepEqual(batch([...rows, { ...rows[0], sourceId: "unapproved-pilot" }]).checks.map(check => check.sourceId), ids);
   assert.throws(() => batch([{ ...rows[1], sourceUrl: rows[2].sourceUrl }]), /differs from the registered source/);
   assert.throws(() => batch([{ ...rows[8], employerId: rows[9].employerId }]), /differs from the registered source/);
+});
+
+
+test("fresh evidence can recover a missing Apply URL without modifying its source record", async () => {
+  const checkedAt = new Date().toISOString();
+  const raw = JSON.stringify({ schemaVersion: 1, startedAt: checkedAt, completedAt: checkedAt,
+    sources: [{ sourceId: "acumen-greenhouse", employerId: vacancy.employerId,
+      sourceUrl: "https://boards-api.greenhouse.io/v1/boards/acumen/jobs?content=true", checkedAt, status: "complete", count: 2 }],
+    candidates: [
+      { job: { ...vacancy, id: "preserved-private-id", detailUrl: vacancy.sourceUrl, lastSeen: checkedAt,
+        sightings: { "acumen-greenhouse": { lastSeen: checkedAt, consecutiveAbsences: 0 } } } },
+      { job: { ...vacancy, id: "truncated-private-id", detailUrl: vacancy.sourceUrl, descriptionTruncated: true, lastSeen: checkedAt,
+        sightings: { "acumen-greenhouse": { lastSeen: checkedAt, consecutiveAbsences: 0 } } } },
+    ],
+  });
+  const batch = monitoredShadowBatch(raw, [], new Date());
+  let calls = 0;
+  const request = (async () => {
+    calls++;
+    return Response.json({ id: 12345, title: vacancy.title, absolute_url: vacancy.sourceUrl,
+      content: "&lt;p&gt;Retained duty&lt;/p&gt;", location: { name: vacancy.location },
+      questions: [{ required: true, fields: ["first_name", "last_name", "email"].map(name => ({ name })) }] });
+  }) as typeof fetch;
+  const result = await verifyMonitoredShadowBatch(batch, [{ id: "matching-catalogue-row", sourceUrl: "", applyUrl: vacancy.sourceUrl }], { request });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.summaries[0].outcomes, { verified: 1, unknown: 1 });
+  assert.equal(batch.checks[0].vacancies[0].vacancy.applyUrl, undefined);
+  const check = result.batch.checks[0];
+  assert.equal(check.result.outcome, batch.checks[0].result.outcome);
+  assert.equal(check.sourceReviews?.[0].sourceVacancyKey, "preserved-private-id");
+  assert.equal(check.sourceReviews?.[0].verifiedApplyUrl, vacancy.sourceUrl);
+  assert.equal(check.sourceReviews?.[0].contentHash, check.result.observations[0].contentHash);
+  assert.equal(check.result.observations[0].existingOpportunityId, "matching-catalogue-row");
+  assert.equal(check.vacancies[1].vacancy.descriptionTruncated, true);
+});
+
+test("JazzHR requires an exact registered JobPosting and same-requisition candidate form", async () => {
+  const id = "Az123XYZ0";
+  const source = sources.find(row => row.id === "open-capital-jazzhr")!;
+  const sourceUrl = `https://opencapitaladvisors.applytojob.com/apply/${id}/Vacancy-Fixture`;
+  const observation = { ...vacancy, sourceId: source.id, employerId: source.employerId, sourceUrl,
+    sourceKey: "archived-id", requisitionId: id, applyUrl: undefined };
+  const request = (action: string, change: object = {}) => (async (url) => {
+    assert.equal(url, sourceUrl);
+    const post = { "@type": "JobPosting", uniqueJobCode: id, url: sourceUrl, title: vacancy.title,
+      description: "<p>Retained duty</p>", jobLocation: { address: { addressCountry: "Kenya" } }, ...change };
+    return new Response(`<script type="application/ld+json">${JSON.stringify(post)}</script>
+      <form action="${action}"><input type="email"><input type="file"></form>`);
+  }) as typeof fetch;
+  assert.equal((await verifyOfficialApplication(observation, { request: request(`/apply/${id}/submit`) })).applyUrl, sourceUrl);
+  assert.equal((await verifyOfficialApplication(observation, { request: request("/apply/other/submit") })).outcome, "unknown");
+  assert.equal((await verifyOfficialApplication(observation, { request: request(`/apply/${id}/submit`, { url: sourceUrl.replace(id, "another-id") }) })).outcome, "conflicting");
+});
+
+test("Workable requires the independently matched Markdown and a rendered form", async () => {
+  const source = sources.find(row => row.id === "findev-workable")!;
+  const sourceUrl = "https://apply.workable.com/findevcanada/jobs/view/AB123456.md";
+  const applyUrl = "https://apply.workable.com/findevcanada/j/AB123456/apply";
+  const description = `# Vacancy fixture [Apply](${applyUrl}) Description: retained role evidence.`;
+  const observation = { ...vacancy, sourceUrl, applyUrl, description, sourceId: source.id, employerId: source.employerId, requisitionId: "AB123456" };
+  const request = (async (url) => {
+    assert.equal(url, sourceUrl);
+    return new Response(description);
+  }) as typeof fetch;
+  assert.equal((await verifyOfficialApplication(observation, { request })).outcome, "unknown");
+  const applied = await verifyOfficialApplication(observation, { request, readWorkableForm: async (url, title) => {
+    assert.equal(url, applyUrl);
+    assert.equal(title, vacancy.title);
+    return "form";
+  } });
+  assert.equal(applied.applyUrl, applyUrl);
+  const rejectNetwork = (async () => { assert.fail("A foreign tenant must not be fetched"); }) as typeof fetch;
+  assert.equal((await verifyOfficialApplication({ ...observation, applyUrl: applyUrl.replace("findevcanada", "other") }, { request: rejectNetwork })).outcome, "conflicting");
+});
+
+test("Recruitee requires exact current offer metadata and a named application form", async () => {
+  const source = sources.find(row => row.id === "meridiam-recruitee")!;
+  const sourceUrl = "https://careers.meridiam.com/o/vacancy-fixture";
+  const applyUrl = sourceUrl + "/c/new";
+  const observation = { ...vacancy, sourceUrl, applyUrl, sourceId: source.id, employerId: source.employerId, requisitionId: "12345" };
+  const request = (heading: string, change: object = {}) => (async (url) => {
+    if (url === source.url) return Response.json({ offers: [{ id: 12345, title: vacancy.title,
+      careers_url: sourceUrl, careers_apply_url: applyUrl, description: "<p>Retained duty</p>", location: "Kenya", ...change }] });
+    assert.equal(url, applyUrl);
+    return new Response(`<h1>${heading}</h1><form><input type="email"><input type="file"></form>`);
+  }) as typeof fetch;
+  assert.equal((await verifyOfficialApplication(observation, { request: request(vacancy.title) })).applyUrl, applyUrl);
+  assert.equal((await verifyOfficialApplication(observation, { request: request("Another role") })).outcome, "unknown");
+  assert.equal((await verifyOfficialApplication(observation, { request: request(vacancy.title, { id: 42 }) })).outcome, "conflicting");
 });

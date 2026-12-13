@@ -84,6 +84,7 @@ export function replayDiscoveryReport(rawReport: string, catalogue: SourceSnapsh
           sourceKey, sourceId: id, employerId, title, sourceUrl: detailUrl,
           applyUrl: httpsUrl(job.applicationUrl), applicationRouteStatus: "unknown",
           location: text(job.location), description: text(job.description), department: text(job.department),
+          ...(job.descriptionTruncated === true && { descriptionTruncated: true }),
           requisitionId: text(job.requisitionId), employmentType: text(job.employmentType),
           publishedAt: text(job.publishedAt), deadline: text(job.deadline),
           sourceType: "Official monitoring replay", evidence: title, discoveredAt: checkedAt,

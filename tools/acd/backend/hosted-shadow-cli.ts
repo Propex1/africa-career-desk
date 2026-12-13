@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { dailyShadowReport } from "./daily-shadow.ts";
-import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedGreenhouse, runHostedShadow } from "./hosted-shadow.ts";
+import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedGreenhouse, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 import { localPool } from "./local.ts";
+import { openWorkableFormBrowser } from "./workable-form-browser.ts";
 
 function directPreviewPool() {
   const value = process.env.ACD_OPS_DIRECT_DATABASE_URL;
@@ -18,12 +19,20 @@ function directPreviewPool() {
 
 async function main() {
   const [command, subject, ...extra] = process.argv.slice(2);
+  const verify = extra.length === 1 && extra[0] === "--verify-apply" && ["monitor", "local-monitor"].includes(command);
+  const previewVerification = command === "verify-monitor";
   const local = command === "local-monitor";
-  if (extra.length || !["collect", "monitor", "local-monitor", "evening", "morning"].includes(command)
+  if ((extra.length && !verify) || !["collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning"].includes(command)
     || (command === "collect" ? Boolean(subject) : !subject)) {
-    throw new Error("Usage: hosted-shadow-cli.ts collect | monitor FILE | local-monitor FILE | evening DAY | morning DAY");
+    throw new Error("Usage: hosted-shadow-cli.ts collect | verify-monitor FILE | monitor FILE [--verify-apply] | local-monitor FILE [--verify-apply] | evening DAY | morning DAY");
   }
   if (["evening", "morning"].includes(command) && !/^\d{4}-\d{2}-\d{2}$/.test(subject)) throw new Error("Supply a Zurich observation day");
+  if (previewVerification) {
+    const batch = monitoredShadowBatch(await readFile(subject, "utf8"), [], new Date());
+    const { summaries } = await verifyBatch(batch, []);
+    console.log(JSON.stringify({ day: batch.day, sources: summaries }));
+    return;
+  }
   const storage = local ? localPool() : directPreviewPool();
   try {
     if (!local) {
@@ -48,11 +57,22 @@ async function main() {
         coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
     const batch = command === "collect" ? await collectHostedGreenhouse(catalogue)
       : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date());
-    const { state, report } = await runHostedShadow(storage, batch);
+    const verified = verify ? await verifyBatch(batch, catalogue) : undefined;
+    const { state, report } = await runHostedShadow(storage, verified?.batch ?? batch);
     console.log(JSON.stringify({ day: batch.day, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
-      checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })), inference: report.inference }));
+      checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })), inference: report.inference, applicationChecks: verified?.summaries }));
   } finally {
     await storage.end();
+  }
+}
+
+async function verifyBatch(batch: ReturnType<typeof monitoredShadowBatch>, catalogue: Parameters<typeof monitoredShadowBatch>[1]) {
+  const executablePath = process.env.ACD_VERIFY_CHROMIUM;
+  const browser = executablePath ? await openWorkableFormBrowser(executablePath) : undefined;
+  try {
+    return await verifyMonitoredShadowBatch(batch, catalogue, { readWorkableForm: browser?.read });
+  } finally {
+    await browser?.close();
   }
 }
 

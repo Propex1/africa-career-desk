@@ -8,6 +8,8 @@ import { employers, sources } from "../registry.ts";
 import type { CollectedVacancy, Source } from "../types.ts";
 import { dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, type SourceCheck } from "./daily-shadow.ts";
 import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
+import { greenhouseId, supportsOfficialApplication, verifyGreenhousePosting, verifyOfficialApplication } from "./official-application.ts";
+import type { ApplicationProof, WorkableFormReader } from "./official-application.ts";
 import { jsonHash } from "./revisions.ts";
 
 const dayInZurich = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -23,7 +25,7 @@ const monitorIds = new Map([
   ["standard-bank-smartrecruiters", "standard-bank-smartrecruiters"],
   ["open-capital-jazzhr", "open-capital-jazzhr"],
 ]);
-const greenhouseId = "acumen-greenhouse-pilot";
+export { verifyGreenhousePosting } from "./official-application.ts";
 const batchLimit = 3;
 const registry = { employers, sources };
 
@@ -71,42 +73,44 @@ export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], 
   return { day, checks };
 }
 
-type GreenhouseResult = { outcome: "verified" | "unknown" | "conflicting" | "failed"; reason: string; at: string };
-
-/** Check the exact registered Greenhouse detail and its public form schema without submitting anything. */
-export async function verifyGreenhousePosting(vacancy: CollectedVacancy, request: typeof fetch = fetch): Promise<GreenhouseResult> {
-  const result = (outcome: GreenhouseResult["outcome"], reason: string) => ({ outcome, reason, at: new Date().toISOString() });
-  const id = vacancy.requisitionId;
-  if (vacancy.sourceId !== greenhouseId || !id || !/^\d{4,15}$/.test(id) || !vacancy.description?.trim()) {
-    return result("unknown", "No exact registered Greenhouse requisition and current description");
-  }
-  const expected = `https://job-boards.greenhouse.io/acumen/jobs/${id}`;
-  if (vacancy.sourceUrl !== expected || vacancy.applyUrl !== expected) {
-    return result("unknown", "Posting or Apply links differ from the canonical registered requisition");
-  }
-  try {
-    const response = await request(`https://boards-api.greenhouse.io/v1/boards/acumen/jobs/${id}?questions=true`, {
-      redirect: "error", headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return result("failed", `Exact ATS detail returned HTTP ${response.status}`);
-    const detail: { id?: unknown; absolute_url?: unknown; title?: unknown; content?: unknown; location?: { name?: unknown }; questions?: unknown } =
-      await response.json();
-    if (String(detail.id) !== id || detail.absolute_url !== expected || detail.title !== vacancy.title
-      || detail.content !== vacancy.description || detail.location?.name !== vacancy.location) {
-      return result("conflicting", "Exact title, detail URL, location or source description changed");
+/** Verify fresh monitor evidence, preserving collection outcomes and the sealed input. */
+export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monitoredShadowBatch>,
+  catalogue: CatalogueRecord[], options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader } = {}) {
+  const summaries: { sourceId: string; collection: SourceCheck["result"]["outcome"]; sampled: number; outcomes: Partial<Record<ApplicationProof["outcome"], number>>; reasons: string[] }[] = [];
+  const checks: SourceCheck[] = [];
+  for (const check of batch.checks) {
+    if (!supportsOfficialApplication(check.sourceId) || !check.vacancies.length) {
+      checks.push(check);
+      summaries.push({ sourceId: check.sourceId, collection: check.result.outcome, sampled: check.vacancies.length,
+        outcomes: check.vacancies.length ? { unknown: check.vacancies.length } : {},
+        reasons: check.vacancies.length ? ["This source has no proven application verifier"] : [] });
+      continue;
     }
-    const requiredNames = new Set<string>();
-    if (Array.isArray(detail.questions)) for (const question of detail.questions) {
-      if (question?.required !== true || !Array.isArray(question.fields)) continue;
-      for (const field of question.fields) if (typeof field?.name === "string") requiredNames.add(field.name);
+    const outcomes: Partial<Record<ApplicationProof["outcome"], number>> = {};
+    const reasons = new Set<string>();
+    const vacancies: SourceCheck["vacancies"][number][] = [];
+    const reviews: NonNullable<SourceCheck["sourceReviews"]>[number][] = [];
+    for (const item of check.vacancies) {
+      const result = await verifyOfficialApplication(item.vacancy, options);
+      outcomes[result.outcome] = (outcomes[result.outcome] ?? 0) + 1;
+      reasons.add(result.reason);
+      const vacancy = result.outcome === "verified" && result.applyUrl
+        ? { ...item.vacancy, applyUrl: result.applyUrl }
+        : item.vacancy;
+      vacancies.push({ ...item, vacancy });
+      if (result.outcome === "verified" && result.applyUrl) reviews.push({
+        sourceVacancyKey: vacancy.sourceKey, contentHash: contentHash(vacancy), sourceUrl: vacancy.sourceUrl, checkedAt: result.at,
+        identity: "confirmed", availability: "active", verifiedApplyUrl: result.applyUrl,
+      });
     }
-    if (!["first_name", "last_name", "email"].every(name => requiredNames.has(name))) {
-      return result("unknown", "The ATS did not expose the required form fields for this requisition");
-    }
-    return result("verified", "Exact official detail and its public ATS form schema matched");
-  } catch {
-    return result("failed", "Exact ATS check was inaccessible or malformed");
+    const source = sources.find(item => item.id === check.sourceId)!;
+    // A recovered Apply URL can identify a catalogue duplicate. Reuse the same URL matcher as ordinary intake.
+    const { observations } = monitoringResult(check.result.runId, source, check.result.checkedAt,
+      { result: "successful", vacancies: vacancies.map(item => item.vacancy) }, catalogue);
+    checks.push({ ...check, vacancies, result: { ...check.result, observations }, sourceReviews: reviews });
+    summaries.push({ sourceId: check.sourceId, collection: check.result.outcome, sampled: vacancies.length, outcomes, reasons: [...reasons] });
   }
+  return { batch: { ...batch, checks }, summaries };
 }
 
 export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {
