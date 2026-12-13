@@ -5,6 +5,7 @@ import { assertPreviewRunner, directPreviewPool } from "../backend/hosted-previe
 import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { buildHostedEditorialPlan, readHostedEditorialBatch } from "./hosted-evaluation-plan.mjs";
 import { checkHostedProviders, verifyOpenAiModel } from "./hosted-provider-preflight.mjs";
+import { meterHostedProvider } from "./hosted-provider-meter.mjs";
 
 async function main() {
   const [command] = process.argv.slice(2);
@@ -44,8 +45,9 @@ async function main() {
         await file.appendFile(JSON.stringify(entry) + "\n");
         await file.sync();
       };
+      const fetchImpl = meterHostedProvider({ ...plan.config, maxCases: plan.cases.length }, entry => console.log(JSON.stringify(entry)));
       const result = await executeHostedEditorialEvaluation(batch, {
-        approvalDigest, approvedNanoUsd, storage, producer: storage, apiKey, fetchImpl: fetch, journal,
+        approvalDigest, approvedNanoUsd, storage, producer: storage, apiKey, fetchImpl, journal,
       });
       const completed = result.outcomes.filter(row => row.status === "stored" || row.status === "reused").length;
       console.log(JSON.stringify({ ...report, completed, reservedNanoUsd: result.reservedNanoUsd }));

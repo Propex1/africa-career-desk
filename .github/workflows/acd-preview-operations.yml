@@ -32,7 +32,7 @@ jobs:
   shadow:
     if: github.repository == 'Propex1/africa-career-desk' && github.ref == 'refs/heads/acd2/work-ops-hosted-cycle'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'editorial-evaluation' && 16 || 10 }}
+    timeout-minutes: ${{ (github.event_name == 'push' || inputs.phase == 'editorial-evaluation') && 16 || 10 }}
     environment: acd-operations-preview
     env:
       ACD_OPS_PHASE: ${{ github.event_name == 'push' && 'request' || inputs.phase }}
@@ -45,13 +45,20 @@ jobs:
         with:
           node-version: '24'
       - name: Read the one-time request
+        id: request
         if: env.ACD_OPS_PHASE == 'request'
         run: |
-          case "$(cat .github/acd-hosted-cycle.request)" in
+          request=$(cat .github/acd-hosted-cycle.request)
+          evaluation='^editorial-evaluation ([a-f0-9]{64}) ([1-9][0-9]{0,8})$'
+          case "$request" in
             preflight) printf '%s\n' 'ACD_OPS_PHASE=preflight' >> "$GITHUB_ENV" ;;
             editorial-preflight) printf '%s\n' 'ACD_OPS_PHASE=editorial-preflight' >> "$GITHUB_ENV" ;;
             verified-cycle) printf '%s\n' 'ACD_OPS_PHASE=verified-cycle' >> "$GITHUB_ENV" ;;
-            *) exit 2 ;;
+            *)
+              if [[ ! "$request" =~ $evaluation ]]; then exit 2; fi
+              printf '%s\n' 'ACD_OPS_PHASE=editorial-evaluation' >> "$GITHUB_ENV"
+              printf 'digest=%s\nnano_usd=%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+              ;;
           esac
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check the preview worker connection
@@ -87,10 +94,10 @@ jobs:
           ACD_MODEL_EVAL_GATEWAY_KEY: ${{ secrets.ACD_MODEL_EVAL_GATEWAY_KEY }}
         run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs preflight
       - name: Execute the approved editorial evaluation
-        if: github.event_name == 'workflow_dispatch' && env.ACD_OPS_PHASE == 'editorial-evaluation'
+        if: env.ACD_OPS_PHASE == 'editorial-evaluation' && (github.event_name == 'workflow_dispatch' || steps.request.outputs.digest != '')
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
           ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
-          ACD_EDITORIAL_APPROVAL_DIGEST: ${{ inputs.approval_digest }}
-          ACD_EDITORIAL_MAX_NANO_USD: ${{ inputs.max_spend_nano_usd }}
+          ACD_EDITORIAL_APPROVAL_DIGEST: ${{ steps.request.outputs.digest || inputs.approval_digest }}
+          ACD_EDITORIAL_MAX_NANO_USD: ${{ steps.request.outputs.nano_usd || inputs.max_spend_nano_usd }}
         run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs execute
