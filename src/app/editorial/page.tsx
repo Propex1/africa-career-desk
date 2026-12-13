@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CAREER_AREAS } from "@/data/career-taxonomy";
+import { isOwnerReviewDeployment } from "../../../tools/acd/backend/preview-postgres-config";
 import ReviewForm from "./ReviewForm";
 import PreviewOperations, { loadPreviewOperations } from "./PreviewOperations";
 import { localEditorial, type CaseDetail, type QueueItem } from "./local-editorial";
@@ -194,9 +195,17 @@ export default async function EditorialPage({ searchParams }: {
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const workspace = await loadWorkspace(after, caseId);
   if (!workspace) {
+    if (!isOwnerReviewDeployment(process.env)) notFound();
     const operations = await loadPreviewOperations();
-    if (!operations) notFound();
-    return <PreviewOperations data={operations} />;
+    if (operations.state === "forbidden") notFound();
+    if (operations.state === "reviewer" && operations.data) return <PreviewOperations data={operations.data} />;
+    return <section className="mx-auto max-w-3xl px-4 py-12 sm:px-8">
+      <h1 className="font-serif text-4xl">Editorial workspace</h1>
+      {operations.state === "guest" ? <>
+        <p className="mt-3 text-acd-muted">Log in with your authorised Africa Career Desk account to open the workspace.</p>
+        <Link href="/account/start/?next=editorial" className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-acd-green px-4 font-semibold text-white">Log in</Link>
+      </> : <p role="alert" className="mt-3 text-acd-muted">The editorial workspace is temporarily unavailable. Please try again.</p>}
+    </section>;
   }
 
   function queueHref(cursor: string, filter: string, selected = "") {

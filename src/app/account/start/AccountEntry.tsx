@@ -21,8 +21,8 @@ const subscribe = () => () => {};
 type Flow = keyof typeof copy;
 type Field = "name" | "email" | "password";
 
-export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode, multiAccountMode, emailChanged }: {
-  flow: Flow; token?: string; ownerEmailMode: boolean; multiAccountMode: boolean; emailChanged?: boolean;
+export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode, multiAccountMode, emailChanged, editorialEntry }: {
+  flow: Flow; token?: string; ownerEmailMode: boolean; multiAccountMode: boolean; emailChanged?: boolean; editorialEntry?: boolean;
 }) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [flow, setFlow] = useState(initialFlow === "reset" && multiAccountMode ? "recover" : initialFlow);
@@ -198,9 +198,11 @@ export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode,
       }
       const session = await fetch("/account/session/", { cache: "no-store" });
       if (!session.ok) throw new Error("Session check failed");
-      const { state, next, onboardingAboutPending } = await session.json();
+      const { state, next, onboardingAboutPending, editorialAccess } = await session.json();
       if (state === "setup" || state === "candidate") {
-        window.location.assign(state === "setup" || onboardingAboutPending ? setupDestination(next) : candidateDestination());
+        const destination = state === "setup" || onboardingAboutPending ? setupDestination(next)
+          : editorialEntry && editorialAccess === true ? "/editorial/" : candidateDestination();
+        window.location.assign(destination);
       } else {
         setMessage("We couldn't verify your session. Try logging in again.");
       }

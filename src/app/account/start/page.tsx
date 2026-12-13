@@ -11,10 +11,10 @@ import "./entry.css";
 export const metadata: Metadata = { title: "Candidate account", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
 export default async function StartPage({ searchParams }: {
-  searchParams: Promise<{ mode?: string; token?: string; emailChanged?: string }>;
+  searchParams: Promise<{ mode?: string; token?: string; emailChanged?: string; next?: string }>;
 }) {
   await connection();
-  const { mode, token, emailChanged } = await searchParams;
+  const { mode, token, emailChanged, next } = await searchParams;
   // Only token-entry documents opened from email may opt in to external navigation.
   const entryMode = await candidateEntryMode(mode === "verify" || mode === "reset");
   if (!entryMode) notFound();
@@ -31,6 +31,7 @@ export default async function StartPage({ searchParams }: {
         <StartSession />
       </div> : flow === "verify" ? <VerificationCode /> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"}
         emailChanged={multiAccountMode && flow === "login" && emailChanged === "1"}
+        editorialEntry={multiAccountMode && flow === "login" && next === "editorial"}
         multiAccountMode={multiAccountMode} token={!multiAccountMode && typeof token === "string" ? token : undefined} />}
     </div>
     <aside className="candidate-entry-panel" aria-label="Why create an account">

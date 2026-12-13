@@ -28,6 +28,7 @@ const menuPaths: Record<string, string> = {
   "/account/my-jobs": "M6.5 4h11v16l-5.5-4-5.5 4z",
   "/account/profile": "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21c1.5-4 4.5-6 8-6s6.5 2 8 6",
   "/account/settings": "M4 7h10m4 0h2M4 17h4m4 0h8M18 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM12 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+  "/editorial": "M8 5h12v15H8zM4 8v12h4m3-11h6m-6 4h6m-6 4h4",
   logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10",
 };
 
@@ -42,6 +43,7 @@ type Session = {
   identity?: { name: string; email: string };
   savedCount: number;
   setupNext?: string;
+  editorialAccess?: boolean;
 };
 
 export default function Header() {
@@ -104,7 +106,7 @@ export default function Header() {
           clearAccount();
           return;
         }
-        const { state, next } = await response.json();
+        const { state, next, editorialAccess } = await response.json();
         if (signal.aborted) return;
         if (state !== "guest" && state !== "setup" && state !== "candidate") {
           clearAccount();
@@ -126,6 +128,7 @@ export default function Header() {
           state, identity,
           savedCount: identity && current?.identity?.email === identity.email ? current.savedCount : 0,
           setupNext: state === "setup" ? setupDestination(next) : undefined,
+          editorialAccess: state === "candidate" && editorialAccess === true,
         }));
         if (state === "candidate") await refreshSavedCount();
       } catch {
@@ -151,7 +154,8 @@ export default function Header() {
   const savedCount = account?.savedCount ?? 0;
   const initials = identity?.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   const publicLinks = session === "candidate" ? NAV_LINKS.filter(link => link.href !== "/for-employers") : NAV_LINKS;
-  const accountLinks = session === "candidate" ? CANDIDATE_LINKS
+  const accountLinks = session === "candidate" ? account?.editorialAccess
+    ? [...CANDIDATE_LINKS, { label: "Editorial workspace", href: "/editorial" }] : CANDIDATE_LINKS
     : session === "setup" && account?.setupNext ? [{ label: "Continue setup", href: account.setupNext }]
     : session === "guest" ? [
     { label: "Log in", href: "/account/start/" },

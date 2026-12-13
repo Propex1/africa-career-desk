@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { withPreviewEmployerReviewer } from "@/lib/preview-candidate-session";
+import { previewReviewerRequest } from "@/lib/preview-candidate-session";
 
 type Operations = {
   run: { day: string; state: string; source_checks: { sourceId: string; outcome: string; observations: number; issues: string[] }[] } | null;
@@ -10,12 +10,12 @@ type Operations = {
 };
 
 export async function loadPreviewOperations() {
-  return withPreviewEmployerReviewer("GET", async (subject, pool) => {
+  return previewReviewerRequest("GET", async (subject, pool) => {
     const { rows: [row] } = await pool.query<{ dashboard: Operations | null }>(
       "SELECT acd.preview_editorial_operations($1) AS dashboard", [subject],
     );
     return row?.dashboard ?? null;
-  });
+  }, true).catch(() => ({ state: "unavailable" } as const));
 }
 
 const status = (value: string) => value.replaceAll("-", " ");

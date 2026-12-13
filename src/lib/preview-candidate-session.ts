@@ -93,24 +93,36 @@ export async function previewCandidateEntry(allowExternalEntryNavigation = false
   return preview.config.multiMail ? "multi-account" : preview.config.ownerMail ? "owner-email" : "credentials";
 }
 
+export async function previewReviewerRequest<T>(
+  method: "GET" | "POST",
+  run: (subject: string, pool: Pool) => Promise<T>,
+  allowExternalEntryNavigation = false,
+) {
+  const preview = await previewRequest(method, allowExternalEntryNavigation);
+  if (preview?.config.employer?.reviewer.issuer !== "acd-protected-preview-multi") return { state: "unavailable" } as const;
+  if (!preview.sessionPresent) return { state: "guest" } as const;
+  const owner = preview.config.employer.reviewer.ownerEmail;
+  const { auth, identity } = await previewRuntime(preview.config);
+  return auth.withIdentity(preview.requestHeaders, async current => {
+    if (!current) return { state: "guest" } as const;
+    if (current.issuer !== "acd-protected-preview-multi") return { state: "forbidden" } as const;
+    const binding = () => identity.query<{ subject: string | null }>("SELECT subject FROM employer_reviewer_binding");
+    let subject = (await binding()).rows[0]?.subject;
+    if (!subject && current.verifiedEmail?.toLowerCase() === owner) {
+      await identity.query("SELECT pin_employer_reviewer($1)", [owner]);
+      subject = (await binding()).rows[0]?.subject;
+    }
+    if (!subject || subject !== current.subject) return { state: "forbidden" } as const;
+    return { state: "reviewer", data: await run(subject, identity) } as const;
+  });
+}
+
 export async function withPreviewEmployerReviewer<T>(
   method: "GET" | "POST",
   run: (subject: string, pool: Pool) => Promise<T>,
 ) {
-  const preview = await previewRequest(method);
-  if (!preview?.sessionPresent || preview.config.employer?.reviewer.issuer !== "acd-protected-preview-multi") return null;
-  const owner = preview.config.employer.reviewer.ownerEmail;
-  const { auth, identity } = await previewRuntime(preview.config);
-  return auth.withIdentity(preview.requestHeaders, async current => {
-    if (current?.issuer !== "acd-protected-preview-multi") return null;
-    const binding = () => identity.query<{ subject: string | null }>("SELECT subject FROM employer_reviewer_binding");
-    let subject = (await binding()).rows[0]?.subject;
-    if (!subject) {
-      await identity.query("SELECT pin_employer_reviewer($1)", [owner]);
-      subject = (await binding()).rows[0]?.subject;
-    }
-    return subject === current.subject ? run(subject, identity) : null;
-  });
+  const result = await previewReviewerRequest(method, run);
+  return result.state === "reviewer" ? result.data : null;
 }
 
 function requestObject(body: string | undefined) {

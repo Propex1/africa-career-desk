@@ -1,6 +1,7 @@
 import { localReleaseService } from "@/lib/local-release-session";
 import { candidateEntryMode, candidateInterfaceEnabled, candidateSessionService } from "@/lib/candidate-session";
 import { readCandidateAccount } from "@/lib/candidate-account-state";
+import { withPreviewEmployerReviewer } from "@/lib/preview-candidate-session";
 
 function response(body: object, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" } });
@@ -15,9 +16,9 @@ export async function GET() {
     if (account.state === "setup") {
       return response({ state: "setup", onboardingStep: account.onboardingStep, next: account.next });
     }
-    return response(account.state === "candidate"
-      ? { state: "candidate", onboardingAboutPending: false }
-      : { state: "guest" });
+    if (account.state === "guest") return response({ state: "guest" });
+    const editorialAccess = await withPreviewEmployerReviewer("GET", async () => true).catch(() => null);
+    return response({ state: "candidate", onboardingAboutPending: false, ...(editorialAccess && { editorialAccess }) });
   } catch {
     return response({}, 503);
   }
