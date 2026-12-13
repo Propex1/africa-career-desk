@@ -1,0 +1,84 @@
+name: ACD official application read-only probe
+on:
+  push:
+    branches: [acd2/work-official-apply-probe]
+permissions: {}
+jobs:
+  official-sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Inspect public ATS evidence
+        run: |
+          node --input-type=module <<'JS'
+          const fetchSource = async (url) => {
+            const response = await fetch(url, {redirect: 'manual', signal: AbortSignal.timeout(8000)});
+            return {status: response.status, body: await response.text()};
+          };
+          const shape = html => ({
+            titles: [...html.matchAll(/<(?:h1|title)\b/gi)].length,
+            forms: [...html.matchAll(/<form\b/gi)].length,
+            emailInput: /<input\b[^>]*(?:type|name)=["'][^"']*email/i.test(html),
+            fileInput: /<input\b[^>]*type=["']file/i.test(html),
+            explicitClosed: /this (?:job|position|vacancy).{0,35}(?:no longer available|no longer accepting|has been filled)/i.test(html),
+          });
+          const safe = (origin, link, path) => {
+            try {
+              const u = new URL(link, origin);
+              return u.origin === origin && path.test(u.pathname) ? u.href : null;
+            } catch {return null;}
+          };
+          const greenhouse = async () => {
+            const list = await fetchSource('https://boards-api.greenhouse.io/v1/boards/acumen/jobs?content=true');
+            if (list.status !== 200) return {list: list.status};
+            const jobs = JSON.parse(list.body).jobs;
+            const rows = [];
+            for (const job of jobs.slice(0, 3)) {
+              if (!Number.isSafeInteger(job.id)) continue;
+              const response = await fetchSource('https://boards-api.greenhouse.io/v1/boards/acumen/jobs/'+job.id+'?questions=true');
+              const detail = response.status === 200 ? JSON.parse(response.body) : {};
+              const fields = detail.questions?.filter(q => q.required).flatMap(q => q.fields?.map(f => f.name) ?? []) ?? [];
+              rows.push({http:response.status, identity:detail.id===job.id&&detail.title===job.title&&detail.absolute_url===job.absolute_url&&detail.location?.name===job.location?.name&&detail.content===job.content, form:['first_name','last_name','email'].every(f=>fields.includes(f))});
+            }
+            return {list:list.status,count:jobs.length,rows};
+          };
+          const workable = async tenant => {
+            const origin = 'https://apply.workable.com';
+            const base = origin+'/'+tenant;
+            const list = await fetchSource(base+'/jobs.md');
+            const candidate = [...list.body.matchAll(/\/jobs\/view\/([A-Za-z0-9_-]+)\.md/g)].slice(0, 1);
+            const result = {list:list.status,inventoryHeader:/^# .+All Open Positions/m.test(list.body),table:/\| Title \| Department \| Location \|/.test(list.body),explicitZero:/no (?:open positions|openings|jobs)|0 (?:open positions|openings|jobs)/i.test(list.body)};
+            if (!candidate.length) {
+              const human = await fetchSource(base+'/');
+              return {...result,human:human.status,humanZero:/no (?:open positions|openings|jobs)|no job openings/i.test(human.body)};
+            }
+            const id = candidate[0][1];
+            const md = await fetchSource(base+'/jobs/view/'+id+'.md');
+            const link = base+'/j/'+id+'/apply';
+            const page = await fetchSource(link);
+            return {...result,detail:md.status,exactApply:md.body.includes(link),apply:page.status, ...shape(page.body)};
+          };
+          const jazzhr = async tenant => {
+            const origin = 'https://'+tenant+'.applytojob.com';
+            const list = await fetchSource(origin+'/apply/');
+            const links = [...list.body.matchAll(/href=["']([^"']*\/apply\/[A-Za-z0-9]+\/[^"']+)["']/gi)]
+              .map(m=>safe(origin,m[1],/^\/apply\/[A-Za-z0-9]+\/[^/]+\/?$/)).filter(Boolean);
+            if (!links.length) return {list:list.status,exactLinks:0};
+            const detail = await fetchSource(links[0]);
+            return {list:list.status,exactLinks:new Set(links).size,detail:detail.status,...shape(detail.body),
+              candidateForm:[...detail.body.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].some(m=>shape(m[0]).emailInput&&shape(m[0]).fileInput),
+              namedFields:[...new Set([...detail.body.matchAll(/<input\b[^>]*name=["']([a-z_]+)["']/gi)].map(m=>m[1]))].filter(f=>/^(?:email|first_name|last_name|resume|firstname|lastname|candidate_email|candidate_firstname|candidate_lastname)$/.test(f))};
+          };
+          const simple = async url => {
+            const r = await fetchSource(url);
+            return {http:r.status};
+          };
+          const checks = {greenhouse, afreximbank:()=>workable('afreximbank'), partech:()=>workable('partechpartners'), findev:()=>workable('findevcanada'),
+            crossboundary:()=>jazzhr('crossboundary'), openCapital:()=>jazzhr('opencapitaladvisors'),
+            bamboohr:()=>simple('https://verodcapitalmanagement.bamboohr.com/careers/list'), recruitee:()=>simple('https://careers.meridiam.com/api/offers/'),
+            smartrecruiters:()=>simple('https://api.smartrecruiters.com/v1/companies/StandardBankGroup/postings'), successfactors:()=>simple('https://jobs.ebrd.com/search/?q=')};
+          for (const [label, check] of Object.entries(checks)) {
+            try {console.log(JSON.stringify({label,...await check()}));}
+            catch {console.log(JSON.stringify({label,error:'request_or_parse_failed'}));}
+          }
+          JS
