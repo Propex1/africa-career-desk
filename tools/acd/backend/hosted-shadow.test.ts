@@ -45,3 +45,20 @@ test("fresh monitor intake preserves a failed source and keeps observed links un
   assert.deepEqual(batch.checks[1].vacancies, []);
   assert.throws(() => monitoredShadowBatch(raw, [], new Date("2026-12-13T09:00:00Z")), /less than 12 hours/);
 });
+
+test("the private ten-source pilot is ingested by exact registered employer and route", () => {
+  const at = "2026-12-12T20:41:59Z";
+  const ids = ["afreximbank-workable-retained", "verod-bamboohr", "meridiam-recruitee", "partech-workable",
+    "findev-workable", "crossboundary-jazzhr", "acumen-greenhouse-pilot", "ebrd-successfactors",
+    "standard-bank-smartrecruiters", "open-capital-jazzhr"];
+  const rows = ids.map(id => {
+    const source = sources.find(row => row.id === id)!;
+    return { sourceId: id.replace(/-(?:pilot|retained)$/, ""), employerId: source.employerId, sourceUrl: source.url,
+      checkedAt: at, status: "complete", count: 0 };
+  });
+  const batch = (rows: unknown[]) => monitoredShadowBatch(JSON.stringify({ schemaVersion: 1, startedAt: at, completedAt: at,
+    sources: rows, candidates: [] }), [], new Date(at));
+  assert.deepEqual(batch([...rows, { ...rows[0], sourceId: "unapproved-pilot" }]).checks.map(check => check.sourceId), ids);
+  assert.throws(() => batch([{ ...rows[1], sourceUrl: rows[2].sourceUrl }]), /differs from the registered source/);
+  assert.throws(() => batch([{ ...rows[8], employerId: rows[9].employerId }]), /differs from the registered source/);
+});

@@ -11,8 +11,18 @@ import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 import { jsonHash } from "./revisions.ts";
 
 const dayInZurich = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
-const monitorIds = new Map([["acumen-greenhouse", "acumen-greenhouse-pilot"], ["crossboundary-jazzhr", "crossboundary-jazzhr"],
-  ["partech-workable", "partech-workable"]]);
+const monitorIds = new Map([
+  ["afreximbank-workable", "afreximbank-workable-retained"],
+  ["verod-bamboohr", "verod-bamboohr"],
+  ["meridiam-recruitee", "meridiam-recruitee"],
+  ["partech-workable", "partech-workable"],
+  ["findev-workable", "findev-workable"],
+  ["crossboundary-jazzhr", "crossboundary-jazzhr"],
+  ["acumen-greenhouse", "acumen-greenhouse-pilot"],
+  ["ebrd-successfactors", "ebrd-successfactors"],
+  ["standard-bank-smartrecruiters", "standard-bank-smartrecruiters"],
+  ["open-capital-jazzhr", "open-capital-jazzhr"],
+]);
 const greenhouseId = "acumen-greenhouse-pilot";
 const batchLimit = 3;
 const registry = { employers, sources };
@@ -41,9 +51,10 @@ export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], 
   if (age < 0 || age >= 12 * 60 * 60 * 1000) throw new Error("Use a completed monitor report less than 12 hours old");
   const day = dayInZurich.format(observed);
   const checks = replay.results.flatMap(entry => {
-    const source = sources.find(item => item.id === monitorIds.get(entry.source.id));
-    if (!source) return [];
-    if (source.employerId !== entry.source.employerId || source.url !== entry.source.url || source.type !== "official_ats") {
+    const sourceId = monitorIds.get(entry.source.id);
+    if (!sourceId) return [];
+    const source = sources.find(item => item.id === sourceId);
+    if (!source || source.employerId !== entry.source.employerId || source.url !== entry.source.url || source.type !== "official_ats") {
       throw new Error("The monitor route differs from the registered source");
     }
     const limit = boundedVacancies(entry.vacancies);
