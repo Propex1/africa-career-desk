@@ -77,7 +77,9 @@ test("fresh evidence can recover a missing Apply URL without modifying its sourc
         sightings: { "acumen-greenhouse": { lastSeen: checkedAt, consecutiveAbsences: 0 } } } },
     ],
   });
-  const batch = monitoredShadowBatch(raw, [], new Date());
+  const legacyBatch = monitoredShadowBatch(raw, [], new Date());
+  assert.ok(legacyBatch.checks.every(check => check.vacancies.every(({ vacancy }) => vacancy.descriptionTruncated === undefined)));
+  const batch = monitoredShadowBatch(raw, [], new Date(), { verifyApply: true });
   let calls = 0;
   const request = (async () => {
     calls++;

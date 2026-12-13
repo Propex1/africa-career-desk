@@ -46,8 +46,9 @@ function handoff(source: Source, checkedAt: string, runId: string, vacancies: Co
 }
 
 /** Import today's trusted monitor output without upgrading any listing to verified Apply evidence. */
-export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], now: Date) {
-  const replay = replayDiscoveryReport(raw);
+export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], now: Date,
+  { verifyApply = false } = {}) {
+  const replay = replayDiscoveryReport(raw, [], { retainDescriptionLimits: verifyApply });
   const observed = new Date(replay.completedAt);
   const age = now.getTime() - observed.getTime();
   if (age < 0 || age >= 12 * 60 * 60 * 1000) throw new Error("Use a completed monitor report less than 12 hours old");

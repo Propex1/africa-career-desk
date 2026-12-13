@@ -30,7 +30,8 @@ const dispositions = new Map<string, SourceResult>([
 ]);
 
 /** Reads a trusted, locally exported private-monitor report. It does not connect to either repository. */
-export function replayDiscoveryReport(rawReport: string, catalogue: SourceSnapshot["records"] = []) {
+export function replayDiscoveryReport(rawReport: string, catalogue: SourceSnapshot["records"] = [],
+  { retainDescriptionLimits = false } = {}) {
   const report = record(JSON.parse(rawReport));
   const startedAt = instant(report?.startedAt);
   const completedAt = instant(report?.completedAt);
@@ -84,7 +85,7 @@ export function replayDiscoveryReport(rawReport: string, catalogue: SourceSnapsh
           sourceKey, sourceId: id, employerId, title, sourceUrl: detailUrl,
           applyUrl: httpsUrl(job.applicationUrl), applicationRouteStatus: "unknown",
           location: text(job.location), description: text(job.description), department: text(job.department),
-          ...(job.descriptionTruncated === true && { descriptionTruncated: true }),
+          ...(retainDescriptionLimits && job.descriptionTruncated === true && { descriptionTruncated: true }),
           requisitionId: text(job.requisitionId), employmentType: text(job.employmentType),
           publishedAt: text(job.publishedAt), deadline: text(job.deadline),
           sourceType: "Official monitoring replay", evidence: title, discoveredAt: checkedAt,

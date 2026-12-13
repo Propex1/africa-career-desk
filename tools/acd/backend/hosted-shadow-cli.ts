@@ -22,13 +22,13 @@ async function main() {
   const verify = extra.length === 1 && extra[0] === "--verify-apply" && ["monitor", "local-monitor"].includes(command);
   const previewVerification = command === "verify-monitor";
   const local = command === "local-monitor";
-  if ((extra.length && !verify) || !["collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning"].includes(command)
-    || (command === "collect" ? Boolean(subject) : !subject)) {
-    throw new Error("Usage: hosted-shadow-cli.ts collect | verify-monitor FILE | monitor FILE [--verify-apply] | local-monitor FILE [--verify-apply] | evening DAY | morning DAY");
+  if ((extra.length && !verify) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning"].includes(command)
+    || (["preflight", "collect"].includes(command) ? Boolean(subject) : !subject)) {
+    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE | monitor FILE [--verify-apply] | local-monitor FILE [--verify-apply] | evening DAY | morning DAY");
   }
   if (["evening", "morning"].includes(command) && !/^\d{4}-\d{2}-\d{2}$/.test(subject)) throw new Error("Supply a Zurich observation day");
   if (previewVerification) {
-    const batch = monitoredShadowBatch(await readFile(subject, "utf8"), [], new Date());
+    const batch = monitoredShadowBatch(await readFile(subject, "utf8"), [], new Date(), { verifyApply: true });
     const { summaries } = await verifyBatch(batch, []);
     console.log(JSON.stringify({ day: batch.day, sources: summaries }));
     return;
@@ -39,8 +39,13 @@ async function main() {
       const { rows: [role] } = await storage.query<{ allowed: boolean }>(`SELECT current_database()='acd_preview'
         AND current_user='acd_preview_shadow_login' AND pg_has_role(current_user,'acd_preview_shadow_worker','USAGE')
         AND NOT has_table_privilege(current_user,'acd.active_snapshot','SELECT,INSERT,UPDATE,DELETE')
-        AND NOT has_table_privilege(current_user,'acd.candidate_accounts','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
+        AND NOT has_table_privilege(current_user,'acd.candidate_accounts','SELECT,INSERT,UPDATE,DELETE')
+        AND NOT has_table_privilege(current_user,'acd.employer_enquiries','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
       if (!role?.allowed) throw new Error("The connected login exceeds or lacks the Preview worker role");
+    }
+    if (command === "preflight") {
+      console.log("Connected as the restricted preview shadow worker.");
+      return;
     }
     if (command === "morning") {
       console.log(JSON.stringify(await recheckHostedGreenhouse(storage, subject)));
@@ -56,8 +61,12 @@ async function main() {
       SELECT opportunity_id AS id,coalesce(payload->>'sourceUrl','') AS "sourceUrl",
         coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
     const batch = command === "collect" ? await collectHostedGreenhouse(catalogue)
-      : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date());
+      : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date(), { verifyApply: verify });
     const verified = verify ? await verifyBatch(batch, catalogue) : undefined;
+    if (!local && verified && !verified.batch.checks.some(check => check.sourceReviews?.length)) {
+      console.log(JSON.stringify({ day: batch.day, applicationChecks: verified.summaries }));
+      throw new Error("No official application verification succeeded. The hosted day remains open for retry.");
+    }
     const { state, report } = await runHostedShadow(storage, verified?.batch ?? batch);
     console.log(JSON.stringify({ day: batch.day, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
       checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })), inference: report.inference, applicationChecks: verified?.summaries }));

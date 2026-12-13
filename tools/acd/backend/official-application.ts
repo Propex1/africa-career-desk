@@ -23,7 +23,7 @@ function proof(outcome: Outcome, reason: string, applyUrl?: string): Application
 }
 
 // Mirror the private monitor's normalization of public job descriptions before comparing evidence.
-function monitorText(value: unknown): string {
+export function monitorText(value: unknown): string {
   if (typeof value !== "string") return "";
   return value.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]*>/g, " ")
     .replace(/&amp;/g, "&").replace(/&nbsp;|&#xa0;/gi, " ").replace(/&middot;/g, "·").replace(/&quot;/g, '"')

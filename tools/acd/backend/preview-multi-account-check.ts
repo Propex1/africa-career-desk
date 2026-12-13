@@ -722,6 +722,14 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.equal((await inspect(legacyId)).rows[0].dashboard, null);
     assert.equal((await inspect(reviewerId)).rows[0].dashboard.run, null);
     assert.ok((await inspect(reviewerId)).rows[0].dashboard.employerIntake.awaitingSource > 0);
+    await admin.query('UPDATE acd_preview_multi_identity."user" SET email=$1 WHERE id=$2',
+      ["reviewer-new-email@example.org", reviewerId]);
+    const formerMailboxHolder = randomBytes(16).toString("hex");
+    await admin.query(`INSERT INTO acd_preview_multi_identity."user" (id, name, email, "emailVerified")
+      VALUES ($1, 'Another Candidate', $2, true)`, [formerMailboxHolder, reviewerEmail]);
+    await db.query("SELECT pin_employer_reviewer($1)", [reviewerEmail]);
+    assert.ok((await inspect(reviewerId)).rows[0].dashboard);
+    assert.equal((await inspect(formerMailboxHolder)).rows[0].dashboard, null);
     await assert.rejects(candidate.query("SELECT acd.preview_editorial_operations($1)", [reviewerId]), { code: "42501" });
     await assert.rejects(db.query("SELECT * FROM acd.editorial_discoveries"), { code: "42501" });
     const worker = await admin.connect();
