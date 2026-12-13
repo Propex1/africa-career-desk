@@ -8,7 +8,7 @@ import { neonPreviewCatalogueBootstrap } from "./neon-preview-bootstrap.ts";
 import { transaction } from "./postgres-transaction.ts";
 import { previewCandidateAuth } from "./preview-candidate-auth.ts";
 import { stagingClientAddress } from "./preview-multi-account.ts";
-import type { TransactionalMailTransport } from "./preview-owner-mail.ts";
+import { resendTransport, type TransactionalMailTransport } from "./preview-owner-mail.ts";
 import { previewEmployerSubmissions } from "./preview-employer-submissions.ts";
 
 test("multi-account preview delivery, identity, throttles and recovery on disposable PostgreSQL", async t => {
@@ -41,6 +41,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const employerRoleSql = await readFile(new URL("./preview-employer-role.sql", import.meta.url), "utf8");
   const employerIntakeSql = await readFile(new URL("./preview-public-employer-intake.sql", import.meta.url), "utf8");
   const employerRealisticSql = await readFile(new URL("./preview-employer-realistic-inputs.sql", import.meta.url), "utf8");
+  const employerAutomaticSql = await readFile(new URL("./preview-employer-automatic-mail.sql", import.meta.url), "utf8");
   const bootstrap = await neonPreviewCatalogueBootstrap();
   const secret = randomBytes(32).toString("base64url");
   const signingSecret = createHmac("sha256", secret).update("acd-multi-review").digest("base64url");
@@ -71,6 +72,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     await c.query(employerRoleSql);
     await c.query(employerIntakeSql);
     await c.query(employerRealisticSql);
+    await c.query(employerAutomaticSql);
     for (const url of [candidateUrl, lockUrl, identityUrl, employerUrl]) {
       await c.query(`ALTER ROLE ${url.username} LOGIN PASSWORD '${url.password}'`);
     }
@@ -583,7 +585,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     const row = (await list(reviewerId)).rows.find(row => row.receipt === one.receipt);
     assert.equal(row.contact_name, null);
     assert.equal(row.vacancy_url, vacancy.vacancyLink);
-    assert.equal(row.mail.filter((mail: { simulatedAt: string | null }) => mail.simulatedAt).length, 1);
+    assert.equal(row.mail.filter((mail: { simulated_at: string | null }) => mail.simulated_at).length, 1);
     await admin.query("UPDATE acd.preview_employer_mail SET available_at=now()-interval '1 second' WHERE receipt=$1", [one.receipt]);
     failAcknowledgement = false;
     await service.simulateMail(one.receipt);
@@ -610,55 +612,89 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.deepEqual(before, after);
   });
 
-  await t.test("a controlled live test can reach only the verified submitter inbox, with bounded idempotent retries", async () => {
-    const notices: Parameters<TransactionalMailTransport>[0][] = [];
-    const destination = "contact@africacareerdesk.com";
+  await t.test("normal submissions automatically queue authorized Resend mail and preserve partial failures", async () => {
+    const notice = "contact@africacareerdesk.com";
+    const allowed = "authorized-fixture@example.org";
+    const requests: { to: string[]; subject: string; html: string; text: string; key: string }[] = [];
+    const simulation: string[] = [];
+    let softFailure = true;
     const service = previewEmployerSubmissions(employer, {
-      secret, sender: "accounts@auth.africacareerdesk.com", notificationAddress: destination,
-    }, async message => { notices.push(message); });
-    const make = (message: string, client: string) => service.submit({ requestKey: randomUUID(), enquiry: {
-      intent: "promotion", organisation: "Fixture Finance", contactName: "Fixture Contact",
-      contactEmail: reviewerEmail, message,
-    } }, client);
-    const test = { address: reviewerEmail, subject: reviewerId };
-    const { receipt } = await make("First preview live test", "192.0.2.89");
+      secret, sender: "accounts@auth.africacareerdesk.com", notificationAddress: notice,
+    }, async message => { simulation.push(message.to[0]); }, {
+      inboxes: [allowed],
+      send: resendTransport("re_mock_employer_automatic_key", async (url, init) => {
+        assert.equal(url, "https://api.resend.com/emails");
+        const item = JSON.parse(String(init?.body));
+        requests.push({ ...item, key: new Headers(init?.headers).get("idempotency-key") });
+        if (softFailure && item.to[0] === allowed) {
+          return Response.json({ name: "internal_server_error", message: "Provider response may contain private detail" }, { status: 500 });
+        }
+        return Response.json({ id: `resend-fixture-${requests.length}` }, { status: 200 });
+      }),
+    });
+    const make = (contactEmail: string, intent: "vacancy" | "promotion", message: string) => ({
+      requestKey: randomUUID(),
+      enquiry: { intent, organisation: "Fixture <Finance>", contactName: "Fixture Contact", contactEmail, message,
+        ...(intent === "vacancy" && { vacancyLink: "https://www.ietp.com/en/who-we-are/join-our-team/example" }) },
+    });
+    const restricted = await service.submit(make("unapproved@example.org", "promotion", "Unapproved inbox"), "192.0.2.91");
+    assert.equal(restricted.delivery, "restricted");
+    await service.deliverMail(restricted.receipt);
+    assert.equal(requests.length, 0);
+
+    const vacancy = make(allowed, "vacancy", "A vacancy & review request.");
+    const { receipt, delivery } = await service.submit(vacancy, "192.0.2.92");
+    assert.equal(delivery, "queued");
     await service.simulateMail(receipt);
-    assert.deepEqual(notices.map(message => message.to[0]).sort(), [destination, reviewerEmail].sort());
+    assert.deepEqual(simulation, []);
+    const retry = await Promise.all([service.deliverMail(receipt), service.deliverMail(receipt)]);
+    assert.ok(retry.some(Boolean));
+    assert.equal(requests.length, 2);
+    assert.ok(requests.every(item => item.text.includes(receipt) && /Africa Career Desk/.test(item.html)));
+    const notification = requests.find(item => item.to[0] === notice)!;
+    assert.match(notification.subject, /New vacancy submission/);
+    assert.match(notification.html, /Fixture &lt;Finance&gt;/);
+    assert.match(notification.html, /vacancy &amp; review/);
+    const acknowledgement = requests.find(item => item.to[0] === allowed)!;
+    assert.match(acknowledgement.subject, /received your vacancy/);
+    assert.match(acknowledgement.text, /editorial team will review/);
+    const saved = (await admin.query("SELECT count(*)::int AS count FROM acd.employer_enquiries WHERE id=$1", [receipt])).rows[0];
+    assert.equal(saved.count, 1);
+    const firstAttempt = await admin.query(`SELECT status,provider_http_status,provider_code,provider_message_id
+      FROM acd.preview_employer_delivery_attempts WHERE receipt=$1 ORDER BY kind`, [receipt]);
+    assert.deepEqual(firstAttempt.rows, [
+      { status: "retryable", provider_http_status: 500, provider_code: "internal_server_error", provider_message_id: null },
+      { status: "accepted", provider_http_status: 200, provider_code: null, provider_message_id: notification === requests[0] ? "resend-fixture-1" : "resend-fixture-2" },
+    ]);
+    await service.deliverMail(receipt);
+    assert.equal(requests.length, 2);
+    await admin.query("UPDATE acd.preview_employer_mail SET delivery_available_at=now()-interval '1 second' WHERE receipt=$1 AND provider_accepted_at IS NULL", [receipt]);
+    softFailure = false;
+    await service.deliverMail(receipt);
+    assert.equal(requests.length, 3);
+    assert.equal(requests[2].key, acknowledgement.key);
+    assert.deepEqual(await service.submit(vacancy, "192.0.2.92"), { receipt, delivery: "sent" });
+    await service.deliverMail(receipt);
+    assert.equal(requests.length, 3);
 
-    const live: Parameters<TransactionalMailTransport>[0][] = [];
-    let failAcknowledgement = true;
-    const send: TransactionalMailTransport = async message => {
-      live.push(message);
-      if (failAcknowledgement && message.subject.includes("received your promotion")) throw new Error("Mock retryable error");
-    };
-    await assert.rejects(service.sendLiveTest(receipt, { address: reviewerEmail, subject: legacyId }, send), { status: 404 });
-    await assert.rejects(service.sendLiveTest(receipt, { address: legacyEmail, subject: legacyId }, send), { status: 404 });
-    assert.equal(live.length, 0);
-    const first = await service.sendLiveTest(receipt, test, send);
-    assert.equal(first.state, "pending");
-    assert.equal(live.length, 2);
-    assert.ok(live.every(message => message.to[0] === reviewerEmail && message.subject.startsWith("[ACD preview live test]")));
-    assert.ok(live.every(message => message.text.includes(receipt)));
-    await service.sendLiveTest(receipt, test, send);
-    assert.equal(live.length, 2);
-    await admin.query("UPDATE acd.preview_employer_mail SET live_test_available_at=now()-interval '1 second' WHERE receipt=$1", [receipt]);
-    failAcknowledgement = false;
-    assert.equal((await service.sendLiveTest(receipt, test, send)).state, "sent");
-    assert.equal(live.length, 3);
-    assert.equal(live[2].idempotencyKey, live.find(message => message.subject.includes("received your promotion"))?.idempotencyKey);
-    assert.equal((await service.sendLiveTest(receipt, test, send)).state, "sent");
-    assert.equal(live.length, 3);
-    assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.preview_employer_mail WHERE receipt=$1 AND simulated_at IS NOT NULL AND live_test_sent_at IS NOT NULL", [receipt])).rows[0].count, 2);
-
-    const second = await make("Second preview live test", "192.0.2.90");
-    await Promise.all([service.sendLiveTest(second.receipt, test, send), service.sendLiveTest(second.receipt, test, send)]);
-    assert.equal(live.length, 5);
-    const third = await make("Third preview live test", "192.0.2.91");
-    await assert.rejects(service.sendLiveTest(third.receipt, test, send), { code: "P0429" });
-    assert.equal(live.length, 5);
-    await service.simulateMail(third.receipt);
-    assert.equal(notices.length, 4);
-    await assert.rejects(candidate.query("SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",
-      [third.receipt, reviewerEmail, reviewerId, "f".repeat(64)]), { code: "42501" });
+    // Retesting the same previously simulated request uses its existing receipt.
+    const promotion = make(allowed, "promotion", "Promotion options, please.");
+    const simulatedService = previewEmployerSubmissions(employer, {
+      secret, sender: "accounts@auth.africacareerdesk.com", notificationAddress: notice,
+    }, async () => {});
+    const original = await simulatedService.submit(promotion, "192.0.2.93");
+    await simulatedService.simulateMail(original.receipt);
+    const promoted = await service.submit({ ...promotion, requestKey: randomUUID() }, "192.0.2.93");
+    assert.equal(promoted.receipt, original.receipt);
+    assert.equal(promoted.delivery, "queued");
+    await service.deliverMail(null);
+    assert.equal(requests.length, 5);
+    assert.ok(requests.some(item => item.to[0] === notice && /New promotion enquiry/.test(item.subject)));
+    assert.ok(requests.some(item => item.to[0] === allowed && /discuss the options/.test(item.text) && item.text.includes(original.receipt)));
+    assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.preview_employer_mail WHERE receipt=$1 AND provider_accepted_at IS NOT NULL", [original.receipt])).rows[0].count, 2);
+    await assert.rejects(candidate.query("SELECT * FROM acd.preview_employer_delivery_attempts"), { code: "42501" });
+    await assert.rejects(employer.query("SELECT * FROM acd.preview_employer_delivery_attempts"), { code: "42501" });
+    await assert.rejects(employer.query("SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",
+      [receipt, allowed, reviewerId, "f".repeat(64)]), { code: "42501" });
   });
 });

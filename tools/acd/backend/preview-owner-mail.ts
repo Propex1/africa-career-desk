@@ -41,8 +41,17 @@ export function previewOwnerMailConfig(environment: Record<string, string | unde
   return { recipient, from, apiKey };
 }
 
-type TransactionalMessage = { from: string; to: [string]; subject: string; text: string; idempotencyKey: string };
-export type TransactionalMailTransport = (message: TransactionalMessage) => Promise<void>;
+type TransactionalMessage = {
+  from: string; to: [string]; subject: string; text: string; idempotencyKey: string; html?: string; reply_to?: string;
+};
+export type TransactionalMailReceipt = { id: string; status: number };
+export type TransactionalMailTransport = (message: TransactionalMessage) => Promise<TransactionalMailReceipt | void>;
+
+export class TransactionalMailFailure extends Error {
+  constructor(readonly retryable: boolean, readonly status?: number, readonly code?: string, readonly retryAfterSeconds?: number) {
+    super("Owner review mail delivery was not accepted");
+  }
+}
 
 export function ownerMailDelivery(config: Pick<PreviewOwnerMailConfig, "recipient" | "from">, transport: TransactionalMailTransport) {
   return async ({ kind, to, url }: CandidateMail) => {
@@ -67,21 +76,28 @@ export function ownerMailDelivery(config: Pick<PreviewOwnerMailConfig, "recipien
 
 export function resendTransport(apiKey: string, request: typeof fetch = fetch): TransactionalMailTransport {
   return async ({ idempotencyKey, ...message }) => {
+    let response: Response;
     try {
-      const response = await request("https://api.resend.com/emails", {
+      response = await request("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
         body: JSON.stringify(message),
         redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
-      if (response.ok) {
-        const receipt: { id?: unknown } = await response.json();
-        if (typeof receipt?.id === "string" && receipt.id.length > 0) return;
-      }
     } catch {
-      // Keep provider responses, addresses and bearer links out of logs.
+      throw new TransactionalMailFailure(true, undefined, "network_error");
     }
-    throw new Error("Owner review mail delivery was not accepted");
+    const data: { id?: unknown; name?: unknown } | null = await response.json().catch(() => null);
+    if (response.ok && typeof data?.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(data.id)) {
+      return { id: data.id, status: response.status };
+    }
+    // Keep message text and recipient data out of operational records.
+    const code = typeof data?.name === "string" && /^[a-z0-9_]{1,64}$/.test(data.name) ? data.name : "invalid_provider_response";
+    const retryable = response.ok || response.status === 408 || response.status === 429 || response.status >= 500
+      || (response.status === 409 && code === "concurrent_idempotent_requests");
+    const delay = response.headers.get("retry-after");
+    const seconds = delay && /^\d{1,5}$/.test(delay) ? Number(delay) : undefined;
+    throw new TransactionalMailFailure(retryable, response.status, code, seconds);
   };
 }

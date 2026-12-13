@@ -61,14 +61,24 @@ export default async function EmployerEnquiriesPage({ searchParams }: {
         <div className="sm:col-span-2"><dt className="font-semibold">Reference</dt><dd className="break-all font-mono text-xs">{row.receipt}</dd></div>
       </dl>
       {row.mail.length > 0 && <details className="rounded-lg border border-acd-border p-3 text-sm">
-        <summary className="cursor-pointer font-semibold">Preview emails</summary>
+        <summary className="cursor-pointer font-semibold">Submission emails</summary>
         {row.mail.map(mail => <section key={mail.kind} className="mt-3 space-y-1 border-t border-acd-border pt-3">
-          <h3 className="font-semibold">{mail.kind === "notification" ? "ACD notification" : "Employer acknowledgement"} · {mail.simulatedAt ? "Simulated" : "Pending"}</h3>
+          <h3 className="font-semibold">{mail.kind === "notification" ? "ACD notification" : "Employer acknowledgement"} · {
+            mail.provider_accepted_at ? "Accepted by Resend" : mail.delivery_failed_at ? "Delivery failed" : mail.delivery_requested_at ? "Queued"
+              : mail.simulated_at ? "Simulated" : "Pending simulation"
+          }</h3>
           <p className="break-all text-acd-muted">To <span className="font-medium text-acd-navy">{mail.recipient}</span></p>
           <p className="font-semibold">{mail.subject}</p>
           <p className="whitespace-pre-wrap break-words">{mail.body}</p>
+          {mail.attempts && <ul className="space-y-1 text-xs text-acd-muted">
+            {mail.attempts.map(attempt => <li key={attempt.attempt} className="break-all">
+              Attempt {attempt.attempt} · {attempt.status}{attempt.provider_http_status ? ` · HTTP ${attempt.provider_http_status}` : ""}
+              {attempt.provider_code ? ` · ${attempt.provider_code}` : ""}{attempt.provider_message_id ? ` · ${attempt.provider_message_id}` : ""}
+            </li>)}
+          </ul>}
         </section>)}
-        {row.mail.some(mail => !mail.simulatedAt) && <form className="mt-3" method="post" action={path + "review/"}>
+        {row.mail.some(mail => mail.delivery_requested_at
+          ? !mail.provider_accepted_at && !mail.delivery_failed_at : !mail.simulated_at) && <form className="mt-3" method="post" action={path + "review/"}>
           <input type="hidden" name="receipt" value={row.receipt} />
           <input type="hidden" name="reviewed" value={reviewed ? "yes" : "no"} />
           <button className={button} type="submit" name="operation" value="retry">Retry pending emails</button>

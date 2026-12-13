@@ -1,13 +1,14 @@
 import "server-only";
+import { setTimeout as delay } from "node:timers/promises";
 import { after } from "next/server";
 import { Pool } from "pg";
-import { verifiedPreviewEmployerTestMailbox, withPreviewEmployerReviewer } from "./preview-candidate-session";
+import { withPreviewEmployerReviewer } from "./preview-candidate-session";
 import { validRequestId } from "../../tools/acd/backend/candidates";
 import { isPreviewCandidateRequest } from "../../tools/acd/backend/preview-candidate-auth";
 import { EmployerSubmissionError, previewEmployerSubmissions, type ReviewedEnquiry } from "../../tools/acd/backend/preview-employer-submissions";
 import { stagingClientAddress } from "../../tools/acd/backend/preview-multi-account";
 import { resendTransport } from "../../tools/acd/backend/preview-owner-mail";
-import { previewEmployerLiveTestConfig, previewEmployerPublicConfig } from "../../tools/acd/backend/preview-postgres-config";
+import { previewEmployerDeliveryConfig, previewEmployerPublicConfig } from "../../tools/acd/backend/preview-postgres-config";
 
 type Config = NonNullable<ReturnType<typeof previewEmployerPublicConfig>>;
 let intake: ReturnType<typeof connect> | undefined;
@@ -25,15 +26,15 @@ async function connect(config: Config) {
   try {
     const { rows: [state] } = await pool.query<{ valid: boolean }>(`
       SELECT current_user='acd_preview_employer_login' AND current_database()='acd_preview'
-        AND has_function_privilege(current_user, 'acd.submit_preview_employer_enquiry(uuid,uuid,text,text,text,jsonb,jsonb)', 'EXECUTE')
+        AND has_function_privilege(current_user, 'acd.submit_preview_employer_with_delivery(uuid,uuid,text,text,text,jsonb,jsonb,boolean)', 'EXECUTE')
         AND NOT has_any_column_privilege(current_user, 'acd.employer_enquiries', 'SELECT, INSERT, UPDATE, REFERENCES')
         AND NOT has_any_column_privilege(current_user, 'acd.preview_employer_mail', 'SELECT, INSERT, UPDATE, REFERENCES')
         AS valid
     `);
     if (state?.valid !== true) throw new Error("The restricted employer intake role is unavailable");
-    // The same payload contract is used by other transactional messages. The
-    // protected preview records both rendered messages in its private outbox.
-    return previewEmployerSubmissions(pool, config, async () => {});
+    const delivery = previewEmployerDeliveryConfig(process.env, config.origin, config.notificationAddress);
+    return previewEmployerSubmissions(pool, config, async () => {}, delivery
+      ? { inboxes: delivery.inboxes, send: resendTransport(delivery.apiKey) } : undefined);
   } catch (error) {
     await pool.end();
     throw error;
@@ -66,23 +67,24 @@ export async function submitPreviewEmployerEnquiry(request: Request, read: () =>
   const input = await read();
   const submissions = await service(settings);
   const result = await submissions.submit(input, client);
-  after(() => submissions.simulateMail(result.receipt).catch(() => {
-    console.warn("PREVIEW_EMPLOYER_MAIL_QUEUE_UNAVAILABLE");
-  }));
-  const live = previewEmployerLiveTestConfig(process.env, settings.origin);
-  const tester = live?.inboxes.has(result.contactEmail)
-    ? await verifiedPreviewEmployerTestMailbox(live.inboxes).catch(() => null)
-    : null;
-  return { receipt: result.receipt, liveTestAvailable: tester?.address === result.contactEmail };
-}
-
-export async function sendPreviewEmployerLiveTest(request: Request, receipt: string) {
-  const settings = permittedSubmissionRequest(request);
-  if (!validRequestId(receipt)) throw new EmployerSubmissionError(400);
-  const live = previewEmployerLiveTestConfig(process.env, settings.origin);
-  const tester = live ? await verifiedPreviewEmployerTestMailbox(live.inboxes) : null;
-  if (!live || !tester) throw new EmployerSubmissionError(404);
-  return (await service(settings)).sendLiveTest(receipt, tester, resendTransport(live.apiKey));
+  after(async () => {
+    try {
+      if (result.delivery === "queued") {
+        const deadline = Date.now() + 38_000;
+        let retryIn = await submissions.deliverMail(result.receipt);
+        while (retryIn !== null && Date.now() + retryIn * 1000 < deadline) {
+          await delay(retryIn * 1000 + 200);
+          retryIn = await submissions.deliverMail(result.receipt);
+        }
+        await submissions.deliverMail(null);
+      } else if (result.delivery === "restricted" || result.delivery === "limited") {
+        await submissions.simulateMail(result.receipt);
+      }
+    } catch {
+      console.warn("PREVIEW_EMPLOYER_MAIL_QUEUE_UNAVAILABLE");
+    }
+  });
+  return result;
 }
 
 export function listPreviewEmployerEnquiries(reviewed: boolean, offset: number) {
@@ -105,7 +107,9 @@ export function retryPreviewEmployerMail(receipt: string) {
   return withPreviewEmployerReviewer("POST", async () => {
     const settings = config();
     if (!settings || !validRequestId(receipt)) throw new EmployerSubmissionError(400);
-    await (await service(settings)).simulateMail(receipt);
+    const submissions = await service(settings);
+    await submissions.deliverMail(receipt);
+    await submissions.simulateMail(receipt);
     return true;
   });
 }

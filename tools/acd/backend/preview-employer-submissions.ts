@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
 import { previewEmployerEmail, previewEmployerVacancyLink } from "../../../src/lib/employer-vacancy-link.ts";
 import { validRequestId } from "./candidates.ts";
-import type { TransactionalMailTransport } from "./preview-owner-mail.ts";
+import { TransactionalMailFailure, type TransactionalMailTransport } from "./preview-owner-mail.ts";
 
 type Intent = "vacancy" | "promotion";
 type Submission = {
@@ -21,6 +21,9 @@ type QueuedMail = {
   subject: string;
   body: string;
 };
+type DeliveryState = "queued" | "restricted" | "limited" | "sent" | "failed";
+type DeliveryPolicy = { inboxes: readonly string[]; send: TransactionalMailTransport };
+type DeliveryAttempt = QueuedMail & { receipt: string; attempt: number };
 export type ReviewedEnquiry = {
   receipt: string;
   intent: Intent | "recruitment";
@@ -31,7 +34,12 @@ export type ReviewedEnquiry = {
   message: string;
   received_at: Date;
   closed_at: Date | null;
-  mail: { kind: MailKind; recipient: string; subject: string; body: string; simulatedAt: string | null }[];
+  mail: {
+    kind: MailKind; recipient: string; subject: string; body: string; simulated_at: string | null;
+    delivery_requested_at: string | null; provider_accepted_at: string | null; delivery_failed_at: string | null;
+    attempts: { attempt: number; status: string; provider_http_status: number | null; provider_code: string | null;
+      provider_message_id: string | null }[] | null;
+  }[];
 };
 
 export class EmployerSubmissionError extends Error {
@@ -91,18 +99,33 @@ function messages(enquiry: Submission, receipt: string, sender: string, destinat
       subject: vacancy ? "Africa Career Desk received your vacancy" : "Africa Career Desk received your promotion enquiry",
       body: [vacancy ? "Thank you for your submission." : "Thank you for your enquiry.", "",
         vacancy
-          ? "We have received your vacancy and will review it for relevance to Africa Career Desk. We will contact you if further information is needed. Relevant vacancies are listed for free, subject to editorial review."
-          : "We have received your promotion request and will contact you to discuss the available options.",
+          ? "We’ve received your vacancy. Our editorial team will review the role and the link you shared for relevance to our finance and investment audience. We’ll contact you if we need more information."
+          : "We’ve received your promotion enquiry. Our team will review the details and contact you to discuss the options and next steps.",
         "", reference, "", "Africa Career Desk"].join("\n"),
     },
   ];
+}
+
+function employerMailHtml(subject: string, body: string) {
+  const escape = (text: string) => text.replace(/[&<>"']/g, character =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
+  const paragraphs = body.split("\n\n").map(paragraph =>
+    `<p style="margin:0 0 16px;line-height:1.6;overflow-wrap:anywhere">${escape(paragraph).replaceAll("\n", "<br>")}</p>`,
+  ).join("");
+  return `<!doctype html><html lang="en"><body style="margin:0;background:#f3f5f2;color:#142b3f;font:16px Arial,sans-serif">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#fff;border:1px solid #dce5df">
+        <tr><td style="background:#173e34;color:#fff;padding:22px 28px;font:22px Georgia,serif">Africa Career Desk</td></tr>
+        <tr><td style="padding:26px 28px"><h1 style="margin:0 0 18px;font:25px Georgia,serif">${escape(subject)}</h1>${paragraphs}</td></tr>
+      </table>
+    </td></tr></table></body></html>`;
 }
 
 export function previewEmployerSubmissions(pool: Pool, config: {
   secret: string;
   sender: string;
   notificationAddress: string;
-}, simulate: TransactionalMailTransport) {
+}, simulate: TransactionalMailTransport, delivery?: DeliveryPolicy) {
   const digest = (purpose: string, value: string) =>
     createHmac("sha256", config.secret).update("acd-preview-employer:" + purpose + "\0" + value).digest("hex");
 
@@ -111,12 +134,12 @@ export function previewEmployerSubmissions(pool: Pool, config: {
       const { key, enquiry } = parseSubmission(input);
       const proposedReceipt = randomUUID();
       const outbox = messages(enquiry, proposedReceipt, config.sender, config.notificationAddress);
-      const { rows: [row] } = await pool.query<{ receipt: string | null }>(`
-        SELECT acd.submit_preview_employer_enquiry($1,$2,$3,$4,$5,$6,$7) AS receipt
+      const { rows: [row] } = await pool.query<{ receipt: string | null; delivery: DeliveryState }>(`
+        SELECT * FROM acd.submit_preview_employer_with_delivery($1,$2,$3,$4,$5,$6,$7,$8)
       `, [key, proposedReceipt, digest("fingerprint", JSON.stringify(enquiry)), digest("network", client),
-        digest("mailbox", enquiry.contactEmail), enquiry, JSON.stringify(outbox)]);
+        digest("mailbox", enquiry.contactEmail), enquiry, JSON.stringify(outbox), Boolean(delivery?.inboxes.includes(enquiry.contactEmail))]);
       if (!row?.receipt) throw new EmployerSubmissionError(429);
-      return { receipt: row.receipt, contactEmail: enquiry.contactEmail };
+      return { receipt: row.receipt, delivery: row.delivery };
     },
 
     async simulateMail(receipt: string) {
@@ -135,34 +158,34 @@ export function previewEmployerSubmissions(pool: Pool, config: {
       }));
     },
 
-    async sendLiveTest(receipt: string, tester: { address: string; subject: string }, send: TransactionalMailTransport) {
-      const { address, subject } = tester;
-      if (!validRequestId(receipt) || !subject || previewEmployerEmail(address) !== address) {
-        throw new EmployerSubmissionError(400);
-      }
-      const { rows } = await pool.query<Pick<QueuedMail, "kind" | "subject" | "body"> & { attempt: number }>(
-        "SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",
-        [receipt, address, subject, digest("live-mailbox", address)],
-      );
-      await Promise.all(rows.map(async mail => {
-        let accepted = false;
+    async deliverMail(receipt: string | null) {
+      if (!delivery) return null;
+      if (receipt !== null && !validRequestId(receipt)) throw new EmployerSubmissionError(400);
+      const { rows } = await pool.query<DeliveryAttempt>("SELECT * FROM acd.claim_preview_employer_delivery($1,$2,$3)",
+        [receipt, delivery.inboxes, config.notificationAddress]);
+      const retryTimes = await Promise.all(rows.map(async mail => {
+        let accepted;
+        let failure: TransactionalMailFailure | undefined;
         try {
-          await send({
-            from: config.sender, to: [address], subject: "[ACD preview live test] " + mail.subject,
-            text: "Controlled preview test. Both messages are routed to the verified test inbox.\n\n" + mail.body,
-            idempotencyKey: "acd-employer-live/" + digest(mail.kind, receipt),
+          accepted = await delivery.send({
+            from: `Africa Career Desk <${mail.sender}>`, to: [mail.recipient], subject: mail.subject,
+            text: mail.body, html: employerMailHtml(mail.subject, mail.body),
+            reply_to: config.notificationAddress,
+            // The receipt itself is stable even if the preview signing key rotates.
+            idempotencyKey: `acd-preview-employer/${mail.receipt}/${mail.kind}`,
           });
-          accepted = true;
-        } catch {
-          console.warn("PREVIEW_EMPLOYER_LIVE_TEST_FAILED", mail.kind);
+          if (!accepted) throw new TransactionalMailFailure(true, undefined, "missing_provider_receipt");
+        } catch (error) {
+          failure = error instanceof TransactionalMailFailure ? error : new TransactionalMailFailure(true, undefined, "transport_error");
         }
-        await pool.query("SELECT acd.finish_preview_employer_live_test($1,$2,$3,$4)", [receipt, mail.kind, mail.attempt, accepted]);
+        const seconds = failure?.retryAfterSeconds ?? (failure?.status === 429 ? 60 : [2, 30, 120, 300][mail.attempt - 1]);
+        await pool.query("SELECT acd.finish_preview_employer_delivery($1,$2,$3,$4,$5,$6,$7,$8)",
+          [mail.receipt, mail.kind, mail.attempt, accepted ? "accepted" : failure?.retryable ? "retryable" : "rejected",
+            accepted?.status ?? failure?.status ?? null, failure?.code ?? null, accepted?.id ?? null, seconds]);
+        return failure?.retryable && mail.attempt < 4 ? Math.max(2, Math.min(seconds, 3600)) : Infinity;
       }));
-      const { rows: [status] } = await pool.query<{ state: string }>(
-        "SELECT acd.status_preview_employer_live_test($1,$2,$3) AS state", [receipt, address, subject],
-      );
-      if (status?.state === "unavailable") throw new EmployerSubmissionError(404);
-      return { state: status?.state === "sent" ? "sent" : status?.state === "exhausted" ? "exhausted" : "pending" };
+      const soonestRetry = Math.min(...retryTimes);
+      return Number.isFinite(soonestRetry) ? soonestRetry : null;
     },
   };
 }

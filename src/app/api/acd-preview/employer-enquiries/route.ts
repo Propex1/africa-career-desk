@@ -1,6 +1,8 @@
 import { submitPreviewEmployerEnquiry } from "@/lib/preview-employer-intake";
 import { EmployerSubmissionError } from "../../../../../tools/acd/backend/preview-employer-submissions";
 
+export const maxDuration = 60;
+
 const reply = (data: object, status: number) => Response.json(data, {
   status,
   headers: { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow" },

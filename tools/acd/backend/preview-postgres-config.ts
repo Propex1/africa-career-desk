@@ -64,16 +64,16 @@ export function previewEmployerPublicConfig(environment: NodeJS.ProcessEnv) {
     pool: pooledConnection(environment.ACD_PREVIEW_EMPLOYER_DATABASE_URL, "acd_preview_employer_login") };
 }
 
-export function previewEmployerLiveTestConfig(environment: NodeJS.ProcessEnv, origin: string) {
+export function previewEmployerDeliveryConfig(environment: NodeJS.ProcessEnv, origin: string, notificationAddress: string) {
   if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return null;
-  const configured = environment.ACD_PREVIEW_EMPLOYER_LIVE_TEST_INBOXES ?? environment.ACD_PREVIEW_OWNER_EMAIL;
-  const inboxes = [...new Set(configured?.split(",").map(previewCandidateMailbox))];
+  const configured = environment.ACD_PREVIEW_EMPLOYER_DELIVERY_INBOXES ?? notificationAddress;
+  const inboxes = [...new Set(configured.split(",").map(previewCandidateMailbox))];
   if (!inboxes.length || inboxes.length > 5 || inboxes.some(email => !email)) return null;
   try {
     const mail = previewMultiMailConfig(environment, origin);
-    return mail && { apiKey: mail.apiKey, inboxes: new Set(inboxes) };
+    return mail && { apiKey: mail.apiKey, inboxes: inboxes.filter(email => email !== null) };
   } catch {
-    // A live test configuration problem must not disable simulated intake.
+    // A provider configuration problem must not disable intake.
     return null;
   }
 }

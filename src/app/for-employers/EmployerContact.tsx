@@ -23,8 +23,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
   const [state, setState] = useState<"idle" | "sending" | "failed" | "sent">("idle");
   const [receipt, setReceipt] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [liveTest, setLiveTest] = useState<"unavailable" | "ready" | "sending" | "sent" | "exhausted" | "error">("unavailable");
-  const [liveMessage, setLiveMessage] = useState("");
+  const [delivery, setDelivery] = useState<"queued" | "limited" | "restricted" | "sent" | "failed">("restricted");
 
   useEffect(() => {
     if (dialog.current?.open) dialog.current.querySelector("select")?.focus();
@@ -113,55 +112,15 @@ export default function EmployerContact({ children, intake, ownerReview }: {
         setState("failed");
         return;
       }
-      const result = await response.json() as { receipt?: unknown; liveTestAvailable?: boolean };
+      const result = await response.json() as { receipt?: unknown; delivery?: typeof delivery };
       if (typeof result.receipt !== "string" || !result.receipt) throw new Error("Enquiry receipt is missing");
       retry.current = null;
       setReceipt(result.receipt);
-      setLiveTest(result.liveTestAvailable ? "ready" : "unavailable");
-      setLiveMessage("");
+      setDelivery(result.delivery ?? "restricted");
       setState("sent");
     } catch {
       setSubmitError("We couldn’t confirm your submission. Your answers are still here, so you can try again.");
       setState("failed");
-    } finally {
-      submitting.current = false;
-    }
-  }
-
-  async function sendLiveTest() {
-    if (submitting.current || liveTest === "sending") return;
-    submitting.current = true;
-    setLiveTest("sending");
-    setLiveMessage("");
-    try {
-      const response = await fetch(`/api/acd-preview/employer-enquiries/${encodeURIComponent(receipt)}/live-test/`, {
-        method: "POST", signal: AbortSignal.timeout(20_000),
-      });
-      if (response.status === 429) {
-        setLiveTest("error");
-        setLiveMessage("The preview has reached its live test email limit for today.");
-        return;
-      }
-      if (response.status === 404) {
-        setLiveTest("exhausted");
-        setLiveMessage("This receipt is unavailable for a live test. Sign in with your approved inbox and submit a fresh enquiry.");
-        return;
-      }
-      if (!response.ok) throw new Error();
-      const result = await response.json();
-      if (result.state === "sent") {
-        setLiveTest("sent");
-        setLiveMessage("Both test emails were accepted for delivery to your verified inbox.");
-      } else if (result.state === "exhausted") {
-        setLiveTest("exhausted");
-        setLiveMessage("The test reached its retry limit. Your enquiry is still saved.");
-      } else {
-        setLiveTest("error");
-        setLiveMessage("One or both test emails are still pending. Wait 30 seconds before trying again.");
-      }
-    } catch {
-      setLiveTest("error");
-      setLiveMessage("We couldn’t confirm delivery. Your enquiry is still saved.");
     } finally {
       submitting.current = false;
     }
@@ -188,7 +147,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
         aria-labelledby="employer-contact-title"
         onCancel={(event) => { if (submitting.current) event.preventDefault(); }}
       >
-        <button type="button" aria-label="Close" className="employer-intake-close" disabled={state === "sending" || liveTest === "sending"} onClick={() => dialog.current?.close()}>
+        <button type="button" aria-label="Close" className="employer-intake-close" disabled={state === "sending"} onClick={() => dialog.current?.close()}>
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
         {state === "sent" && <span className="employer-intake-ok" aria-hidden="true">✓</span>}
@@ -202,17 +161,15 @@ export default function EmployerContact({ children, intake, ownerReview }: {
               ? "We have received your vacancy and will review it for relevance to Africa Career Desk. We will contact you if further information is needed."
               : "We have received your promotion request and will contact you to discuss the available options."}</p>
             <p className="mt-3 break-all text-sm text-acd-muted">Reference <span className="font-mono">{receipt}</span></p>
-            {(ownerReview || intake === "local") && <p className="mt-2 text-sm text-acd-muted">Email delivery is simulated for this preview.</p>}
-            {liveTest !== "unavailable" && <section aria-label="Live email test" className="mt-4 rounded-lg border border-acd-border p-3 text-sm">
-              <p>For a live test, send both the notification and acknowledgement to your verified inbox.</p>
-              {liveMessage && <p className="mt-2">{liveMessage}</p>}
-              {(liveTest === "ready" || liveTest === "sending" || liveTest === "error") &&
-                <button type="button" className="employer-intake-cancel mt-2" disabled={liveTest === "sending"}
-                  onClick={() => { void sendLiveTest(); }}>
-                  {liveTest === "sending" ? "Sending test emails…" : "Send both test emails to me"}
-                </button>}
-            </section>}
-            <button type="button" className="employer-primary mt-5" disabled={liveTest === "sending"} onClick={() => dialog.current?.close()}>Back to For Employers</button>
+            {intake === "preview" && <p className="mt-2 text-sm text-acd-muted">
+              {delivery === "queued" ? "Your acknowledgement email is queued for delivery."
+                : delivery === "sent" ? "Your acknowledgement email was sent."
+                : delivery === "failed" ? "Your submission is saved. We couldn’t send all emails for this request."
+                : delivery === "limited" ? "Your submission is saved. The preview’s email limit has been reached for today."
+                : "Email delivery on this preview is limited to approved inboxes."}
+            </p>}
+            {intake === "local" && <p className="mt-2 text-sm text-acd-muted">Email delivery is simulated for this local test.</p>}
+            <button type="button" className="employer-primary mt-5" onClick={() => dialog.current?.close()}>Back to For Employers</button>
           </div>
         ) : (
           <>
@@ -286,7 +243,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
               {state === "failed" && <p role="alert" className="rounded-lg bg-acd-caution-bg p-3 text-acd-caution">{submitError}</p>}
               {intent && <p className="text-xs leading-relaxed text-acd-muted">
                 {ownerReview
-                  ? "You can use a real email address and vacancy link. Preview emails are simulated unless you choose a controlled live test."
+                  ? "Use the employer’s email address and official vacancy link. The protected preview sends email to approved inboxes."
                   : intake ? "Test intake only. Use fictional contact details. No email is sent." : "Online enquiries are currently unavailable."}
               </p>}
               <div className="flex flex-wrap items-center gap-2.5">
