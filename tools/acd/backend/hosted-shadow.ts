@@ -76,11 +76,14 @@ export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], 
 /** Verify fresh monitor evidence, preserving collection outcomes and the sealed input. */
 export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monitoredShadowBatch>,
   catalogue: CatalogueRecord[], options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader } = {}) {
-  const summaries: { sourceId: string; outcomes: Partial<Record<ApplicationProof["outcome"], number>>; reasons: string[] }[] = [];
+  const summaries: { sourceId: string; collection: SourceCheck["result"]["outcome"]; sampled: number; outcomes: Partial<Record<ApplicationProof["outcome"], number>>; reasons: string[] }[] = [];
   const checks: SourceCheck[] = [];
   for (const check of batch.checks) {
     if (!supportsOfficialApplication(check.sourceId) || !check.vacancies.length) {
       checks.push(check);
+      summaries.push({ sourceId: check.sourceId, collection: check.result.outcome, sampled: check.vacancies.length,
+        outcomes: check.vacancies.length ? { unknown: check.vacancies.length } : {},
+        reasons: check.vacancies.length ? ["This source has no proven application verifier"] : [] });
       continue;
     }
     const outcomes: Partial<Record<ApplicationProof["outcome"], number>> = {};
@@ -105,7 +108,7 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     const { observations } = monitoringResult(check.result.runId, source, check.result.checkedAt,
       { result: "successful", vacancies: vacancies.map(item => item.vacancy) }, catalogue);
     checks.push({ ...check, vacancies, result: { ...check.result, observations }, sourceReviews: reviews });
-    summaries.push({ sourceId: check.sourceId, outcomes, reasons: [...reasons] });
+    summaries.push({ sourceId: check.sourceId, collection: check.result.outcome, sampled: vacancies.length, outcomes, reasons: [...reasons] });
   }
   return { batch: { ...batch, checks }, summaries };
 }

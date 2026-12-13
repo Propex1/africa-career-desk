@@ -2,6 +2,7 @@ import { sources } from "../registry.ts";
 import type { CollectedVacancy } from "../types.ts";
 
 export const greenhouseId = "acumen-greenhouse-pilot";
+const recruiteeId = "meridiam-recruitee";
 const workableTenants = new Map([
   ["afreximbank-workable-retained", "afreximbank"],
   ["findev-workable", "findevcanada"],
@@ -107,16 +108,22 @@ function jazzLocation(posting: JazzPosting): string {
   }).join("; ");
 }
 
+function visibleMarkup(html: string): string {
+  return html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
+}
+
+function candidateForms(markup: string) {
+  return [...markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].filter(([, , fields]) =>
+    /<input\b[^>]*\btype=["']email["']/i.test(fields) && /<input\b[^>]*\btype=["']file["']/i.test(fields));
+}
+
 function embeddedJazzForm(html: string, sourceUrl: string, id: string): boolean {
-  const markup = html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, "");
-  return [...markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].some(([, attributes, fields]) => {
+  return candidateForms(visibleMarkup(html)).some(([, attributes]) => {
     const action = /\baction=["']([^"']+)["']/i.exec(attributes)?.[1];
     if (!action || !URL.canParse(action, sourceUrl)) return false;
     const target = new URL(action, sourceUrl);
     return target.origin === new URL(sourceUrl).origin && !target.username && !target.password
-      && target.pathname.split("/").slice(1, 3).join("/") === `apply/${id}`
-      && /<input\b[^>]*\btype=["']email["']/i.test(fields)
-      && /<input\b[^>]*\btype=["']file["']/i.test(fields);
+      && target.pathname.split("/").slice(1, 3).join("/") === `apply/${id}`;
   });
 }
 
@@ -174,15 +181,62 @@ async function verifyWorkable(vacancy: CollectedVacancy, tenant: string, options
     if (!options.readWorkableForm) return proof("unknown", "A rendered browser check is required for the exact Workable form");
     const result = await options.readWorkableForm(expected, vacancy.title);
     if (result === "identity-mismatch") return proof("conflicting", "Rendered Workable application did not match the exact vacancy");
-    if (result === "missing") return proof("unknown", "The rendered Workable page did not show candidate application fields");
+    if (result === "missing") return proof("unknown", "The rendered Workable page did not confirm the named role and candidate application fields");
     return proof("verified", "Exact Workable posting and rendered candidate form matched", vacancy.applyUrl);
   } catch {
     return proof("failed", "Exact Workable check was inaccessible or malformed");
   }
 }
 
+type RecruiteeOffer = {
+  id?: unknown; title?: unknown; careers_url?: unknown; careers_apply_url?: unknown;
+  description?: string; requirements?: string; location?: string; city?: string; country?: string;
+};
+
+async function verifyRecruitee(vacancy: CollectedVacancy, request: typeof fetch): Promise<ApplicationProof> {
+  const origin = "https://careers.meridiam.com";
+  const posting = vacancy.sourceUrl.replace(/\/$/, "");
+  const expected = `${posting}/c/new`;
+  const id = vacancy.requisitionId;
+  if (!id || !/^\d{3,16}$/.test(id) || !/^https:\/\/careers\.meridiam\.com\/o\/[\w-]+$/.test(posting)
+    || !atRoute(vacancy.applyUrl, expected)) {
+    return proof("conflicting", "Recruitee posting and observed application must match the registered tenant and exact offer");
+  }
+  try {
+    const feed = await readOfficial(request, `${origin}/api/offers/`, "application/json");
+    if (!feed.ok) return proof("failed", `Recruitee offers returned HTTP ${feed.status}`);
+    const { offers }: { offers?: RecruiteeOffer[] } = await feed.json();
+    if (!Array.isArray(offers)) return proof("failed", "Recruitee offers did not return its public offer list");
+    const matches = offers.filter(offer => String(offer?.id) === id);
+    const offer = matches[0];
+    const place = offer?.location || [offer?.city, offer?.country].filter(Boolean).join(", ");
+    if (matches.length !== 1 || !atRoute(typeof offer.careers_url === "string" ? offer.careers_url : undefined, posting)
+      || !atRoute(typeof offer.careers_apply_url === "string" ? offer.careers_apply_url : undefined, expected)
+      || monitorText(offer.title) !== monitorText(vacancy.title)
+      || !matchesDescription(vacancy.description, `${offer.description ?? ""}\n${offer.requirements ?? ""}`)
+      || (vacancy.location && monitorText(place) !== monitorText(vacancy.location))) {
+      return proof("conflicting", "Recruitee offer identity, location, description or Apply destination changed");
+    }
+    const page = await readOfficial(request, expected, "text/html");
+    if (!page.ok) return proof("failed", `Exact Recruitee application returned HTTP ${page.status}`);
+    const html = visibleMarkup(await page.text());
+    const title = monitorText(vacancy.title);
+    const names = new Set([title, `Meridiam - ${title}`, `${title} - Meridiam`, `Apply for ${title}`]);
+    const named = [...html.matchAll(/<(h1|title)\b[^>]*>([\s\S]*?)<\/\1>/gi)]
+      .some(([, , value]) => names.has(monitorText(value)));
+    const form = candidateForms(html).some(([, attributes]) => {
+      const action = /\baction=["']([^"']+)["']/i.exec(attributes)?.[1];
+      return !action || (URL.canParse(action, expected) && atRoute(new URL(action, expected).href, expected));
+    });
+    if (!named || !form) return proof("unknown", "The exact Recruitee page did not confirm the named candidate form");
+    return proof("verified", "Exact Recruitee offer and its public application form matched", vacancy.applyUrl);
+  } catch {
+    return proof("failed", "Exact Recruitee check was inaccessible or malformed");
+  }
+}
+
 export function supportsOfficialApplication(sourceId: string): boolean {
-  return sourceId === greenhouseId || jazzHrHosts.has(sourceId) || workableTenants.has(sourceId);
+  return sourceId === greenhouseId || sourceId === recruiteeId || jazzHrHosts.has(sourceId) || workableTenants.has(sourceId);
 }
 
 export async function verifyOfficialApplication(vacancy: CollectedVacancy, options: VerifyOptions = {}): Promise<ApplicationProof> {
@@ -191,6 +245,7 @@ export async function verifyOfficialApplication(vacancy: CollectedVacancy, optio
   }
   const request = options.request ?? fetch;
   if (vacancy.sourceId === greenhouseId) return verifyGreenhousePosting(vacancy, request);
+  if (vacancy.sourceId === recruiteeId) return verifyRecruitee(vacancy, request);
   const jazzHost = jazzHrHosts.get(vacancy.sourceId);
   if (jazzHost) return verifyJazzHr(vacancy, jazzHost, request);
   const workableTenant = workableTenants.get(vacancy.sourceId);
