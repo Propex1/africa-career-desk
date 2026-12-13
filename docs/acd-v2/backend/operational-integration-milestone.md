@@ -45,6 +45,8 @@ Validation passed for 210 application regressions, 68 PostgreSQL and backend tes
 
 ## Handoff for RESEARCH
 
+RESEARCH subsequently identified the authoritative live source as a versioned JSON owner store and immutable research packet. The SQLite instructions below describe the older workspace checkpoint only. Use the [recovered JSON migration handoff](hosted-operational-shadow.md#historical-data-in-parallel) for the live history.
+
 The 13 December workspace contains a checkpoint with 209 employers, 201 sources, 10 batches, 206 batch memberships and 206 employer research records. It has zero vacancies, decisions, discovery runs and publication manifests. It cannot reconcile the dashboard's reported 8,854 vacancies, 390 saved decisions, 7,731 retained/excluded records, 902 investigation records and 273 coverage entries. The public repository, workbooks and private monitoring archive provide other provenance. They cannot substitute for unpublished decisions and notes in RESEARCH.
 
 1. Identify the database actually opened by the running ACD 1.0 dashboard. Use SQLite's backup API to create a consistent, new private copy and record its source path privately, capture time, size and SHA-256. Keep the source open read-only for the copy and let the dashboard continue normally. The backup API can read committed WAL content. The handoff is the new standalone SQLite file.
