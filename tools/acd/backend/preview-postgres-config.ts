@@ -64,17 +64,17 @@ export function previewEmployerPublicConfig(environment: NodeJS.ProcessEnv) {
     pool: pooledConnection(environment.ACD_PREVIEW_EMPLOYER_DATABASE_URL, "acd_preview_employer_login") };
 }
 
-export function previewEmployerDeliveryConfig(environment: NodeJS.ProcessEnv, origin: string, notificationAddress: string) {
-  if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return null;
-  const configured = environment.ACD_PREVIEW_EMPLOYER_DELIVERY_INBOXES ?? notificationAddress;
-  const inboxes = [...new Set(configured.split(",").map(previewCandidateMailbox))];
-  if (!inboxes.length || inboxes.length > 5 || inboxes.some(email => !email)) return null;
+export function previewEmployerDeliveryConfig(environment: NodeJS.ProcessEnv, origin: string): { apiKey?: string; inboxes: string[] } {
+  if (!isOwnerReviewDeployment(environment) || environment.ACD_PREVIEW_RUNTIME !== "ready") return { inboxes: [] };
+  const configured = environment.ACD_PREVIEW_EMPLOYER_DELIVERY_INBOXES?.trim();
+  const addresses = configured ? [...new Set(configured.split(",").map(previewCandidateMailbox))] : [];
+  const inboxes = addresses.length <= 5 && addresses.every(address => address !== null) ? addresses : [];
   try {
     const mail = previewMultiMailConfig(environment, origin);
-    return mail && { apiKey: mail.apiKey, inboxes: inboxes.filter(email => email !== null) };
+    return { apiKey: mail?.apiKey, inboxes };
   } catch {
     // A provider configuration problem must not disable intake.
-    return null;
+    return { inboxes };
   }
 }
 

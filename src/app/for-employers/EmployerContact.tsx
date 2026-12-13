@@ -21,9 +21,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
   const [opening, setOpening] = useState(0);
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
   const [state, setState] = useState<"idle" | "sending" | "failed" | "sent">("idle");
-  const [receipt, setReceipt] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [delivery, setDelivery] = useState<"queued" | "limited" | "restricted" | "sent" | "failed">("restricted");
 
   useEffect(() => {
     if (dialog.current?.open) dialog.current.querySelector("select")?.focus();
@@ -112,11 +110,11 @@ export default function EmployerContact({ children, intake, ownerReview }: {
         setState("failed");
         return;
       }
-      const result = await response.json() as { receipt?: unknown; delivery?: typeof delivery };
-      if (typeof result.receipt !== "string" || !result.receipt) throw new Error("Enquiry receipt is missing");
+      const result = await response.json() as { accepted?: unknown; receipt?: unknown };
+      if (intake === "preview" ? result.accepted !== true : typeof result.receipt !== "string") {
+        throw new Error("Enquiry confirmation is missing");
+      }
       retry.current = null;
-      setReceipt(result.receipt);
-      setDelivery(result.delivery ?? "restricted");
       setState("sent");
     } catch {
       setSubmitError("We couldn’t confirm your submission. Your answers are still here, so you can try again.");
@@ -151,7 +149,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
           <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
         {state === "sent" && <span className="employer-intake-ok" aria-hidden="true">✓</span>}
-        <h2 id="employer-contact-title" ref={confirmation} tabIndex={-1} className="employer-intake-title">
+        <h2 id="employer-contact-title" ref={confirmation} tabIndex={state === "sent" ? -1 : undefined} className="employer-intake-title">
           {state === "sent" ? intent === "vacancy" ? "Thank you for your submission." : "Thank you for your enquiry."
             : intent === "promotion" ? "Promote a vacancy" : "Submit a vacancy"}
         </h2>
@@ -160,15 +158,6 @@ export default function EmployerContact({ children, intake, ownerReview }: {
             <p className="mt-2">{intent === "vacancy"
               ? "We have received your vacancy and will review it for relevance to Africa Career Desk. We will contact you if further information is needed."
               : "We have received your promotion request and will contact you to discuss the available options."}</p>
-            <p className="mt-3 break-all text-sm text-acd-muted">Reference <span className="font-mono">{receipt}</span></p>
-            {intake === "preview" && <p className="mt-2 text-sm text-acd-muted">
-              {delivery === "queued" ? "Your acknowledgement email is queued for delivery."
-                : delivery === "sent" ? "Your acknowledgement email was sent."
-                : delivery === "failed" ? "Your submission is saved. We couldn’t send all emails for this request."
-                : delivery === "limited" ? "Your submission is saved. The preview’s email limit has been reached for today."
-                : "Email delivery on this preview is limited to approved inboxes."}
-            </p>}
-            {intake === "local" && <p className="mt-2 text-sm text-acd-muted">Email delivery is simulated for this local test.</p>}
             <button type="button" className="employer-primary mt-5" onClick={() => dialog.current?.close()}>Back to For Employers</button>
           </div>
         ) : (
@@ -243,7 +232,7 @@ export default function EmployerContact({ children, intake, ownerReview }: {
               {state === "failed" && <p role="alert" className="rounded-lg bg-acd-caution-bg p-3 text-acd-caution">{submitError}</p>}
               {intent && <p className="text-xs leading-relaxed text-acd-muted">
                 {ownerReview
-                  ? "Use the employer’s email address and official vacancy link. The protected preview sends email to approved inboxes."
+                  ? "Use the employer’s email address and official vacancy link."
                   : intake ? "Test intake only. Use fictional contact details. No email is sent." : "Online enquiries are currently unavailable."}
               </p>}
               <div className="flex flex-wrap items-center gap-2.5">

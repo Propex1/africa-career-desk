@@ -32,9 +32,11 @@ async function connect(config: Config) {
         AS valid
     `);
     if (state?.valid !== true) throw new Error("The restricted employer intake role is unavailable");
-    const delivery = previewEmployerDeliveryConfig(process.env, config.origin, config.notificationAddress);
-    return previewEmployerSubmissions(pool, config, async () => {}, delivery
-      ? { inboxes: delivery.inboxes, send: resendTransport(delivery.apiKey) } : undefined);
+    const delivery = previewEmployerDeliveryConfig(process.env, config.origin);
+    return previewEmployerSubmissions(pool, config, undefined, {
+      inboxes: delivery.inboxes,
+      send: delivery.apiKey ? resendTransport(delivery.apiKey) : undefined,
+    });
   } catch (error) {
     await pool.end();
     throw error;
@@ -69,22 +71,17 @@ export async function submitPreviewEmployerEnquiry(request: Request, read: () =>
   const result = await submissions.submit(input, client);
   after(async () => {
     try {
-      if (result.delivery === "queued") {
-        const deadline = Date.now() + 38_000;
-        let retryIn = await submissions.deliverMail(result.receipt);
-        while (retryIn !== null && Date.now() + retryIn * 1000 < deadline) {
-          await delay(retryIn * 1000 + 200);
-          retryIn = await submissions.deliverMail(result.receipt);
-        }
-        await submissions.deliverMail(null);
-      } else if (result.delivery === "restricted" || result.delivery === "limited") {
-        await submissions.simulateMail(result.receipt);
+      const deadline = Date.now() + 38_000;
+      let retryIn = await submissions.deliverMail(result.receipt);
+      while (retryIn !== null && Date.now() + retryIn * 1000 < deadline) {
+        await delay(retryIn * 1000 + 200);
+        retryIn = await submissions.deliverMail(result.receipt);
       }
+      await submissions.deliverMail(null);
     } catch {
       console.warn("PREVIEW_EMPLOYER_MAIL_QUEUE_UNAVAILABLE");
     }
   });
-  return result;
 }
 
 export function listPreviewEmployerEnquiries(reviewed: boolean, offset: number) {
@@ -109,7 +106,6 @@ export function retryPreviewEmployerMail(receipt: string) {
     if (!settings || !validRequestId(receipt)) throw new EmployerSubmissionError(400);
     const submissions = await service(settings);
     await submissions.deliverMail(receipt);
-    await submissions.simulateMail(receipt);
     return true;
   });
 }

@@ -613,6 +613,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   });
 
   await t.test("normal submissions automatically queue authorized Resend mail and preserve partial failures", async () => {
+    await admin.query(await readFile(new URL("./preview-employer-independent-delivery.sql", import.meta.url), "utf8"));
     const notice = "contact@africacareerdesk.com";
     const allowed = "authorized-fixture@example.org";
     const requests: { to: string[]; subject: string; html: string; text: string; key: string }[] = [];
@@ -638,9 +639,16 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
         ...(intent === "vacancy" && { vacancyLink: "https://www.ietp.com/en/who-we-are/join-our-team/example" }) },
     });
     const restricted = await service.submit(make("unapproved@example.org", "promotion", "Unapproved inbox"), "192.0.2.91");
-    assert.equal(restricted.delivery, "restricted");
+    assert.equal(restricted.delivery, "queued");
+    await Promise.all([service.deliverMail(restricted.receipt), service.deliverMail(restricted.receipt)]);
     await service.deliverMail(restricted.receipt);
-    assert.equal(requests.length, 0);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].to, [notice]);
+    assert.match(requests[0].key, /\/notification$/);
+    assert.match(requests[0].text, /unapproved@example.org/);
+    assert.deepEqual((await admin.query(`SELECT kind,status FROM acd.preview_employer_delivery_attempts WHERE receipt=$1`,
+      [restricted.receipt])).rows, [{ kind: "notification", status: "accepted" }]);
+    requests.length = 0;
 
     const vacancy = make(allowed, "vacancy", "A vacancy & review request.");
     const { receipt, delivery } = await service.submit(vacancy, "192.0.2.92");
@@ -677,21 +685,31 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     await service.deliverMail(receipt);
     assert.equal(requests.length, 3);
 
-    // Retesting the same previously simulated request uses its existing receipt.
+    // A resubmission after allowlisting adds only the missing acknowledgement.
     const promotion = make(allowed, "promotion", "Promotion options, please.");
-    const simulatedService = previewEmployerSubmissions(employer, {
+    const adminOnly = previewEmployerSubmissions(employer, {
       secret, sender: "accounts@auth.africacareerdesk.com", notificationAddress: notice,
-    }, async () => {});
-    const original = await simulatedService.submit(promotion, "192.0.2.93");
-    await simulatedService.simulateMail(original.receipt);
+    });
+    const original = await adminOnly.submit(promotion, "192.0.2.93");
+    await service.deliverMail(original.receipt);
+    assert.equal(requests.length, 4);
+    assert.equal(requests.at(-1)?.to[0], notice);
     const promoted = await service.submit({ ...promotion, requestKey: randomUUID() }, "192.0.2.93");
     assert.equal(promoted.receipt, original.receipt);
     assert.equal(promoted.delivery, "queued");
-    await service.deliverMail(null);
+    await service.deliverMail(original.receipt);
     assert.equal(requests.length, 5);
     assert.ok(requests.some(item => item.to[0] === notice && /New promotion enquiry/.test(item.subject)));
     assert.ok(requests.some(item => item.to[0] === allowed && /discuss the options/.test(item.text) && item.text.includes(original.receipt)));
     assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.preview_employer_mail WHERE receipt=$1 AND provider_accepted_at IS NOT NULL", [original.receipt])).rows[0].count, 2);
+
+    // The acknowledgement budget does not cap legitimate administrative notices.
+    await admin.query("SELECT acd.reserve_preview_employer_limit('automatic-mail:total',86400,10) FROM generate_series(1,10)");
+    const limited = await service.submit(make(allowed, "promotion", "Another promotion request."), "192.0.2.94");
+    await service.deliverMail(limited.receipt);
+    assert.equal(requests.length, 6);
+    assert.deepEqual(requests[5].to, [notice]);
+    assert.match(requests[5].key, /\/notification$/);
     await assert.rejects(candidate.query("SELECT * FROM acd.preview_employer_delivery_attempts"), { code: "42501" });
     await assert.rejects(employer.query("SELECT * FROM acd.preview_employer_delivery_attempts"), { code: "42501" });
     await assert.rejects(employer.query("SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",

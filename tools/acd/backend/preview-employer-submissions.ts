@@ -22,7 +22,7 @@ type QueuedMail = {
   body: string;
 };
 type DeliveryState = "queued" | "restricted" | "limited" | "sent" | "failed";
-type DeliveryPolicy = { inboxes: readonly string[]; send: TransactionalMailTransport };
+type DeliveryPolicy = { inboxes: readonly string[]; send?: TransactionalMailTransport };
 type DeliveryAttempt = QueuedMail & { receipt: string; attempt: number };
 export type ReviewedEnquiry = {
   receipt: string;
@@ -125,7 +125,7 @@ export function previewEmployerSubmissions(pool: Pool, config: {
   secret: string;
   sender: string;
   notificationAddress: string;
-}, simulate: TransactionalMailTransport, delivery?: DeliveryPolicy) {
+}, simulate?: TransactionalMailTransport, delivery?: DeliveryPolicy) {
   const digest = (purpose: string, value: string) =>
     createHmac("sha256", config.secret).update("acd-preview-employer:" + purpose + "\0" + value).digest("hex");
 
@@ -143,6 +143,7 @@ export function previewEmployerSubmissions(pool: Pool, config: {
     },
 
     async simulateMail(receipt: string) {
+      if (!simulate) return;
       if (!validRequestId(receipt)) throw new EmployerSubmissionError(400);
       const { rows } = await pool.query<QueuedMail & { attempt: number }>("SELECT * FROM acd.claim_preview_employer_mail($1)", [receipt]);
       await Promise.all(rows.map(async mail => {
@@ -159,7 +160,8 @@ export function previewEmployerSubmissions(pool: Pool, config: {
     },
 
     async deliverMail(receipt: string | null) {
-      if (!delivery) return null;
+      if (!delivery?.send) return null;
+      const send = delivery.send;
       if (receipt !== null && !validRequestId(receipt)) throw new EmployerSubmissionError(400);
       const { rows } = await pool.query<DeliveryAttempt>("SELECT * FROM acd.claim_preview_employer_delivery($1,$2,$3)",
         [receipt, delivery.inboxes, config.notificationAddress]);
@@ -167,7 +169,7 @@ export function previewEmployerSubmissions(pool: Pool, config: {
         let accepted;
         let failure: TransactionalMailFailure | undefined;
         try {
-          accepted = await delivery.send({
+          accepted = await send({
             from: `Africa Career Desk <${mail.sender}>`, to: [mail.recipient], subject: mail.subject,
             text: mail.body, html: employerMailHtml(mail.subject, mail.body),
             reply_to: config.notificationAddress,

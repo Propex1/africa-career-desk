@@ -65,7 +65,7 @@ export default async function EmployerEnquiriesPage({ searchParams }: {
         {row.mail.map(mail => <section key={mail.kind} className="mt-3 space-y-1 border-t border-acd-border pt-3">
           <h3 className="font-semibold">{mail.kind === "notification" ? "ACD notification" : "Employer acknowledgement"} · {
             mail.provider_accepted_at ? "Accepted by Resend" : mail.delivery_failed_at ? "Delivery failed" : mail.delivery_requested_at ? "Queued"
-              : mail.simulated_at ? "Simulated" : "Pending simulation"
+              : mail.simulated_at ? "Previously simulated" : "Not queued"
           }</h3>
           <p className="break-all text-acd-muted">To <span className="font-medium text-acd-navy">{mail.recipient}</span></p>
           <p className="font-semibold">{mail.subject}</p>
@@ -77,8 +77,7 @@ export default async function EmployerEnquiriesPage({ searchParams }: {
             </li>)}
           </ul>}
         </section>)}
-        {row.mail.some(mail => mail.delivery_requested_at
-          ? !mail.provider_accepted_at && !mail.delivery_failed_at : !mail.simulated_at) && <form className="mt-3" method="post" action={path + "review/"}>
+        {row.mail.some(mail => mail.delivery_requested_at && !mail.provider_accepted_at && !mail.delivery_failed_at) && <form className="mt-3" method="post" action={path + "review/"}>
           <input type="hidden" name="receipt" value={row.receipt} />
           <input type="hidden" name="reviewed" value={reviewed ? "yes" : "no"} />
           <button className={button} type="submit" name="operation" value="retry">Retry pending emails</button>

@@ -43,7 +43,8 @@ async function readSubmission(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    return reply(await submitPreviewEmployerEnquiry(request, () => readSubmission(request)), 200);
+    await submitPreviewEmployerEnquiry(request, () => readSubmission(request));
+    return reply({ accepted: true }, 200);
   } catch (error) {
     if (error instanceof InvalidSubmission || error instanceof EmployerSubmissionError) return reply({}, error.status);
     if ((error as { code?: string } | null)?.code === "23505") return reply({}, 409);

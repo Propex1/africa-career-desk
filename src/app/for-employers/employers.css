@@ -201,6 +201,7 @@
 }
 .employer-intake-close:hover { background: var(--color-acd-green-pale); }
 .employer-intake-title { padding-right: 42px; font: 500 26px/1.15 var(--font-serif), Georgia, serif; }
+.employer-intake-title[tabindex="-1"]:focus { outline: none; }
 .employer-intake label { display: block; }
 .employer-intake :is(input, select, textarea) { min-height: 46px; }
 .employer-intake :is(input, select, textarea):focus-visible {
