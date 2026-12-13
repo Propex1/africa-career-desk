@@ -1,0 +1,157 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { agentAAdapter } from "../backend/classification-integration.ts";
+import * as baseline from "./classification-pilot-v3.ts";
+import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT } from "./classification-calibration-review.ts";
+import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
+import { runModelEvaluation } from "./model-evaluation-v1.mjs";
+
+const hash = digit => digit.repeat(64);
+const uuid = number => `00000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
+const duty = "Maintain the warehouse equipment and schedule repairs.";
+function fixture() {
+  return {
+    day: "2026-12-13", inputHash: hash("f"),
+    cases: Array.from({ length: 15 }, (_, index) => ({
+      observedRevisionId: uuid(100 + index), revisionId: uuid(100 + index), recordRevision: hash("a"), proposalSetRevision: hash("b"),
+      verifiedApplyUrl: `https://example.invalid/jobs/${index}/apply`, availability: "active",
+      input: {
+        opportunityId: `discovery:${uuid(index)}`, sourceRevision: `classification-v1:${hash("c")}`, evidenceRevision: hash("d"),
+        boardSection: "Jobs", title: "Operations Analyst", company: "Fictional Employer",
+        sourceUrl: `https://example.invalid/jobs/${index}`, investmentLegalReview: false,
+        evidence: { summary: "", aboutRole: "", responsibilities: [duty], requirements: [] },
+        excerpts: { "duty:1": duty, country: "Kenya" }, producerActorId: "synthetic-producer",
+      },
+    })),
+  };
+}
+
+function exclusion(packet, uncertainty = []) {
+  return {
+    opportunityId: packet.input.id, sourceRevision: packet.sourceRevision, evidenceRevision: packet.evidenceRevision,
+    eligibility: { decision: "outside-future-scope", financialWork: "incidental-or-unrelated", reason: "Operations work.", evidenceIds: ["duty:1"] },
+    geography: { finding: "african-location", reason: "Based in Kenya.", evidenceIds: ["country"] },
+    legal: { finding: "not-primary-legal", evidenceIds: [] },
+    classification: { kind: "unresolved", areaId: null, subcategoryId: null, jobFunction: null, reason: "Operations work.", evidenceIds: [] },
+    uncertainty,
+  };
+}
+
+test("review profile holds an exclusion when the model flags missing decision-bearing duties", () => {
+  const [row] = fixture().cases;
+  const { request, inferenceKey } = agentAAdapter(calibrationReviewDecoder, 4096).prepare(row.input);
+  const provenance = { model: baseline.PHASE3_MODEL, createdAt: "2026-12-13T13:00:00Z" };
+  const old = baseline.decodePhase3Proposal(request.packet, exclusion(request.packet, ["missing-duties"]), provenance);
+  const updated = calibrationReviewDecoder.decodePhase3Proposal(request.packet, exclusion(request.packet, ["missing-duties"]), provenance);
+  assert.equal(old.proposal.scopeRecommendation, "outside-future-scope");
+  assert.equal(updated.proposal.scopeRecommendation, "needs-review");
+  assert.equal(updated.proposal.producer.promptVersion, CALIBRATION_REVIEW_PROMPT);
+  assert.equal(updated.citations.eligibility[0].quote, duty);
+  assert.equal(updated.publicationReadiness.decision, "not-ready");
+  assert.ok(updated.editorialReview.reasons.includes("missing-duties"));
+  assert.notEqual(inferenceKey, baseline.phase3InferenceKey(request.packet, { model: baseline.PHASE3_MODEL, maxOutputTokens: 4096 }));
+  assert.equal(calibrationReviewDecoder.decodePhase3Proposal(request.packet, exclusion(request.packet), provenance).proposal.scopeRecommendation,
+    "outside-future-scope");
+  assert.equal(calibrationReviewDecoder.decodePhase3Proposal({ ...request.packet, investmentLegalReview: true },
+    exclusion(request.packet), provenance).editorialReview.investmentLegalReview, true);
+});
+
+test("substantive junior duties can support eligibility when the exact mapping remains open", () => {
+  const [row] = fixture().cases;
+  row.input.evidence.responsibilities = ["Build debt-service and downside models for investment committee appraisal."];
+  const { request } = agentAAdapter(calibrationReviewDecoder, 4096).prepare(row.input);
+  const wire = exclusion(request.packet, ["no-precise-subcategory"]);
+  wire.eligibility = { decision: "in-scope", financialWork: "substantive-support", reason: "Models inform financing approval.", evidenceIds: ["duty:1"] };
+  wire.classification.reason = "The financing activity could span more than one subcategory.";
+  const result = calibrationReviewDecoder.decodePhase3Proposal(request.packet, wire, {
+    model: baseline.PHASE3_MODEL, createdAt: "2026-12-13T13:00:00Z",
+  });
+  assert.equal(result.proposal.scopeRecommendation, "in-scope");
+  assert.equal(result.proposal.result.kind, "unresolved");
+  assert.equal(result.publicationReadiness.decision, "not-ready");
+});
+
+test("manifest binds all 15 revisions and rejects duplicates, extra fields and other runs", () => {
+  const batch = fixture();
+  const plan = buildHostedEditorialPlan(batch);
+  assert.equal(plan.config.maxAttemptsPerCase, 1);
+  assert.equal(plan.cases.length, 15);
+  assert.equal(plan.manifest.maxSpendNanoUsd, plan.manifest.expectedMaximumReserveNanoUsd);
+  assert.equal(plan.manifest.expectedMaximumReserveNanoUsd, plan.cases.reduce((total, row) => total + row.reserveNanoUsd, 0));
+  assert.ok(plan.manifest.expectedMaximumReserveNanoUsd <= 951_480_000);
+  assert.ok(!JSON.stringify(plan.manifest).includes(duty));
+  assert.ok(!plan.cases[0].serialized.includes("synthetic-producer"));
+  assert.ok(!plan.cases[0].serialized.includes("/apply"));
+  assert.equal(buildHostedEditorialPlan({ ...batch, cases: [...batch.cases].reverse() }).manifest.approvalDigest, plan.manifest.approvalDigest);
+  const changed = fixture();
+  changed.cases[0].recordRevision = hash("e");
+  assert.notEqual(buildHostedEditorialPlan(changed).manifest.approvalDigest, plan.manifest.approvalDigest);
+  for (const modify of [
+    value => { value.day = "2026-12-14"; },
+    value => { value.cases.pop(); },
+    value => { value.cases[1] = value.cases[0]; },
+    value => { value.cases[0].input.historical_owner_outcome = "rejected"; },
+    value => { value.cases[0].input.evidence.ownerNotes = "private"; },
+    value => { value.cases[0].verifiedApplyUrl = null; },
+  ]) {
+    const invalid = fixture();
+    modify(invalid);
+    assert.throws(() => buildHostedEditorialPlan(invalid));
+  }
+});
+
+test("existing evaluator replays the 15 compiled requests with mocked transport", async () => {
+  const plan = buildHostedEditorialPlan(fixture());
+  let requests = 0;
+  const result = await runModelEvaluation(plan, {
+    apiKey: "test-only", journal: async () => {}, decodeProposal: calibrationReviewDecoder.decodePhase3Proposal,
+    fetchImpl: async (_url, options) => {
+      const item = plan.cases[requests++];
+      assert.equal(options.body, item.serialized);
+      const wire = exclusion(item.request, ["missing-duties"]);
+      return Response.json({ id: `synthetic-${requests}`, model: plan.config.model, status: "completed",
+        usage: { input_tokens: 800, output_tokens: 150 },
+        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(wire) }] }],
+      });
+    },
+  });
+  assert.equal(requests, 15);
+  assert.equal(result.summary.validated, 15);
+  assert.equal(result.summary.reportedNanoUsd, 19_125_000);
+  assert.ok(result.cases.every(row => row.proposal.scopeRecommendation === "needs-review"));
+});
+
+test("verified Apply with missing duties blocks every send in the sealed evaluation", async () => {
+  const batch = fixture();
+  batch.cases[0].input.evidence.responsibilities = [];
+  batch.cases[1].input.evidence.responsibilities = ["   ", "—"];
+  const plan = buildHostedEditorialPlan(batch);
+  assert.equal(plan.manifest.status, "held-missing-duty-evidence");
+  assert.equal(plan.manifest.missingDutyEvidence, 2);
+  assert.equal(plan.manifest.approvalDigest, null);
+  assert.equal(plan.manifest.maxSpendNanoUsd, 0);
+  assert.ok(plan.manifest.expectedMaximumReserveNanoUsd > 0);
+
+  let requests = 0;
+  const result = await runModelEvaluation(plan, {
+    apiKey: "test-only", journal: async () => {},
+    fetchImpl: async () => { requests++; throw new Error("Unexpected provider call"); },
+  });
+  assert.equal(requests, 0);
+  assert.equal(result.summary.attempted, 0);
+});
+
+test("confirmed lifecycle skips are counted in the cohort and compile no model requests", () => {
+  const batch = fixture();
+  batch.cases[0].availability = "expired";
+  batch.cases[1].availability = "closed";
+  const plan = buildHostedEditorialPlan(batch);
+  assert.equal(plan.cases.length, 13);
+  assert.equal(plan.manifest.cases.length, 15);
+  assert.equal(plan.manifest.cases[0].requestDigest, undefined);
+  assert.ok(plan.manifest.approvalDigest);
+  batch.cases[0].availability = "uncertain";
+  const held = buildHostedEditorialPlan(batch);
+  assert.equal(held.manifest.approvalDigest, null);
+  assert.equal(held.manifest.maxSpendNanoUsd, 0);
+});
