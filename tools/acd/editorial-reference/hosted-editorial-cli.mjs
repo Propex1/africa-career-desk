@@ -45,12 +45,19 @@ async function main() {
         await file.appendFile(JSON.stringify(entry) + "\n");
         await file.sync();
       };
-      const fetchImpl = meterHostedProvider({ ...plan.config, maxCases: plan.cases.length }, entry => console.log(JSON.stringify(entry)));
+      const continueHeld = process.env.ACD_EDITORIAL_CONTINUATION === "true";
+      const fetchImpl = meterHostedProvider({ ...plan.config, maxCases: plan.cases.length - Number(continueHeld) },
+        entry => console.log(JSON.stringify(entry)));
       const result = await executeHostedEditorialEvaluation(batch, {
-        approvalDigest, approvedNanoUsd, storage, producer: storage, apiKey, fetchImpl, journal,
+        approvalDigest, approvedNanoUsd, storage, producer: storage, apiKey, fetchImpl, journal, continueHeld,
       });
       const completed = result.outcomes.filter(row => row.status === "stored" || row.status === "reused").length;
-      console.log(JSON.stringify({ ...report, completed, reservedNanoUsd: result.reservedNanoUsd }));
+      const held = result.outcomes.filter(row => row.status === "held").length;
+      const responseHolds = result.outcomes.filter(row => row.reason).reduce((counts, row) => {
+        counts[row.reason] = (counts[row.reason] ?? 0) + 1;
+        return counts;
+      }, {});
+      console.log(JSON.stringify({ ...report, completed, held, responseHolds, reservedNanoUsd: result.reservedNanoUsd }));
       if (completed !== plan.cases.length) process.exitCode = 1;
     } finally {
       await file.close();

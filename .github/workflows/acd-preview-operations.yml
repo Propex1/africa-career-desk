@@ -49,7 +49,7 @@ jobs:
         if: env.ACD_OPS_PHASE == 'request'
         run: |
           request=$(cat .github/acd-hosted-cycle.request)
-          evaluation='^editorial-evaluation ([a-f0-9]{64}) ([1-9][0-9]{0,8})$'
+          evaluation='^(editorial-evaluation|editorial-evaluation-continuation) ([a-f0-9]{64}) ([1-9][0-9]{0,8})$'
           case "$request" in
             preflight) printf '%s\n' 'ACD_OPS_PHASE=preflight' >> "$GITHUB_ENV" ;;
             editorial-preflight) printf '%s\n' 'ACD_OPS_PHASE=editorial-preflight' >> "$GITHUB_ENV" ;;
@@ -57,7 +57,10 @@ jobs:
             *)
               if [[ ! "$request" =~ $evaluation ]]; then exit 2; fi
               printf '%s\n' 'ACD_OPS_PHASE=editorial-evaluation' >> "$GITHUB_ENV"
-              printf 'digest=%s\nnano_usd=%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+              printf 'digest=%s\nnano_usd=%s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
+              if [[ "${BASH_REMATCH[1]}" == 'editorial-evaluation-continuation' ]]; then
+                printf '%s\n' 'continuation=true' >> "$GITHUB_OUTPUT"
+              fi
               ;;
           esac
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -100,4 +103,5 @@ jobs:
           ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
           ACD_EDITORIAL_APPROVAL_DIGEST: ${{ steps.request.outputs.digest || inputs.approval_digest }}
           ACD_EDITORIAL_MAX_NANO_USD: ${{ steps.request.outputs.nano_usd || inputs.max_spend_nano_usd }}
+          ACD_EDITORIAL_CONTINUATION: ${{ steps.request.outputs.continuation }}
         run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs execute

@@ -6,7 +6,7 @@ import { runModelEvaluation } from "./model-evaluation-v1.mjs";
 
 /** Use the existing preview reader and bound proposal producer. Approval is for the exact current manifest. */
 export async function executeHostedEditorialEvaluation(batch, {
-  approvalDigest, approvedNanoUsd, storage, producer, apiKey, fetchImpl, journal,
+  approvalDigest, approvedNanoUsd, storage, producer, apiKey, fetchImpl, journal, continueHeld = false,
 }) {
   const plan = buildHostedEditorialPlan(batch);
   if (plan.manifest.status !== "requires-explicit-approval" || approvalDigest !== plan.manifest.approvalDigest ||
@@ -44,6 +44,7 @@ export async function executeHostedEditorialEvaluation(batch, {
   await journal({ event: "hosted-start", manifest: plan.manifest });
   for (const item of plan.cases) {
     const { binding } = item;
+    let meteredCaseFailure;
     try {
       const result = await classifyApprovedPreviewCase(producer, approvalDigest, binding.id, {
         prepare(input) {
@@ -68,16 +69,26 @@ export async function executeHostedEditorialEvaluation(batch, {
             return { outcome: checked.outcome };
           },
         });
-        if (singleCase.cases[0]?.outcome !== "validated" || !wire) {
-          throw new Error("Provider response or usage failed the bounded evaluation checks");
+        const attempt = singleCase.cases[0];
+        if (attempt?.outcome !== "validated" || !wire) {
+          const failure = new Error("Provider response or usage failed the bounded evaluation checks");
+          if (attempt?.accounting && ["invalid-output", "incomplete", "refused"].includes(attempt.outcome)) {
+            meteredCaseFailure = { error: failure, outcome: attempt.outcome };
+          }
+          throw failure;
         }
         return wire;
       });
       outcomes.push({ id: binding.id, ...result });
+      if (continueHeld && result.status === "held") continue;
       if (result.status !== "stored" && result.status !== "reused") break;
-    } catch {
+    } catch (error) {
       // The database claim remains held if a provider attempt was ambiguous. A
       // new execution cannot silently resend it.
+      if (continueHeld && meteredCaseFailure?.error === error) {
+        outcomes.push({ id: binding.id, status: "held", reason: meteredCaseFailure.outcome });
+        continue;
+      }
       outcomes.push({ id: binding.id, status: "held" });
       break;
     }

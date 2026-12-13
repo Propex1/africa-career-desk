@@ -82,6 +82,45 @@ test("hosted dispatch requires the exact current manifest and uses the durable p
   assert.equal(result.reservedNanoUsd, options.approvedNanoUsd);
 });
 
+test("continuation skips previously held claims, isolates a metered invalid case, and stops on a provider error", async () => {
+  const batch = fixture();
+  for (const row of batch.cases.slice(5)) row.availability = "expired";
+  const plan = buildHostedEditorialPlan(batch);
+  const [held, invalid, valid, stopped] = plan.cases;
+  const packets = new Map(batch.cases.map(row => [row.input.opportunityId, row.input]));
+  const rows = batch.cases.map(row => ({ case_id: row.input.opportunityId, current_revision: row.revisionId,
+    record_revision: row.recordRevision, set_revision: row.proposalSetRevision, revision_id: row.observedRevisionId,
+    input_hash: batch.inputHash, state: "complete", apply_url: row.verifiedApplyUrl }));
+  const charged = [];
+  const attempted = [];
+  const result = await executeHostedEditorialEvaluation(batch, {
+    approvalDigest: plan.manifest.approvalDigest, approvedNanoUsd: plan.manifest.maxSpendNanoUsd, continueHeld: true,
+    apiKey: "mock-credential", journal: async event => {
+      if (event.event === "attempt-start") attempted.push(event.id);
+    },
+    storage: { query: async () => ({ rows }) },
+    producer: { query: async (query, args) => {
+      if (query.includes("unnest")) return { rows: args[1].map(id => ({ case_id: id, packet: packets.get(id) })) };
+      const [action, , id] = args;
+      if (action === "input") return { rows: [{ result: packets.get(id) }] };
+      if (action === "claim") return { rows: [{ result: id === held.binding.id ? { status: "held" }
+        : { status: "claimed", claimToken: uuid(800) } }] };
+      return { rows: [{ result: args[5] ? { status: "stored", proposalId: uuid(900) } : { status: "held" } }] };
+    } },
+    fetchImpl: async () => {
+      const id = attempted.at(-1);
+      charged.push(id);
+      if (id === stopped.binding.id) return new Response(null, { status: 429 });
+      const value = id === valid.binding.id ? exclusion(valid.request) : {};
+      return Response.json({ id: "mock-response", model: baseline.PHASE3_MODEL, status: "completed", usage: { input_tokens: 100, output_tokens: 100 },
+        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
+    },
+  });
+  assert.deepEqual(charged, [invalid.binding.id, valid.binding.id, stopped.binding.id]);
+  assert.deepEqual(result.outcomes.map(row => row.status), ["held", "held", "stored", "held"]);
+  assert.equal(result.outcomes[1].reason, "invalid-output");
+});
+
 test("review profile holds an exclusion when the model flags missing decision-bearing duties", () => {
   const [row] = fixture().cases;
   const { request, inferenceKey } = agentAAdapter(calibrationReviewDecoder, 4096).prepare(row.input);
