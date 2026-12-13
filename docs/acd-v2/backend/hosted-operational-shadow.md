@@ -1,0 +1,39 @@
+# Hosted operational shadow
+
+The rehearsal checkpoint is `d99c960a7690eef7ce59ff8179d4725767a38429` on `acd2/work-ops-hosted-review`, based on owner-review `e231237c0fb6764986b6405434af47d1c03398a6`. The central preview database is `acd_preview`. It retains the selected 101-job catalogue, original candidate accounts, and employer submission and notification storage. [Preservation checkpoint](https://github.com/Propex1/africa-career-desk/issues/25#issuecomment-7664068416)
+
+## Verification bottleneck
+
+| Original 24 holds | Observations | Interpretation |
+| --- | ---: | --- |
+| Exact catalogue duplicates | 2 | Acumen and AfDB PSF Treasury Risk were already represented by exact catalogue IDs. |
+| Unverified official application route | 22 | The old ledger used this reason for cases that never obtained verified Apply evidence. |
+| Insufficient source evidence within the 22 | 2 | The newly retained EBRD observations had no description or Apply URL. These overlap the 22 rather than increasing the total. |
+| Technical collection failures | 4 source checks, 0 observations | Partech's three parser failures and the M-KOPA collection failure never established an empty board or a closure. The four EBRD detail observations that redirected to a generic Apply page are already included in the 22 route holds. |
+| Other primary holds | 0 | This applies to the original 24 observations. The new hosted sample independently recorded one past deadline. |
+
+New observations with missing duty text and no usable description receive a separate `insufficient-source-evidence` hold. The first direct verification adapter uses the registered Acumen Greenhouse endpoint. It requires the exact title, posting URL, job ID, location and description, plus the public source's required form fields for that same job. It sends only read-only GETs, follows no redirects, and can check at most three selected postings. Generic destinations, changed details, unavailable forms and unconfirmed stored deadlines stay held. The direct route has fixture coverage. It still needs a live pilot in an approved network before it is relied on for unattended monitoring. Workable, JazzHR and other official ATS routes continue through the existing collector and evidence gates.
+
+## Hosted intake and dashboard
+
+The preview database queues every structured vacancy submission in the same transaction that accepts it. An independently verified, exact registered posting links it to the existing discovery and revision. The queue and link work in either arrival order. Unknown source URLs stay pending and the worker fetches only registered routes. Promotion enquiries remain in the commercial enquiry workflow. The linkage preserves enquiry retention, existing email behaviour and the authentic source of the job evidence.
+
+The editorial workspace reuses the verified owner reviewer identity and stable subject binding already used for employer enquiries. Its hosted panel shows persisted runs, source outcomes, inclusion/exclusion and review states, held reasons, morning verification and employer intake backlog. The panel is read-only. Binding requires the configured reviewer to use the existing verified preview login. The SQL surface checks the same reviewer binding and withholds its data from other subjects and candidate roles. The local review interface retains the existing evidence-bound decision actions. A failed collection or routine evidence hold remains an operations item. Consequential policy, legal or reputational questions require an explicit editorial escalation.
+
+## Recorded hosted shadow run
+
+The existing private monitor captured the sampled official ATS data on 12 December at 20:41–20:42 UTC. The bounded tool automatically selected up to three retained CrossBoundary and Acumen records each. Partech's persisted parser failure supplied a third check and zero records. The Cloud proxy refused direct ATS requests during this session, and the requested exact-host confirmation did not complete. Source collection was performed by the existing monitor. Its authenticated read-only archive was the input to the existing shadow engine.
+
+The runner evaluated the fresh batch without human-prepared proposals and without invoking a provider. An authenticated one-time database transaction set the restricted hosted worker role and persisted the same validated observations, revisions and processing receipts in the central preview database. It stored five Apply holds and one case whose recorded deadline had passed by the collection day. All six had inference status `not-requested`. There were no publication candidates or morning attestations. The two existing structured vacancy submissions were backfilled to the durable intake queue. Existing candidate records and the selected 101-job catalogue passed the before and after checks. [Monitor commit](https://github.com/Propex1/acd-monitoring-private/commit/1ce5d1d65435de87c41eb45806c76af9f8672851)
+
+## Prepared execution
+
+Use the existing GitHub Actions runner for bounded collection and Neon for persistent state. A direct TLS-verified database connection is required because the existing daily runner uses a session advisory lock. The preview database has the restricted `acd_preview_shadow_worker` group. It can read job metadata and write the shadow ledger. It has no candidate-account, employer-mail or publication-pointer access. Configure a dedicated login belonging to that group and keep its direct connection in the protected `acd-operations-preview` GitHub environment as `ACD_OPS_DIRECT_DATABASE_URL`. A database administrator or candidate application credential is unsuitable. The current hosted test exercised the restricted role without provisioning or exporting a login secret.
+
+`acd-preview-operations.yml` defines one bounded manual phase per run, five-minute timeout, read-only repository access and concurrency control. It has no recurring trigger. Before enabling execution, review the protected environment and confirm included Actions minutes and Neon usage. The intended Zurich windows are collection before 18:00, internal exception review after 18:00, and next-day verification from 07:00. Schedule registration and daylight-saving handling remain explicit rollout steps. Any eventual publisher requires separate authorization and current evidence, eligibility, classification and catalogue reconciliation. [Workflow](../../../.github/workflows/acd-preview-operations.yml)
+
+## Live inference requirements and budget
+
+The project Gateway showed no project, team or default spend cap and no project requests in the last 30 days. Those APIs do not establish a positive credit balance or free-tier eligibility. The currently approved operational spend is **USD 0**. The older Phase 4 evaluation's proposed USD 2 cap and USD 1.5017835 reservation are historical figures for its own frozen manifest. [AI Gateway spending controls](https://vercel.com/docs/ai-gateway/pricing) · [Earlier evaluation plan](../phase4-operational-editorial.md)
+
+For the existing GPT‑5.4 mini route, the current Gateway standard OpenAI prices are USD 0.75 per million uncached input tokens and USD 4.50 per million output tokens. A future six-case proposal-only probe with a verified limit of 4,000 input tokens and 1,600 billed output tokens per attempt reserves USD 0.0612 for six attempts, or USD 0.1224 including one permitted retry per case. Approval would apply to a pinned provider project and key, model, prompt and evidence manifest, verified credits and spend limit, one producer identity, durable claims and pause control, exact output citations, and independently reviewed samples. Confirm metering and the effective token limits before authorizing a request. No paid inference or credit top-up was used here. [Current model pricing](https://vercel.com/ai-gateway/models/gpt-5.4-mini)

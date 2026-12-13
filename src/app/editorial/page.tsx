@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { CAREER_AREAS } from "@/data/career-taxonomy";
 import ReviewForm from "./ReviewForm";
+import PreviewOperations, { loadPreviewOperations } from "./PreviewOperations";
 import { localEditorial, type CaseDetail, type QueueItem } from "./local-editorial";
 import "./editorial.css";
 
@@ -192,7 +193,11 @@ export default async function EditorialPage({ searchParams }: {
   const status = typeof params.status === "string" ? params.status : "";
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
   const workspace = await loadWorkspace(after, caseId);
-  if (!workspace) notFound();
+  if (!workspace) {
+    const operations = await loadPreviewOperations();
+    if (!operations) notFound();
+    return <PreviewOperations data={operations} />;
+  }
 
   function queueHref(cursor: string, filter: string, selected = "") {
     return { pathname: "/editorial/", query: {

@@ -100,7 +100,7 @@ function greenhouseJob(value: unknown): value is GreenhouseJob {
 async function collectGreenhouse(source: Source): Promise<CollectionResult> {
   let response: Response;
   try {
-    response = await fetch(source.url, { headers: userAgent, signal: AbortSignal.timeout(15000) });
+    response = await fetch(source.url, { headers: userAgent, signal: AbortSignal.timeout(15000), redirect: "error" });
   } catch (error) {
     return { result: "inaccessible", vacancies: [], failureReason: String(error), manualReviewRequired: true };
   }

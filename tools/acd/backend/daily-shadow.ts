@@ -387,6 +387,7 @@ export function runDailyShadow<Request>(storage: Pool, input: {
       const expired = deadline && publicationDay(deadline) !== null && deadline < day;
       const blocked = duplicate ? "duplicate-identity" : expired || review?.availability === "expired" ? "deadline-passed"
         : handoff.availability === "withdrawn" || review?.availability === "closed" ? "withdrawn"
+        : !handoff.vacancy.description?.trim() && !retainedDuties ? "insufficient-source-evidence"
         : !official || handoff.availability === "unverified" ? "unverified-official-application" : null;
       let inference = "not-requested";
       if (!blocked && classification) {
@@ -635,7 +636,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     const morning = run.state === "complete" && local.day === nextDay(day) && local.hour >= 7 && local.hour < 18;
     const queue = rows.filter(row => {
       if (["unavailable", "expired"].includes(row.publication_readiness)) return false;
-      if (row.outcome === "blocked") return row.reason === "unverified-official-application";
+      if (row.outcome === "blocked") return ["unverified-official-application", "insufficient-source-evidence"].includes(row.reason);
       if (!isCurrent(row)) return true;
       return row.outcome === "review" && ["requires-editorial-review", "on-hold", "requires-source-verification"]
         .includes(row.publication_readiness);

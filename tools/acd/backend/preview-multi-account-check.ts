@@ -715,4 +715,24 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     await assert.rejects(employer.query("SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",
       [receipt, allowed, reviewerId, "f".repeat(64)]), { code: "42501" });
   });
+
+  await t.test("hosted operations use the existing reviewer binding and a restricted shadow worker", async () => {
+    await admin.query(await readFile(new URL("./preview-operations-access.sql", import.meta.url), "utf8"));
+    const inspect = (subject: string) => db.query("SELECT acd.preview_editorial_operations($1) AS dashboard", [subject]);
+    assert.equal((await inspect(legacyId)).rows[0].dashboard, null);
+    assert.equal((await inspect(reviewerId)).rows[0].dashboard.run, null);
+    assert.ok((await inspect(reviewerId)).rows[0].dashboard.employerIntake.awaitingSource > 0);
+    await assert.rejects(candidate.query("SELECT acd.preview_editorial_operations($1)", [reviewerId]), { code: "42501" });
+    await assert.rejects(db.query("SELECT * FROM acd.editorial_discoveries"), { code: "42501" });
+    const worker = await admin.connect();
+    try {
+      await worker.query("SET ROLE acd_preview_shadow_worker");
+      await worker.query("SELECT payload FROM acd.public_jobs LIMIT 1");
+      await worker.query("SELECT * FROM acd.editorial_state LIMIT 1");
+      await worker.query("SELECT acd.editorial_hash('{}')");
+      await assert.rejects(worker.query("SELECT * FROM acd.candidate_accounts"), { code: "42501" });
+      await assert.rejects(worker.query("UPDATE acd.active_snapshot SET snapshot_id=snapshot_id"), { code: "42501" });
+      await assert.rejects(worker.query("SELECT * FROM acd.employer_enquiries"), { code: "42501" });
+    } finally { worker.release(true); }
+  });
 });

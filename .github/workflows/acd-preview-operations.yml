@@ -1,0 +1,48 @@
+name: ACD protected operational shadow
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        type: choice
+        description: Run one bounded shadow phase
+        options: [collect, evening, morning]
+        required: true
+      day:
+        type: string
+        description: Zurich observation day for an evening or morning check
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acd2-hosted-shadow-preview
+  cancel-in-progress: false
+
+jobs:
+  shadow:
+    if: github.repository == 'Propex1/africa-career-desk' && (github.ref == 'refs/heads/acd2/work-ops-hosted-review' || github.ref == 'refs/heads/acd2/owner-review')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: acd-operations-preview
+    env:
+      ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+      ACD_OPS_PHASE: ${{ inputs.phase }}
+      ACD_OPS_DAY: ${{ inputs.day }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceeaaba8191bb27961b77b
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run the authorised isolated phase
+        run: |
+          set -euo pipefail
+          test -n "$ACD_OPS_DIRECT_DATABASE_URL"
+          case "$ACD_OPS_PHASE" in
+            collect) node --import tsx tools/acd/backend/hosted-shadow-cli.ts collect ;;
+            evening|morning) node --import tsx tools/acd/backend/hosted-shadow-cli.ts "$ACD_OPS_PHASE" "$ACD_OPS_DAY" ;;
+            *) exit 2 ;;
+          esac

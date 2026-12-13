@@ -58,13 +58,7 @@ async function connect(config: PreviewConfig) {
       || (config.multiMail && !identityState.rows[0].mail_ready)
       || candidateState.rows[0].role !== "acd_preview_candidate_login" || candidateState.rows[0].ready !== true
       || lockState.rows[0].role !== "acd_preview_lock_login") throw new Error("Preview identity or catalogue setup is incomplete");
-    let employerSubject: string | undefined;
-    if (config.employer?.reviewer.issuer === "acd-protected-preview-multi") {
-      await identity.query("SELECT pin_employer_reviewer($1)", [config.employer.reviewer.ownerEmail]);
-      const { rows: [binding] } = await identity.query<{ subject: string | null }>("SELECT subject FROM employer_reviewer_binding");
-      employerSubject = binding?.subject ?? undefined;
-    }
-    return { candidate, identity, employerSubject, auth: previewCandidateAuth({
+    return { candidate, identity, auth: previewCandidateAuth({
       ...config, authDatabase: identity, candidateDatabase: candidate, lockDatabase: lock, deferMail: after,
     }) };
   } catch (error) {
@@ -105,10 +99,18 @@ export async function withPreviewEmployerReviewer<T>(
 ) {
   const preview = await previewRequest(method);
   if (!preview?.sessionPresent || preview.config.employer?.reviewer.issuer !== "acd-protected-preview-multi") return null;
-  const { auth, employerSubject, identity } = await previewRuntime(preview.config);
-  if (!employerSubject) return null;
-  return auth.withIdentity(preview.requestHeaders, current => current?.issuer === "acd-protected-preview-multi"
-    && current.subject === employerSubject ? run(employerSubject, identity) : Promise.resolve(null));
+  const owner = preview.config.employer.reviewer.ownerEmail;
+  const { auth, identity } = await previewRuntime(preview.config);
+  return auth.withIdentity(preview.requestHeaders, async current => {
+    if (current?.issuer !== "acd-protected-preview-multi") return null;
+    const binding = () => identity.query<{ subject: string | null }>("SELECT subject FROM employer_reviewer_binding");
+    let subject = (await binding()).rows[0]?.subject;
+    if (!subject) {
+      await identity.query("SELECT pin_employer_reviewer($1)", [owner]);
+      subject = (await binding()).rows[0]?.subject;
+    }
+    return subject === current.subject ? run(subject, identity) : null;
+  });
 }
 
 function requestObject(body: string | undefined) {

@@ -1,0 +1,174 @@
+import { createHash } from "node:crypto";
+import type { Pool } from "pg";
+import type { Opportunity } from "../../../src/types/index.ts";
+import { collectSource } from "../collectors.ts";
+import { replayDiscoveryReport } from "../discovery-replay.ts";
+import { monitoringResult } from "../monitoring-result.ts";
+import { employers, sources } from "../registry.ts";
+import type { CollectedVacancy, Source } from "../types.ts";
+import { dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, type SourceCheck } from "./daily-shadow.ts";
+import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
+import { jsonHash } from "./revisions.ts";
+
+const dayInZurich = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
+const monitorIds = new Map([["acumen-greenhouse", "acumen-greenhouse-pilot"], ["crossboundary-jazzhr", "crossboundary-jazzhr"],
+  ["partech-workable", "partech-workable"]]);
+const greenhouseId = "acumen-greenhouse-pilot";
+const batchLimit = 3;
+const registry = { employers, sources };
+
+type CatalogueRecord = Pick<Opportunity, "id" | "applyUrl" | "sourceUrl">;
+const observedText = (item: CollectedVacancy) => [item.title, item.location, item.description].filter(Boolean).join("\n\n");
+const contentHash = (item: CollectedVacancy) => createHash("sha256").update(observedText(item)).digest("hex");
+
+function boundedVacancies(vacancies: CollectedVacancy[]) {
+  return [...vacancies].sort((a, b) => a.sourceKey.localeCompare(b.sourceKey)).slice(0, batchLimit);
+}
+
+function handoff(source: Source, checkedAt: string, runId: string, vacancies: CollectedVacancy[],
+  result: SourceCheck["result"]): SourceCheck {
+  return { sourceId: source.id, result, vacancies: vacancies.map(vacancy => ({ vacancy,
+    captureKey: jsonHash([runId, source.id, vacancy.sourceKey, checkedAt]), previousRevisionId: null,
+    investmentLegalReview: false, evidence: { summary: vacancy.title, aboutRole: "", responsibilities: [], requirements: [] },
+  })) };
+}
+
+/** Import today's trusted monitor output without upgrading any listing to verified Apply evidence. */
+export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], now: Date) {
+  const replay = replayDiscoveryReport(raw);
+  const observed = new Date(replay.completedAt);
+  const age = now.getTime() - observed.getTime();
+  if (age < 0 || age >= 12 * 60 * 60 * 1000) throw new Error("Use a completed monitor report less than 12 hours old");
+  const day = dayInZurich.format(observed);
+  const checks = replay.results.flatMap(entry => {
+    const source = sources.find(item => item.id === monitorIds.get(entry.source.id));
+    if (!source) return [];
+    if (source.employerId !== entry.source.employerId || source.url !== entry.source.url || source.type !== "official_ats") {
+      throw new Error("The monitor route differs from the registered source");
+    }
+    const limit = boundedVacancies(entry.vacancies);
+    const truncated = limit.length !== entry.vacancies.length;
+    const vacancies = limit.map(vacancy => ({ ...vacancy, sourceId: source.id }));
+    const result = monitoringResult(replay.runId, source, entry.monitoringResult.checkedAt, { ...entry, vacancies,
+      result: truncated ? "partially_successful" : entry.result,
+      failureReason: [entry.failureReason, truncated ? `Bounded sample of ${limit.length} from ${entry.vacancies.length} retained records.` : null]
+        .filter(Boolean).join(" ") || undefined,
+    }, catalogue);
+    return [handoff(source, entry.monitoringResult.checkedAt, replay.runId, vacancies, result)];
+  });
+  if (!checks.length) throw new Error("The monitor report has no independently registered pilot source");
+  return { day, checks };
+}
+
+type GreenhouseResult = { outcome: "verified" | "unknown" | "conflicting" | "failed"; reason: string; at: string };
+
+/** Check the exact registered Greenhouse detail and its public form schema without submitting anything. */
+export async function verifyGreenhousePosting(vacancy: CollectedVacancy, request: typeof fetch = fetch): Promise<GreenhouseResult> {
+  const result = (outcome: GreenhouseResult["outcome"], reason: string) => ({ outcome, reason, at: new Date().toISOString() });
+  const id = vacancy.requisitionId;
+  if (vacancy.sourceId !== greenhouseId || !id || !/^\d{4,15}$/.test(id) || !vacancy.description?.trim()) {
+    return result("unknown", "No exact registered Greenhouse requisition and current description");
+  }
+  const expected = `https://job-boards.greenhouse.io/acumen/jobs/${id}`;
+  if (vacancy.sourceUrl !== expected || vacancy.applyUrl !== expected) {
+    return result("unknown", "Posting or Apply links differ from the canonical registered requisition");
+  }
+  try {
+    const response = await request(`https://boards-api.greenhouse.io/v1/boards/acumen/jobs/${id}?questions=true`, {
+      redirect: "error", headers: { accept: "application/json" }, signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return result("failed", `Exact ATS detail returned HTTP ${response.status}`);
+    const detail: { id?: unknown; absolute_url?: unknown; title?: unknown; content?: unknown; location?: { name?: unknown }; questions?: unknown } =
+      await response.json();
+    if (String(detail.id) !== id || detail.absolute_url !== expected || detail.title !== vacancy.title
+      || detail.content !== vacancy.description || detail.location?.name !== vacancy.location) {
+      return result("conflicting", "Exact title, detail URL, location or source description changed");
+    }
+    const requiredNames = new Set<string>();
+    if (Array.isArray(detail.questions)) for (const question of detail.questions) {
+      if (question?.required !== true || !Array.isArray(question.fields)) continue;
+      for (const field of question.fields) if (typeof field?.name === "string") requiredNames.add(field.name);
+    }
+    if (!["first_name", "last_name", "email"].every(name => requiredNames.has(name))) {
+      return result("unknown", "The ATS did not expose the required form fields for this requisition");
+    }
+    return result("verified", "Exact official detail and its public ATS form schema matched");
+  } catch {
+    return result("failed", "Exact ATS check was inaccessible or malformed");
+  }
+}
+
+export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {
+  const source = sources.find(item => item.id === greenhouseId);
+  if (!source || source.url !== "https://boards-api.greenhouse.io/v1/boards/acumen/jobs?content=true") {
+    throw new Error("The pilot Greenhouse board is no longer registered at the expected endpoint");
+  }
+  const collection = await collectSource({ ...source, accessMethod: "http_json" });
+  if (!collection.vacancies.length && !["successful", "no_vacancies_found"].includes(collection.result)) {
+    throw new Error(`Pilot list collection returned ${collection.result}; the Zurich day remains open for another attempt`);
+  }
+  const vacancies = boundedVacancies(collection.vacancies).map(item => ({ ...item, requisitionId: item.sourceKey }));
+  const checks = await Promise.all(vacancies.map(async vacancy => ({ vacancy, proof: await verifyGreenhousePosting(vacancy) })));
+  const checkedAt = new Date().toISOString();
+  const issues = checks.filter(item => item.proof.outcome !== "verified").map(item => item.proof.reason);
+  if (vacancies.length < collection.vacancies.length) issues.push(`Bounded sample of ${vacancies.length} from ${collection.vacancies.length}.`);
+  const runId = `operational-greenhouse-${checkedAt}`;
+  const result = monitoringResult(runId, source, checkedAt, { ...collection, vacancies,
+    result: vacancies.length && issues.length ? "partially_successful" : collection.result,
+    failureReason: [collection.failureReason, ...new Set(issues)].filter(Boolean).join(" ") || undefined,
+  }, catalogue);
+  const out = handoff(source, checkedAt, runId, vacancies, result);
+  out.sourceReviews = checks.flatMap(({ vacancy, proof }) => proof.outcome === "verified" ? [{
+    sourceVacancyKey: vacancy.sourceKey, contentHash: contentHash(vacancy), sourceUrl: vacancy.sourceUrl, checkedAt: proof.at,
+    identity: "confirmed", availability: "active", verifiedApplyUrl: vacancy.applyUrl!,
+  }] : []);
+  return { day: dayInZurich.format(new Date(checkedAt)), checks: [out] };
+}
+
+export async function runHostedShadow(storage: Pool, batch: { day: string; checks: SourceCheck[] }, now = new Date()) {
+  for (const check of batch.checks) for (const item of check.vacancies) {
+    const { rows: [prior] } = await storage.query<{ revision: string | null }>(`
+      SELECT CASE WHEN r.id IS NULL THEN d.current_revision ELSE r.previous_revision END AS revision
+      FROM acd.editorial_discoveries d LEFT JOIN acd.editorial_discovery_revisions r ON r.discovery_id=d.id AND r.capture_key=$3
+      WHERE d.source_id=$1 AND d.source_key=$2`, [check.sourceId, item.vacancy.sourceKey, item.captureKey]);
+    item.previousRevisionId = prior?.revision ?? null;
+  }
+  const policy = await loadShadowEditorialPolicy();
+  const state = await runDailyShadow(storage, { ...batch, registry, policy, now });
+  return { state, report: await dailyShadowReport(storage, batch.day, now) };
+}
+
+export async function recheckHostedGreenhouse(storage: Pool, day: string) {
+  const now = new Date();
+  const nextDay = new Date(Date.parse(day + "T00:00:00Z") + 86_400_000).toISOString().slice(0, 10);
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).format(now);
+  if (dayInZurich.format(now) !== nextDay || Number(hour) < 7 || Number(hour) >= 18) {
+    throw new Error("Run the morning check from 07:00 to 18:00 Zurich time on the next day");
+  }
+  const report = await dailyShadowReport(storage, day, now);
+  const targets = report.morningCheckTargets.filter(target => target.sourceId === greenhouseId).slice(0, batchLimit);
+  const outcomes: Record<string, number> = {};
+  for (const target of targets) {
+    const { sourceUrl, applyUrl, ...binding } = target;
+    const { rows: [row] } = await storage.query<{ title: string; location: string | null; description: string | null; deadline: string | null }>(`
+      SELECT payload#>>'{classificationInput,title}' AS title,payload->>'locationDisplay' AS location,
+        payload#>>'{provenance,description}' AS description,payload#>>'{provenance,officialDeadline}' AS deadline
+      FROM acd.editorial_discovery_revisions WHERE id=$1`, [target.revisionId]);
+    if (!row) throw new Error("The verification target no longer exists");
+    const vacancy = { title: row.title, location: row.location ?? undefined, description: row.description ?? undefined,
+      sourceId: binding.sourceId, requisitionId: binding.requisitionId, sourceUrl, applyUrl: applyUrl ?? undefined } as CollectedVacancy;
+    const proof = await verifyGreenhousePosting(vacancy);
+    // The Greenhouse public posting endpoint does not attest a closing date.
+    const verified = proof.outcome === "verified" && !row.deadline;
+    const outcome = verified ? "verified" : proof.outcome === "verified" ? "unknown" : proof.outcome;
+    const saved = await recordDailyShadowMorningCheck(storage, { ...binding, day, outcome, checkedAt: proof.at,
+      reason: row.deadline && proof.outcome === "verified" ? "The public ATS detail did not independently confirm the stored deadline" : proof.reason,
+      checkKey: jsonHash([binding.caseId, binding.recordRevision, proof.at]),
+      ...(verified && { verification: { sourceCheckedAt: proof.at, applyCheckedAt: proof.at, sourceUrl,
+        applyUrl: applyUrl!, requisitionId: binding.requisitionId, contentHash: contentHash(vacancy), deadline: null } }),
+    }, registry);
+    outcomes[saved.outcome] = (outcomes[saved.outcome] ?? 0) + 1;
+  }
+  return { checked: targets.length, heldForOtherSources: report.morningCheckTargets.length - targets.length, outcomes,
+    proposedMorningBatch: (await dailyShadowReport(storage, day)).proposedMorningBatch.length };
+}
