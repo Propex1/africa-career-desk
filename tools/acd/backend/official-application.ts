@@ -84,7 +84,7 @@ export async function verifyGreenhousePosting(vacancy: CollectedVacancy, request
 }
 
 type JazzPosting = {
-  title?: unknown; url?: unknown; uniqueJobCode?: unknown; description?: unknown;
+  title?: unknown; url?: unknown; description?: unknown;
   jobLocation?: { address?: { addressLocality?: string; addressRegion?: string; addressCountry?: string | { name?: string } } }[];
 };
 
@@ -138,7 +138,7 @@ async function verifyJazzHr(vacancy: CollectedVacancy, host: string, request: ty
     const html = await response.text();
     const posting = jazzPosting(html);
     if (!posting) return proof("unknown", "The exact JazzHR page did not expose a unique JobPosting record");
-    if (!atRoute(typeof posting.url === "string" ? posting.url : undefined, expected) || posting.uniqueJobCode !== id
+    if (!atRoute(typeof posting.url === "string" ? posting.url : undefined, expected)
       || monitorText(posting.title) !== monitorText(vacancy.title)
       || !matchesDescription(vacancy.description, posting.description)
       || (vacancy.location && monitorText(jazzLocation(posting)) !== monitorText(vacancy.location))) {

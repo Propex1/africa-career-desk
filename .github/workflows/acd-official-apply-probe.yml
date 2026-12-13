@@ -8,6 +8,19 @@ jobs:
   official-sources:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_DB: acd_phase1
+          POSTGRES_PASSWORD: acd-ci-local
+        ports:
+          - '127.0.0.1::5432'
+        options: >-
+          --health-cmd "pg_isready -h localhost -U postgres -d acd_phase1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -22,3 +35,8 @@ jobs:
           export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
           export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
           node --import tsx .github/workflows/acd-official-apply-live.mjs
+      - name: Test the existing editorial intake on disposable PostgreSQL
+        if: always()
+        run: npm run acd:backend:test
+        env:
+          ACD_PHASE1_DATABASE_URL: postgresql://postgres:acd-ci-local@127.0.0.1:${{ job.services.postgres.ports[5432] }}/acd_phase1

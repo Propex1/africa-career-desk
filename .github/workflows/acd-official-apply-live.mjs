@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { monitoredShadowBatch, verifyMonitoredShadowBatch } from '../../tools/acd/backend/hosted-shadow.ts';
 import { openWorkableFormBrowser } from '../../tools/acd/backend/workable-form-browser.ts';
 import { sources } from '../../tools/acd/registry.ts';
@@ -62,6 +63,23 @@ for (const [id, rows] of sets) {
 }
 const raw=JSON.stringify({schemaVersion:1,startedAt:now,completedAt:now,sources:monitorSources,candidates});
 const batch=monitoredShadowBatch(raw,[],new Date());
+const { chromium: browserFactory } = createRequire(import.meta.url)(process.env.ACD_LOCAL_PLAYWRIGHT);
+const browser = await browserFactory.launch({executablePath:process.env.ACD_VERIFY_CHROMIUM,headless:true});
+try {
+  for (const [sourceId, rows] of sets.filter(([id])=>id.includes('workable'))) {
+    const row = rows[0];
+    const page = await browser.newPage();
+    const assets = new Set();
+    page.on("request", r=>assets.add(new URL(r.url()).hostname));
+    await page.goto(row.applicationUrl, {waitUntil:'domcontentloaded'});
+    await page.locator('form input[type=email]').first().waitFor({timeout:6500}).catch(()=>{});
+    const headings=(await page.getByRole('heading').allTextContents()).filter(Boolean);
+    console.log(JSON.stringify({browser:sourceId, assetHosts:[...assets].sort(), headingCount:headings.length,
+      headingMatch:headings.some(h=>norm(h)===norm(row.title)), documentTitleMatch:(await page.title()).includes(row.title),
+      hasEmail:await page.locator('form input[type=email]').count(), files:await page.locator('form input[type=file]').count()}));
+    await page.close();
+  }
+} finally {await browser.close();}
 const chromium=await openWorkableFormBrowser(process.env.ACD_VERIFY_CHROMIUM);
 try {
   const result=await verifyMonitoredShadowBatch(batch,[],{readWorkableForm:chromium.read});
@@ -107,7 +125,9 @@ for (const [id, link] of [
     if(detail && (detail.origin===new URL(link).origin||detail.origin==='https://jobs.smartrecruiters.com')){
       const r=await fetch(detail,{signal:AbortSignal.timeout(8000),redirect:'manual'});
       const page=await r.text();
-      console.log(JSON.stringify({source:id,detail:r.status,staticCandidateForm:/<input\b[^>]*type=["']email["']/i.test(page)&&/<input\b[^>]*type=["']file["']/i.test(page)}));
+      const forms=[...page.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)];
+      const headingTags=[...page.matchAll(/<(h1|title)\b[^>]*>([\s\S]*?)<\/\1>/gi)];
+      console.log(JSON.stringify({source:id,detail:r.status,forms:forms.map(([,attrs,body])=>({explicitAction:/action=/i.test(attrs),email:/type=["']email/i.test(body),file:/type=["']file/i.test(body)})),headingTags:headingTags.map(([,tag])=>tag),staticCandidateForm:/<input\b[^>]*type=["']email["']/i.test(page)&&/<input\b[^>]*type=["']file["']/i.test(page)}));
     }
   } catch {console.log(JSON.stringify({source:id,detail:'request_or_parse_failed'}));}
 }
