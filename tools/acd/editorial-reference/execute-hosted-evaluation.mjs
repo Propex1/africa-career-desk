@@ -4,11 +4,26 @@ import { digest } from "./evaluate-holdout-v11.mjs";
 import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
 import { runModelEvaluation } from "./model-evaluation-v1.mjs";
 
+const safeValidationCodes = new Set([
+  "citation-mismatch", "identity-or-revision-mismatch", "invalid-citation-list", "invalid-enum",
+  "invalid-evidence-id-list", "invalid-output-text", "invalid-proposal-metadata", "invalid-provenance",
+  "invalid-reason", "invalid-taxonomy-pair", "invalid-uncertainty", "missing-location-evidence-id",
+  "outside-scope-with-mapping", "unexpected-fields", "unknown-evidence-id",
+]);
+
+function validationCode(error) {
+  if (error === undefined) return "invalid-output-text";
+  if (safeValidationCodes.has(error)) return error;
+  if (error === "Model did not return valid JSON") return "invalid-json";
+  return "unspecified-validation-failure";
+}
+
 /** Use the existing preview reader and bound proposal producer. Approval is for the exact current manifest. */
 export async function executeHostedEditorialEvaluation(batch, {
   approvalDigest, approvedNanoUsd, storage, producer, apiKey, fetchImpl, journal, continueHeld = false,
+  profile = calibrationReviewDecoder,
 }) {
-  const plan = buildHostedEditorialPlan(batch);
+  const plan = buildHostedEditorialPlan(batch, profile);
   if (plan.manifest.status !== "requires-explicit-approval" || approvalDigest !== plan.manifest.approvalDigest ||
       !Number.isSafeInteger(approvedNanoUsd) || approvedNanoUsd <= 0 || approvedNanoUsd !== plan.manifest.maxSpendNanoUsd) {
     throw new Error("Exact owner approval of the current manifest and its maximum reservation is required");
@@ -29,7 +44,7 @@ export async function executeHostedEditorialEvaluation(batch, {
       row.set_revision !== binding.proposalSetRevision || !applyMatches;
   })) throw new Error("Hosted cases changed after approval; prepare a new manifest");
 
-  const adapter = agentAAdapter(calibrationReviewDecoder, plan.config.maxOutputTokens);
+  const adapter = agentAAdapter(profile, plan.config.maxOutputTokens);
   const { rows: admitted } = await producer.query(`SELECT subject.case_id,
     acd.preview_editorial_evaluation_request('input',$1,subject.case_id,NULL,NULL,NULL) AS packet
     FROM unnest($2::text[]) AS subject(case_id)`, [approvalDigest, plan.cases.map(item => item.binding.id)]);
@@ -45,6 +60,7 @@ export async function executeHostedEditorialEvaluation(batch, {
   for (const item of plan.cases) {
     const { binding } = item;
     let meteredCaseFailure;
+    let responseValidated = false;
     try {
       const result = await classifyApprovedPreviewCase(producer, approvalDigest, binding.id, {
         prepare(input) {
@@ -64,32 +80,43 @@ export async function executeHostedEditorialEvaluation(batch, {
           manifest: { ...plan.manifest, maxSpendNanoUsd: item.reserveNanoUsd } }, {
           apiKey, fetchImpl, journal,
           decodeProposal(packet, response, provenance) {
-            const checked = calibrationReviewDecoder.decodePhase3Proposal(packet, response, provenance);
+            const checked = profile.decodePhase3Proposal(packet, response, provenance);
             if (checked.outcome === "validated") wire = response;
-            return { outcome: checked.outcome };
+            return checked.outcome === "invalid-output"
+              ? { outcome: checked.outcome, validationError: validationCode(checked.validationError) }
+              : { outcome: checked.outcome };
           },
         });
         const attempt = singleCase.cases[0];
         if (attempt?.outcome !== "validated" || !wire) {
           const failure = new Error("Provider response or usage failed the bounded evaluation checks");
           if (attempt?.accounting && ["invalid-output", "incomplete", "refused"].includes(attempt.outcome)) {
-            meteredCaseFailure = { error: failure, outcome: attempt.outcome };
+            meteredCaseFailure = { error: failure, outcome: attempt.outcome,
+              ...(attempt.outcome === "invalid-output" ? { validationCode: validationCode(attempt.validationError) } : {}) };
           }
           throw failure;
         }
+        responseValidated = true;
         return wire;
       });
-      outcomes.push({ id: binding.id, ...result });
+      outcomes.push({ id: binding.id, ...result,
+        ...(result.status === "held" && responseValidated ? { reason: "proposal-submit-held" } : {}) });
       if (continueHeld && result.status === "held") continue;
       if (result.status !== "stored" && result.status !== "reused") break;
     } catch (error) {
       // The database claim remains held if a provider attempt was ambiguous. A
       // new execution cannot silently resend it.
-      if (continueHeld && meteredCaseFailure?.error === error) {
-        outcomes.push({ id: binding.id, status: "held", reason: meteredCaseFailure.outcome });
-        continue;
+      if (meteredCaseFailure?.error === error) {
+        const { outcome, validationCode: code } = meteredCaseFailure;
+        const held = { id: binding.id, status: "held", reason: outcome, ...(code ? { validationCode: code } : {}) };
+        outcomes.push(held);
+        await journal({ event: "hosted-case-hold", requestDigest: item.requestDigest, ...held });
+        if (continueHeld) continue;
+      } else {
+        const held = { id: binding.id, status: "held", reason: responseValidated ? "proposal-submit-failed" : "execution-held" };
+        outcomes.push(held);
+        await journal({ event: "hosted-case-hold", requestDigest: item.requestDigest, ...held });
       }
-      outcomes.push({ id: binding.id, status: "held" });
       break;
     }
   }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentAAdapter } from "../backend/classification-integration.ts";
 import * as baseline from "./classification-pilot-v3.ts";
-import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT } from "./classification-calibration-review.ts";
+import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT, liveAuditReviewDecoder } from "./classification-calibration-review.ts";
 import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
 import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { runModelEvaluation } from "./model-evaluation-v1.mjs";
@@ -93,10 +93,12 @@ test("continuation skips previously held claims, isolates a metered invalid case
     input_hash: batch.inputHash, state: "complete", apply_url: row.verifiedApplyUrl }));
   const charged = [];
   const attempted = [];
+  const journaledHolds = [];
   const result = await executeHostedEditorialEvaluation(batch, {
     approvalDigest: plan.manifest.approvalDigest, approvedNanoUsd: plan.manifest.maxSpendNanoUsd, continueHeld: true,
     apiKey: "mock-credential", journal: async event => {
       if (event.event === "attempt-start") attempted.push(event.id);
+      if (event.event === "hosted-case-hold") journaledHolds.push(event);
     },
     storage: { query: async () => ({ rows }) },
     producer: { query: async (query, args) => {
@@ -119,6 +121,72 @@ test("continuation skips previously held claims, isolates a metered invalid case
   assert.deepEqual(charged, [invalid.binding.id, valid.binding.id, stopped.binding.id]);
   assert.deepEqual(result.outcomes.map(row => row.status), ["held", "held", "stored", "held"]);
   assert.equal(result.outcomes[1].reason, "invalid-output");
+  assert.equal(result.outcomes[1].validationCode, "identity-or-revision-mismatch");
+  assert.equal(journaledHolds[0].requestDigest, invalid.requestDigest);
+  assert.equal(journaledHolds[0].validationCode, "identity-or-revision-mismatch");
+  assert.deepEqual(Object.keys(journaledHolds[0]).sort(), ["event", "id", "reason", "requestDigest", "status", "validationCode"]);
+});
+
+test("role-bound African geography repairs the location evidence form while retaining exact citations", () => {
+  const adapter = agentAAdapter(liveAuditReviewDecoder, 4096);
+  const provenance = { model: baseline.PHASE3_MODEL, createdAt: "2026-12-13T13:00:00Z" };
+  const [row] = fixture().cases;
+  for (const context of ["This role is based in Senegal (regional travel is expected).",
+    "We are recruiting an associate to join the West Africa Advisory team."]) {
+    row.input.excerpts = {};
+    row.input.evidence.aboutRole = context;
+    row.input.evidence.responsibilities = ["Model borrower cash flows to support external financing mandates."];
+    const { request } = adapter.prepare(row.input);
+    const wire = exclusion(request.packet, ["no-precise-subcategory"]);
+    wire.geography.evidenceIds = ["aboutRole"];
+    wire.eligibility = { ...wire.eligibility, decision: "in-scope", financialWork: "substantive-support" };
+    assert.equal(calibrationReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance).validationError,
+      "missing-location-evidence-id");
+    const candidate = liveAuditReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance);
+    assert.equal(candidate.proposal.scopeRecommendation, "in-scope");
+    assert.deepEqual(candidate.citations.geography, [{ ref: "aboutRole", quote: context }]);
+    assert.deepEqual(candidate.modelOutput, wire);
+  }
+  for (const context of ["Our firm has offices in Senegal.", "This role is based in Paris and supports Senegal occasionally.",
+    "The role is not based in Senegal."]) {
+    row.input.evidence.aboutRole = context;
+    const { request } = adapter.prepare(row.input);
+    const wire = exclusion(request.packet);
+    wire.geography.evidenceIds = ["aboutRole"];
+    assert.equal(liveAuditReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance).validationError,
+      "missing-location-evidence-id");
+  }
+});
+
+test("mapping-only uncertainty permits evidenced eligibility and keeps material holds", () => {
+  const [row] = fixture().cases;
+  row.input.evidence.responsibilities = ["Stress-test borrower exposures and recommend limits to credit committee."];
+  const { request } = agentAAdapter(liveAuditReviewDecoder, 4096).prepare(row.input);
+  const provenance = { model: baseline.PHASE3_MODEL, createdAt: "2026-12-13T13:00:00Z" };
+  const wire = exclusion(request.packet, ["no-precise-subcategory"]);
+  wire.eligibility = { ...wire.eligibility, decision: "needs-review", financialWork: "direct-finance", reason: "Owns credit risk analysis." };
+  const decoder = liveAuditReviewDecoder.decodePhase3Proposal;
+  const candidate = decoder(request.packet, wire, provenance);
+  assert.equal(candidate.proposal.scopeRecommendation, "in-scope");
+  assert.equal(candidate.proposal.result.kind, "unresolved");
+  assert.equal(candidate.publicationReadiness.decision, "not-ready");
+  assert.equal(calibrationReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance).proposal.scopeRecommendation, "needs-review");
+  assert.equal(decoder({ ...request.packet, investmentLegalReview: true }, wire, provenance).proposal.scopeRecommendation, "needs-review");
+  assert.equal(decoder(request.packet, { ...wire, uncertainty: ["no-precise-subcategory", "source-conflict"] }, provenance).proposal.scopeRecommendation, "needs-review");
+  const missingAfrica = { ...wire, geography: { ...wire.geography, finding: "unclear", evidenceIds: [] } };
+  assert.equal(decoder(request.packet, missingAfrica, provenance).proposal.scopeRecommendation, "needs-review");
+});
+
+test("the audit profile compiles a different approval and the default preserves the original profile", () => {
+  const batch = fixture();
+  const original = buildHostedEditorialPlan(batch);
+  assert.deepEqual(original, buildHostedEditorialPlan(batch, calibrationReviewDecoder));
+  const candidate = buildHostedEditorialPlan(batch, liveAuditReviewDecoder);
+  assert.equal(original.manifest.prompt, "acd-classification/3.2.0-review");
+  assert.equal(candidate.manifest.prompt, "acd-classification/3.3.0-review");
+  assert.notEqual(candidate.manifest.approvalDigest, original.manifest.approvalDigest);
+  assert.notEqual(candidate.cases[0].binding.inferenceKey, original.cases[0].binding.inferenceKey);
+  assert.match(candidate.cases[0].serialized, /affirmative non-African-only remit/);
 });
 
 test("review profile holds an exclusion when the model flags missing decision-bearing duties", () => {

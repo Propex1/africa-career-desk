@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 import {
   decodePhase3Proposal, makePhase3Body, phase3InferenceKey, PHASE3_MODEL, PHASE3_PROMPT,
 } from "./classification-pilot-v3.ts";
+import { africaRelevance, normalizeEvidence } from "./framework-v11.ts";
 
 export const CALIBRATION_REVIEW_PROMPT = "acd-classification/3.2.0-review";
 export const CALIBRATION_REVIEW_VALIDATOR = "acd-proposal-validation/3.2.0-review";
+const followupPrompt = "acd-classification/3.3.0-review";
+const followupValidator = "acd-proposal-validation/3.3.0-review";
 
 const decisionGuidance = `
 For a mixed role, first identify the decision that uses the work, the concrete deliverable, and who performs it. Separate the vacancy's own duties from qualifications, the employer's mandate, and other teams' duties. A junior analyst producing investment committee analysis or running financing models can qualify. Tracking budgets, grant spending or portfolio KPIs alone does not establish specialist finance. Absence of decision-bearing duties is a reason to review, even when administrative duties are available. An exclusion requires affirmative evidence about the primary duties or an explicitly non-African-only mandate.
@@ -16,6 +19,13 @@ Read across the retained duties before deciding a mixed sales or coverage role. 
 Distinguish the thing being managed and the use of its numbers. Logistics account portfolios, digital product portfolios, customer adoption, tender costing, and product revenue or margin tracking establish commercial or operational work when they drive sales, delivery or product performance. For strategic finance or FP&A, look for responsibility for financial forecasts, scenarios or investment appraisals that drive material funding, capital or operating resource decisions. A formal credit recommendation, covenant review or stress test used in a credit or capital decision can support Risk & Underwriting. Applying standard customer onboarding checks or coordinating another team's credit work does not establish that mandate. Keep an evidenced finance remit unresolved if the registry has no precise child for its breadth.
 
 Select the duty IDs that establish the decisive work product. Use missing-duties when the retained duties cannot support a definite decision. In that case return needs-review, even if an incidental duty can be cited.`;
+
+const followupGuidance = `
+For this profile, apply these scope decisions before mapping. Assess both the role's finance work and its African location or mandate. Either a clearly unrelated primary remit or an affirmative non-African-only remit is independently sufficient for an exclusion. Do not require an African finding to exclude a clear non-finance role. Set missing-duties only when primary work cannot be determined from the retained evidence. Duties that establish scheduling, events, HR systems and workforce budgets, general consulting delivery or corporate secretariat administration can affirmatively establish a non-finance primary remit. Finance-adjacent vocabulary or the absence of specialist duties is not by itself an evidence gap. Keep review if the supplied material is genuinely fragmentary or leaves a material competing finance mandate.
+
+Use african-location with a country or locationDisplay evidence ID. When an explicit job base or team assignment appears only in aboutRole or a duty, use african-mandate with that exact evidence ID. A title, employer footprint, travel, or candidate preferences alone never establish the role's geography. A role assigned to a fund expressly dedicated to investments in a named non-African market can be outside scope on that mandate, even without the word only. An international role with documented work on African investments can qualify.
+
+If both scope tests are met, return in-scope even if the mapping is unresolved. Choose the closest approved area, child and function supported by the dominant evidenced work. If two children are supported, prefer the more representative child and explain the distinction. Use no-precise-subcategory only when a valid tuple cannot be supported. Corporate finance directors who lead a finance function and own allocation map to Finance Leadership within FP&A & Finance Leadership. Product heads with their own operating P&L and workforce budget owners do not thereby perform specialist finance. Development project capital mobilisation and blended finance advisory fit Advisory & Capital Mobilisation when the work is funding development mandates. Use Capital Markets for evidenced issuance, placement or comparable market execution, not a team title alone. Origination or structuring for external clients is distinct from principal investing. Portfolio governance can qualify when the role materially appraises, executes or protects investments through the stated work product. Meeting calendars, filings and coordination with counsel alone are general governance. Preserve mandatory Investment Legal, material evidence conflicts and consequential unresolved primary remit for review.`;
 
 const financingExecution = /\b(?:structur(?:e|es|ing)|underwrit(?:e|es|ing)|negotiat(?:e|es|ing)|execut(?:e|es|ing))\b[^.!?;]{0,65}\b(?:structured financings?|credit facilit(?:y|ies)|(?:debt|loan) syndications?|financing (?:deals?|transactions?))\b/i;
 const clientOrigination = /\b(?:originat(?:e|es|ing)|sourc(?:e|es|ing))\b[^.!?;]{0,100}\b(?:flow business|client financing|deals?|transactions?|business opportunities)\b/i;
@@ -50,8 +60,48 @@ function reviewInferenceKey(...args: Parameters<typeof phase3InferenceKey>) {
   })).digest("hex");
 }
 
-function decodeReviewProposal(...args: Parameters<typeof decodePhase3Proposal>) {
-  const result = decodePhase3Proposal(...args);
+type ReviewArgs = Parameters<typeof decodePhase3Proposal>;
+const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+
+function roleShowsAfricanAssignment({ ref, quote }: { ref: string; quote: string }) {
+  if (ref !== "aboutRole" && !ref.startsWith("duty:")) return false;
+  const text = normalizeEvidence(quote);
+  const assignedTeam = /\b(?:join|be assigned to) (?:the |our )?(?:(?:west|east|north|central|southern|sub-saharan) )?africa(?:n)?(?: [a-z-]+){0,3} (?:team|practice)\b/;
+  if (assignedTeam.test(text) && !/\b(?:not|no|never|outside|except)\b/.test(text)) return true;
+  const based = text.match(/\b(?:(?:this|the) (?:role|position) (?:is|will be)|you will be) (?:based|located) in ([a-z' -]+)(?:[.,;(]|$)/);
+  const location = based?.[1].trim();
+  return !!location && !/\b(?:and|or|excluding|outside|serving|with|supporting|for|except)\b/.test(location) &&
+    africaRelevance({ id: "", company: "", summary: "", aboutRole: "", sourceUrl: "", requirements: [],
+      locationDisplay: location, responsibilities: [] }) === "evidenced";
+}
+
+function validateFollowup([request, raw, provenance]: ReviewArgs) {
+  let result = decodePhase3Proposal(request, raw, provenance);
+  if (!record(raw)) return result;
+  let wire = raw;
+  const geography = raw.geography;
+  // The legacy validator can resolve role evidence through its mandate path.
+  // Accept that same citation only when it expressly locates or assigns the role.
+  if (result.outcome === "invalid-output" && result.validationError === "missing-location-evidence-id" && record(geography)) {
+    const amended = { ...raw, geography: { ...geography, finding: "african-mandate" } };
+    const validated = decodePhase3Proposal(request, amended, provenance);
+    if (validated.outcome !== "validated" || !validated.citations.geography.some(roleShowsAfricanAssignment)) return result;
+    wire = amended;
+    result = validated;
+  }
+  const eligibility = raw.eligibility;
+  const uncertainty = raw.uncertainty;
+  const mappingOnly = result.outcome === "validated" && record(eligibility) && eligibility.decision === "needs-review" &&
+    record(raw.classification) && raw.classification.kind === "unresolved" &&
+    Array.isArray(uncertainty) && uncertainty.length === 1 && uncertainty[0] === "no-precise-subcategory";
+  if (mappingOnly) {
+    const supported = decodePhase3Proposal(request, { ...wire, eligibility: { ...eligibility, decision: "in-scope" } }, provenance);
+    if (supported.outcome === "validated" && supported.proposal.scopeRecommendation === "in-scope") result = supported;
+  }
+  return result.outcome === "validated" ? { ...result, modelOutput: raw } : result;
+}
+
+function finishReview(result: ReturnType<typeof decodePhase3Proposal>, args: ReviewArgs, promptVersion: string) {
   if (result.outcome !== "validated") return result;
 
   // Some retained duties can be real yet insufficient to exclude the vacancy.
@@ -77,7 +127,7 @@ function decodeReviewProposal(...args: Parameters<typeof decodePhase3Proposal>) 
       scopeReason: restoredMissingDuties ? "The retained duties do not establish the primary work well enough to exclude this vacancy."
         : conflictingDuty ? `Retained duty ${conflictingDuty} signals possible financing or institutional markets work. Confirm the primary mandate before excluding this vacancy.`
         : result.proposal.scopeReason,
-      producer: { ...result.proposal.producer, promptVersion: CALIBRATION_REVIEW_PROMPT },
+      producer: { ...result.proposal.producer, promptVersion },
     },
   };
 }
@@ -85,7 +135,33 @@ function decodeReviewProposal(...args: Parameters<typeof decodePhase3Proposal>) 
 /** Opt in through the existing Agent A adapter for a bounded shadow evaluation. */
 export const calibrationReviewDecoder = {
   PHASE3_MODEL,
+  promptVersion: CALIBRATION_REVIEW_PROMPT,
+  validatorVersion: CALIBRATION_REVIEW_VALIDATOR,
   makePhase3Body: makeReviewBody,
   phase3InferenceKey: reviewInferenceKey,
-  decodePhase3Proposal: decodeReviewProposal,
+  decodePhase3Proposal: (...args: ReviewArgs) => finishReview(decodePhase3Proposal(...args), args, CALIBRATION_REVIEW_PROMPT),
+};
+
+function makeFollowupBody(...args: Parameters<typeof makePhase3Body>) {
+  const review = makeReviewBody(...args);
+  const content = review.input[0].content.replace(CALIBRATION_REVIEW_PROMPT, followupPrompt)
+    .replace("Absence of decision-bearing duties is a reason to review, even when administrative duties are available. ", "")
+    .replace("If eligibility is supported and the uncertainty is only the exact subcategory, use no-precise-subcategory and leave the mapping unresolved. ", "");
+  return { ...review, input: [
+    { ...review.input[0], content: content + followupGuidance },
+    review.input[1],
+  ] };
+}
+
+/** Separate candidate manifest. The first live evaluation still uses the calibrated 3.2 profile. */
+export const liveAuditReviewDecoder = {
+  PHASE3_MODEL,
+  promptVersion: followupPrompt,
+  validatorVersion: followupValidator,
+  makePhase3Body: makeFollowupBody,
+  phase3InferenceKey(...args: Parameters<typeof phase3InferenceKey>) {
+    return createHash("sha256").update(JSON.stringify({ baseline: reviewInferenceKey(...args),
+      prompt: followupPrompt, validator: followupValidator, body: makeFollowupBody(...args) })).digest("hex");
+  },
+  decodePhase3Proposal: (...args: ReviewArgs) => finishReview(validateFollowup(args), args, followupPrompt),
 };

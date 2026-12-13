@@ -2,9 +2,7 @@ import { agentAAdapter } from "../backend/classification-integration.ts";
 import { ACD_V2_TAXONOMY_VERSION } from "../../../src/contracts/acd-v2.ts";
 import { digest } from "./evaluate-holdout-v11.mjs";
 import { prepareEvaluationAttempt, validateConfig } from "./model-evaluation-v1.mjs";
-import {
-  calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT, CALIBRATION_REVIEW_VALIDATOR,
-} from "./classification-calibration-review.ts";
+import { calibrationReviewDecoder } from "./classification-calibration-review.ts";
 
 const config = Object.freeze(validateConfig({
   model: calibrationReviewDecoder.PHASE3_MODEL,
@@ -16,7 +14,6 @@ const config = Object.freeze(validateConfig({
   maxOutputTokens: 4096,
   timeoutMs: 45_000,
 }));
-const adapter = agentAAdapter(calibrationReviewDecoder, config.maxOutputTokens);
 const sha256 = /^[a-f0-9]{64}$/;
 const sourceRevision = /^classification-v1:[a-f0-9]{64}$/;
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -69,12 +66,13 @@ export async function readHostedEditorialBatch(storage) {
 }
 
 /** Compile the fixed sealed-run export offline. No database, provider or filesystem access. */
-export function buildHostedEditorialPlan(batch) {
+export function buildHostedEditorialPlan(batch, profile = calibrationReviewDecoder) {
   if (!exactFields(batch, ["day", "inputHash", "cases"]) || batch.day !== "2026-12-13" ||
       !matches(sha256, batch.inputHash) || !Array.isArray(batch.cases) || batch.cases.length !== config.maxCases) {
     throw new Error("Supply the 15-case sealed 13 December operational export");
   }
 
+  const adapter = agentAAdapter(profile, config.maxOutputTokens);
   const cases = batch.cases.map(row => {
     const { input } = row ?? {};
     if (!exactFields(row, ["observedRevisionId", "revisionId", "recordRevision", "proposalSetRevision", "verifiedApplyUrl", "availability", "input"]) ||
@@ -127,7 +125,7 @@ export function buildHostedEditorialPlan(batch) {
     cohort: "hosted-operational-shadow", day: batch.day, inputHash: batch.inputHash,
     provider: "openai-responses", config: runConfig, missingDutyEvidence, uncertainAvailability,
     maxSpendNanoUsd, expectedMaximumReserveNanoUsd,
-    prompt: CALIBRATION_REVIEW_PROMPT, validator: CALIBRATION_REVIEW_VALIDATOR, taxonomy: ACD_V2_TAXONOMY_VERSION,
+    prompt: profile.promptVersion, validator: profile.validatorVersion, taxonomy: ACD_V2_TAXONOMY_VERSION,
     cases: cases.map(({ binding, hasDutyEvidence, requestDigest, inputTokenCeiling, reserveNanoUsd }) =>
       ({ ...binding, hasDutyEvidence, requestDigest, inputTokenCeiling, reserveNanoUsd })),
   };

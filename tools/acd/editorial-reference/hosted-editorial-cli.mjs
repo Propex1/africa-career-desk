@@ -54,7 +54,8 @@ async function main() {
       const completed = result.outcomes.filter(row => row.status === "stored" || row.status === "reused").length;
       const held = result.outcomes.filter(row => row.status === "held").length;
       const responseHolds = result.outcomes.filter(row => row.reason).reduce((counts, row) => {
-        counts[row.reason] = (counts[row.reason] ?? 0) + 1;
+        const code = row.validationCode ?? row.reason;
+        counts[code] = (counts[code] ?? 0) + 1;
         return counts;
       }, {});
       console.log(JSON.stringify({ ...report, completed, held, responseHolds, reservedNanoUsd: result.reservedNanoUsd }));
