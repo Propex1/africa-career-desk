@@ -167,7 +167,8 @@ export async function recheckHostedGreenhouse(storage: Pool, day: string) {
   for (const target of targets) {
     const { sourceUrl, applyUrl, ...binding } = target;
     const { rows: [row] } = await storage.query<{ title: string; location: string | null; description: string | null; deadline: string | null }>(`
-      SELECT payload#>>'{classificationInput,title}' AS title,payload->>'locationDisplay' AS location,
+      SELECT payload#>>'{classificationInput,title}' AS title,
+        CASE WHEN payload#>'{provenance,locationVerification}' IS NULL THEN payload->>'locationDisplay' END AS location,
         payload#>>'{provenance,description}' AS description,payload#>>'{provenance,officialDeadline}' AS deadline
       FROM acd.editorial_discovery_revisions WHERE id=$1`, [target.revisionId]);
     if (!row) throw new Error("The verification target no longer exists");

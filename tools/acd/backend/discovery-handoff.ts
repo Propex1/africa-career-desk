@@ -13,6 +13,7 @@ export interface CollectionHandoff {
   country?: string;
   investmentLegalReview: boolean;
   retainedListing?: RetainedListingProvenance;
+  locationVerification?: NonNullable<DiscoveryInput["provenance"]>["locationVerification"];
 }
 
 /** Uses the existing collector record and canonical registry. This function does no collection. */
@@ -32,7 +33,7 @@ export async function ingestCollectedVacancy(
     previousRevisionId: handoff.previousRevisionId, title: vacancy.title, company: employer.name,
     sourceUrl: vacancy.sourceUrl, applyUrl: vacancy.applyUrl,
     deadlineDate: publicationDay(vacancy.deadline) === null ? undefined : vacancy.deadline,
-    locationDisplay: vacancy.location, country: handoff.country,
+    locationDisplay: vacancy.location || handoff.locationVerification?.country, country: handoff.country,
     availability: handoff.availability ?? (vacancy.applicationRouteStatus === "available" ? "available" : "unverified"),
     investmentLegalReview: handoff.investmentLegalReview,
     evidence: handoff.evidence,
@@ -41,7 +42,7 @@ export async function ingestCollectedVacancy(
       sourceType: vacancy.sourceType, sourceEvidence: vacancy.evidence, description: vacancy.description,
       requisitionId: vacancy.requisitionId, officialPostedAt: vacancy.publishedAt,
       officialDeadline: vacancy.deadline, routeStatus: vacancy.applicationRouteStatus,
-      retainedListing: handoff.retainedListing,
+      retainedListing: handoff.retainedListing, locationVerification: handoff.locationVerification,
     },
   });
 }

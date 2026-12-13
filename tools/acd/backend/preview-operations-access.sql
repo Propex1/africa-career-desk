@@ -14,22 +14,33 @@ CREATE OR REPLACE FUNCTION acd.preview_editorial_operations(reviewer text) RETUR
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH latest AS (
     SELECT day,state,source_checks FROM acd.daily_shadow_runs ORDER BY day DESC LIMIT 1
+  ), observations AS (
+    SELECT DISTINCT ON (i.case_id) i.*
+    FROM acd.daily_shadow_items i
+    WHERE i.day = (SELECT day FROM latest) OR i.day='2026-12-13'
+    ORDER BY i.case_id,i.day DESC
   ), cases AS (
-    SELECT s.id, r.payload#>>'{classificationInput,title}' AS title,
+    SELECT s.id, i.day AS observation_day, r.payload#>>'{classificationInput,title}' AS title,
       r.payload#>>'{classificationInput,company}' AS company,
       i.outcome, i.reason AS shadow_reason,
-      CASE WHEN expiry.verified THEN i.reason || ' · Official application deadline passed on ' || (current_capture.payload->>'deadlineDate')
-        WHEN p.proposal IS NULL THEN i.reason ELSE concat_ws(' · ',
-        i.reason, 'Validated proposal ' || (p.proposal->>'scopeRecommendation'), p.proposal->>'scopeReason',
-        coalesce(p.proposal#>>'{result,reason}',p.proposal#>>'{result,classification,rationale}'),
-        p.proposal#>>'{result,classification,jobFunction}') END AS reason,
-      CASE WHEN expiry.verified THEN 'skipped expired' WHEN p.proposal IS NOT NULL THEN 'validated proposal'
-        WHEN current_capture.previous_revision=i.revision_id AND i.source_review->>'identity'='confirmed'
+      concat_ws(' · ',
+        CASE WHEN expiry.verified THEN i.reason || ' · Official application deadline passed on ' || (current_capture.payload->>'deadlineDate')
+          ELSE i.reason END,
+        evaluations.summary
+      ) AS reason,
+      CASE WHEN expiry.verified THEN 'skipped expired'
+        WHEN evaluations.latest_status='held' THEN 'held for review'
+        WHEN evaluations.latest_status='in-progress' THEN 'proposal pending'
+        WHEN p.proposal IS NOT NULL THEN 'validated proposal'
+        WHEN acd.preview_editorial_capture_matches(current_capture.id,i.revision_id,i.source_review)
+          AND i.source_review->>'identity'='confirmed'
           AND jsonb_array_length(current_capture.payload#>'{classificationInput,evidence,responsibilities}')>0 THEN 'evidence ready'
         ELSE i.inference_status END AS inference,
       p.proposal->>'scopeRecommendation' AS proposal_scope,
       p.proposal->>'scopeReason' AS proposal_reason,
+      p.proposal->'result' AS proposal_classification,
       coalesce(p.proposal#>>'{result,reason}',p.proposal#>>'{result,classification,rationale}') AS proposal_classification_reason,
+      evaluations.history AS evaluation_history,
       s.review_status,
       CASE WHEN expiry.verified THEN 'expired' WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
         OR s.set_revision IS DISTINCT FROM i.proposal_set_revision THEN 'held'
@@ -38,7 +49,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       CASE WHEN s.legal_required THEN 'investment-legal'
         WHEN i.reason IN ('unverified-official-application','insufficient-source-evidence') THEN 'source-verification'
         WHEN i.outcome='review' THEN 'editorial' END AS internal_queue
-    FROM latest x JOIN acd.daily_shadow_items i ON i.day=x.day
+    FROM observations i
     JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions current_capture ON current_capture.id=d.current_revision
@@ -56,13 +67,41 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
         AND c.source_revision=p.source_revision AND c.evidence_revision=p.evidence_revision
       ORDER BY p.received_at DESC,p.id DESC LIMIT 1
     ) p ON true
+    LEFT JOIN LATERAL (
+      SELECT string_agg(concat_ws(' · ',
+        CASE WHEN diagnostic.inference_key IS NULL THEN 'First evaluation' ELSE 'Profile 3.3 evaluation' END,
+        CASE WHEN (c.source_revision,c.evidence_revision) IS DISTINCT FROM (s.source_revision,s.evidence_revision)
+          THEN 'earlier evidence revision' END,
+        CASE WHEN c.status='held' THEN 'Held for human review'
+          WHEN c.status='in-progress' THEN 'Proposal pending'
+          ELSE 'Validated proposal ' || (proposal.value->>'scopeRecommendation') END,
+        proposal.value->>'scopeReason',
+        CASE WHEN proposal.value#>>'{result,kind}'='mapped' THEN 'Classification ' || concat_ws(' / ',
+          proposal.value#>>'{result,classification,areaId}',proposal.value#>>'{result,classification,subcategoryId}',
+          proposal.value#>>'{result,classification,jobFunction}')
+          WHEN proposal.value IS NOT NULL THEN 'Classification unresolved' END,
+        coalesce(proposal.value#>>'{result,reason}',proposal.value#>>'{result,classification,rationale}')
+      ), ' · ' ORDER BY c.created_at,c.inference_key) AS summary,
+      (array_agg(c.status ORDER BY c.created_at DESC,c.inference_key DESC))[1] AS latest_status,
+      coalesce(jsonb_agg(jsonb_build_object('status',c.status,'evaluatedAt',c.finished_at,
+        'currentEvidence',(c.source_revision,c.evidence_revision)=(s.source_revision,s.evidence_revision),
+        'scopeRecommendation',proposal.value->>'scopeRecommendation','scopeReason',proposal.value->>'scopeReason',
+        'classification',proposal.value->'result') ORDER BY c.created_at,c.inference_key),'[]'::jsonb) AS history
+      FROM acd.editorial_inference_claims c
+      LEFT JOIN acd.editorial_proposals saved ON saved.id=c.proposal_id AND saved.case_id=c.case_id
+        AND saved.source_revision=c.source_revision AND saved.evidence_revision=c.evidence_revision AND saved.actor_id=c.actor_id
+      LEFT JOIN acd.preview_editorial_validation_diagnostics diagnostic
+        ON diagnostic.actor_id=c.actor_id AND diagnostic.inference_key=c.inference_key
+      CROSS JOIN LATERAL (SELECT saved.envelope->'proposal' AS value) proposal
+      WHERE c.case_id=s.id AND c.actor_id='acd-preview-editorial-evaluation'
+    ) evaluations ON true
     LEFT JOIN LATERAL (SELECT outcome FROM acd.daily_shadow_morning_checks
-      WHERE day=x.day AND case_id=i.case_id ORDER BY checked_at DESC,(outcome<>'verified') DESC,check_key DESC LIMIT 1) m ON true
+      WHERE day=i.day AND case_id=i.case_id ORDER BY checked_at DESC,(outcome<>'verified') DESC,check_key DESC LIMIT 1) m ON true
   )
   SELECT jsonb_build_object(
     'run',(SELECT to_jsonb(x) FROM latest x),
     'routing',coalesce((SELECT jsonb_object_agg(outcome,total) FROM (SELECT outcome,count(*) AS total FROM cases GROUP BY outcome) grouped),'{}'),
-    'cases',coalesce((SELECT jsonb_agg(to_jsonb(c)) FROM (SELECT * FROM cases ORDER BY title,id LIMIT 100) c),'[]'),
+    'cases',coalesce((SELECT jsonb_agg(to_jsonb(c)) FROM (SELECT * FROM cases ORDER BY observation_day DESC,title,id LIMIT 115) c),'[]'),
     'employerIntake',jsonb_build_object(
       'awaitingSource',(SELECT count(*) FROM acd.employer_editorial_intake q
         WHERE NOT EXISTS (SELECT FROM acd.employer_editorial_links l WHERE l.receipt=q.receipt)),

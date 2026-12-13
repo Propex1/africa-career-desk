@@ -1,10 +1,11 @@
+import { sourceJobBase } from "./source-geography.ts";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { MonitoringSourceResult } from "../../../src/contracts/acd-v2.ts";
 import { publicationDay } from "../../../src/lib/job-freshness.ts";
 import { normalizeUrl } from "../normalize.ts";
 import type { Employer, Source } from "../types.ts";
-import { classifyEditorialCase, type ClassificationAdapter } from "./classification-integration.ts";
+import { InvalidEditorialProposal, classifyEditorialCase, type ClassificationAdapter } from "./classification-integration.ts";
 import { transaction } from "./database.ts";
 import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
 import { monitorText } from "./official-application.ts";
@@ -163,7 +164,7 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       // evidence for a new editorial revision is derived from the verified capture.
       const evidence = authority && !vacancy.descriptionTruncated
         ? withSourceDuties(observedHandoff.evidence, vacancy.description) : observedHandoff.evidence;
-      const handoff = evidence === observedHandoff.evidence ? observedHandoff : { ...observedHandoff, evidence };
+      let handoff = evidence === observedHandoff.evidence ? observedHandoff : { ...observedHandoff, evidence };
       const review = reviews.get(vacancy.sourceKey);
       if (review && (!authority || review.contentHash !== observation.contentHash || review.sourceUrl !== vacancy.sourceUrl
         || timestamp(review.checkedAt) < timestamp(observation.fetchedAt) || timestamp(review.checkedAt) > now
@@ -173,6 +174,12 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
         throw new Error("Source review does not match the exact official vacancy observation and Apply destination");
       }
       const verifiedActive = review?.availability === "active" && Boolean(review.verifiedApplyUrl);
+      if (verifiedActive && review?.identity === "confirmed" && !vacancy.location
+          && !handoff.country && !vacancy.descriptionTruncated) {
+        const location = sourceJobBase(vacancy.description);
+        if (location) handoff = { ...handoff, country: location.country,
+          locationVerification: { ...location, contentHash: observation.contentHash } };
+      }
       const official = Boolean(authority)
         && (verifiedActive || vacancy.applicationRouteStatus === "available") && https(vacancy.sourceUrl) && https(vacancy.applyUrl)
         && (!vacancy.deadline || publicationDay(vacancy.deadline) !== null);
@@ -420,8 +427,8 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         else {
           try {
             inference = (await classifyEditorialCase(classification.producer, caseId, classification.adapter, classification.respond)).status;
-          } catch {
-            inference = "error";
+          } catch (error) {
+            inference = error instanceof InvalidEditorialProposal ? "invalid-output" : "error";
           }
           if (["error", "held", "in-progress"].includes(inference)) {
             await client.query("INSERT INTO acd.daily_shadow_inference_control (paused, reason) VALUES (true, $1)",
@@ -452,7 +459,9 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         const excerpts = retainedDuties ? state.excerpts : Object.fromEntries(
           Object.entries(state.excerpts).filter(([ref]) => !ref.startsWith("duty:")),
         );
-        const result: RoutedItem = blocked ? { outcome: "blocked", reason: blocked } : applyPolicy(policy, {
+        const result: RoutedItem = blocked ? { outcome: "blocked", reason: blocked }
+          : inference === "invalid-output" ? { outcome: "review", reason: "invalid-editorial-response" }
+          : applyPolicy(policy, {
           caseId, sourceRevision, recordRevision, evidenceRevision: state.evidence_revision, sourceUrl, applyUrl: applyUrl ?? "",
           boardSection: "Jobs", identity: review?.identity ?? "ambiguous", excerpts, now: now.toISOString(),
           investmentLegalReview: state.legal_required, conflictingEvidence: review?.conflictingEvidence === true,
@@ -468,7 +477,7 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         await tx.query(
           "INSERT INTO acd.daily_shadow_items(day,case_id,revision_id,checked_at,outcome,reason,inference_status,proposal_id,proposal_set_revision,identity_keys,policy_route,source_review)"
           + " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
-          [day, caseId, revisionId, checkedAt, result.outcome, result.reason, inference, state.proposal_id,
+          [day, caseId, revisionId, checkedAt, result.outcome, result.reason, inference, inference === "invalid-output" ? null : state.proposal_id,
             state.set_revision, keys, result.route ?? null, review ?? null],
         );
       });
@@ -527,7 +536,8 @@ const reportQuery = "SELECT i.case_id, i.outcome, i.reason, i.inference_status, 
   + " s.payload->>'deadlineDate' AS deadline, s.source_revision, s.evidence_revision, s.record_revision,"
   + " s.set_revision AS proposal_set_revision, i.proposal_id, p.envelope AS proposal,"
   + " i.policy_route, i.source_review, r.payload#>>'{classificationInput,title}' AS captured_title,"
-  + " r.payload#>>'{classificationInput,sourceUrl}' AS captured_source_url, r.payload->>'locationDisplay' AS captured_location,"
+  + " r.payload#>>'{classificationInput,sourceUrl}' AS captured_source_url,"
+  + " CASE WHEN r.payload#>'{provenance,locationVerification}' IS NULL THEN r.payload->>'locationDisplay' END AS captured_location,"
   + " r.payload->'provenance' AS capture, d.source_id, d.source_key,"
   + " s.decision_id AS current_decision_id, decision.proposal_id AS decision_proposal_id, s.publication_readiness,"
   + " coalesce(feedback.decisions, '[]'::jsonb) AS decisions, refresh.receipt AS morning_check,"

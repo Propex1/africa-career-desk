@@ -351,3 +351,50 @@ test("confirmed lifecycle skips are counted in the cohort and compile no model r
   assert.equal(held.manifest.approvalDigest, null);
   assert.equal(held.manifest.maxSpendNanoUsd, 0);
 });
+
+test("3.3 handles a metered invalid response as a per-case hold with private diagnostics", async () => {
+  const batch = fixture();
+  batch.cases.slice(2).forEach(row => { row.availability = "expired"; });
+  const plan = buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "regression");
+  const packets = new Map(batch.cases.map(row => [row.input.opportunityId, row.input]));
+  const rows = batch.cases.map(item => ({ case_id: item.input.opportunityId, current_revision: item.revisionId,
+    record_revision: item.recordRevision, set_revision: item.proposalSetRevision, revision_id: item.observedRevisionId,
+    input_hash: batch.inputHash, state: "complete", apply_url: item.verifiedApplyUrl }));
+  const diagnostics = [];
+  let calls = 0;
+  const result = await executeHostedEditorialEvaluation(batch, {
+    approvalDigest: plan.manifest.approvalDigest, approvedNanoUsd: plan.manifest.maxSpendNanoUsd,
+    cohort: "regression", profile: liveAuditReviewDecoder, apiKey: "mock", journal: async () => {},
+    storage: { query: async () => ({ rows }) },
+    producer: { query: async (query, args) => {
+      if (query.includes("unnest")) return { rows: args[1].map(id => ({ case_id: id, packet: packets.get(id) })) };
+      if (args[0] === "input") return { rows: [{ result: packets.get(args[2]) }] };
+      if (args[0] === "claim") return { rows: [{ result: { status: "claimed", claimToken: uuid(800) } }] };
+      const finish = JSON.parse(args[5]);
+      diagnostics.push(finish.diagnostic);
+      return { rows: [{ result: { status: finish.envelope ? "stored" : "held" } }] };
+    } },
+    fetchImpl: async () => {
+      const index = calls++;
+      const response = index === 0 ? "malformed JSON" : JSON.stringify(exclusion(plan.cases[index].request));
+      return Response.json({ id: "mock-response", model: baseline.PHASE3_MODEL, status: "completed", usage: { input_tokens: 100, output_tokens: 100 },
+        output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: response }] }] });
+    },
+  });
+  assert.equal(calls, 2);
+  assert.deepEqual(diagnostics, ["invalid-json", "validated"]);
+  assert.deepEqual(result.outcomes.map(row => row.status), ["held", "stored"]);
+  assert.equal(result.stopped, false);
+});
+
+test("fresh manifests are separate and only compile later sealed observations", () => {
+  const batch = fixture();
+  batch.cases = batch.cases.slice(0, 5);
+  assert.throws(() => buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "fresh"), /sealed operational export/);
+  batch.day = "2026-12-14";
+  const fresh = buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "fresh");
+  assert.equal(fresh.manifest.cohort, "fresh");
+  assert.equal(fresh.cases.length, 5);
+  assert.equal(fresh.config.maxAttemptsPerCase, 1);
+  assert.throws(() => buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "regression"), /sealed operational export/);
+});

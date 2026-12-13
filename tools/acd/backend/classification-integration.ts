@@ -8,7 +8,9 @@ type ClaimResult =
   | { status: "in-progress" | "held" }
   | { status: "claimed"; claimToken: string };
 
-type FinishResult = { status: "stored" | "reused"; proposalId: string } | { status: "held" };
+type FinishResult = { status: "stored" | "reused"; proposalId: string } | { status: "held"; validationCode?: string };
+
+export class InvalidEditorialProposal extends Error {}
 
 export interface ClassificationAdapter<Request> {
   prepare(input: EditorialInput): { request: Request; inferenceKey: string };
@@ -35,8 +37,10 @@ export async function classifyEditorialCase<Request>(
 export async function classifyApprovedPreviewCase<Request>(
   pool: Pool, approvalDigest: string, caseId: string, adapter: ClassificationAdapter<Request>,
   respond: (request: Request) => Promise<unknown>,
+  diagnostic?: (envelope: EditorialEnvelope | null) => string,
 ) {
-  const call = async <T>(action: "input" | "claim" | "finish", key?: string, token?: string, envelope?: EditorialEnvelope | null) =>
+  const call = async <T>(action: "input" | "claim" | "finish", key?: string, token?: string,
+    envelope?: EditorialEnvelope | { diagnostic: string; envelope: EditorialEnvelope | null } | null) =>
     (await pool.query<{ result: T }>(
       "SELECT acd.preview_editorial_evaluation_request($1, $2, $3, $4, $5, $6::jsonb) AS result",
       [action, approvalDigest, caseId, key ?? null, token ?? null, envelope ? JSON.stringify(envelope) : null],
@@ -44,7 +48,8 @@ export async function classifyApprovedPreviewCase<Request>(
   return classifyWithClaim(adapter, respond, {
     input: () => call<EditorialInput | null>("input"),
     claim: (_input, inferenceKey) => call<ClaimResult>("claim", inferenceKey),
-    finish: (inferenceKey, token, envelope) => call<FinishResult>("finish", inferenceKey, token, envelope),
+    finish: (inferenceKey, token, envelope) => call<FinishResult>("finish", inferenceKey, token,
+      diagnostic ? { diagnostic: diagnostic(envelope), envelope } : envelope),
   });
 }
 
@@ -108,7 +113,7 @@ export function agentAAdapter(decoder: AgentADecoder, maxOutputTokens: number, n
     },
     decode(input, request, response) {
       const decoded = decoder.decodePhase3Proposal(request.packet, response, { model: config.model, createdAt: now().toISOString() });
-      if (decoded.outcome !== "validated") throw new Error(`Agent A rejected the model response: ${decoded.validationError}`);
+      if (decoded.outcome !== "validated") throw new InvalidEditorialProposal(`Agent A rejected the model response: ${decoded.validationError}`);
       const proposal = decoded.proposal;
       if (proposal.opportunityId !== input.opportunityId || proposal.sourceRevision !== input.sourceRevision) {
         throw new Error("Agent A proposal does not match the claimed source");

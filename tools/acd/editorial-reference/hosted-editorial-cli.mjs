@@ -1,22 +1,39 @@
 import { mkdtemp, open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bindRegressionGeography } from "../backend/source-geography.ts";
+import { liveAuditReviewDecoder } from "./classification-calibration-review.ts";
 import { assertPreviewRunner, directPreviewPool } from "../backend/hosted-preview-connection.ts";
 import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { buildHostedEditorialPlan, readHostedEditorialBatch } from "./hosted-evaluation-plan.mjs";
 import { checkHostedProviders, verifyOpenAiModel } from "./hosted-provider-preflight.mjs";
 import { meterHostedProvider } from "./hosted-provider-meter.mjs";
 
+const reportCohort = process.env.ACD_EDITORIAL_COHORT ?? "baseline";
+
 async function main() {
   const [command] = process.argv.slice(2);
-  if (process.argv.length !== 3 || !["preflight", "execute"].includes(command)) throw Error("Use preflight or execute");
+  if (process.argv.length !== 3 || !["preflight", "execute", "bind-regression-geography"].includes(command)) {
+    throw Error("Unknown hosted editorial command");
+  }
   const storage = directPreviewPool();
   try {
     await assertPreviewRunner(storage);
-    const batch = await readHostedEditorialBatch(storage);
-    const plan = buildHostedEditorialPlan(batch);
+    if (command === "bind-regression-geography") {
+      if (reportCohort !== "regression") throw Error("Geography enrichment is restricted to the regression cohort");
+      console.log(JSON.stringify({ geographyRevisions: await bindRegressionGeography(storage), inferenceRequests: 0 }));
+      return;
+    }
+    const profile = reportCohort === "baseline" ? undefined : liveAuditReviewDecoder;
+    const batch = await readHostedEditorialBatch(storage, reportCohort);
+    if (!batch) {
+      console.log(JSON.stringify({ cohort: reportCohort, status: "awaiting-verified-fresh-observations", inferenceRequests: 0 }));
+      if (command !== "preflight") process.exitCode = 1;
+      return;
+    }
+    const plan = buildHostedEditorialPlan(batch, profile, reportCohort);
     const apiKey = process.env.ACD_MODEL_EVAL_OPENAI_KEY;
-    const report = { model: plan.config.model, profile: plan.manifest.prompt, cases: plan.cases.length,
+    const report = { cohort: reportCohort, day: batch.day, model: plan.config.model, profile: plan.manifest.prompt, cases: plan.cases.length,
       skipped: plan.manifest.cases.length - plan.cases.length,
       inputTokenCeiling: plan.cases.reduce((total, item) => total + item.inputTokenCeiling, 0),
       outputTokenCeiling: plan.cases.length * plan.config.maxOutputTokens,
@@ -46,10 +63,12 @@ async function main() {
         await file.sync();
       };
       const continueHeld = process.env.ACD_EDITORIAL_CONTINUATION === "true";
-      const fetchImpl = meterHostedProvider({ ...plan.config, maxCases: plan.cases.length - Number(continueHeld) },
+      const fetchImpl = meterHostedProvider({ ...plan.config,
+        maxCases: plan.cases.length - Number(reportCohort === "baseline" && continueHeld) },
         entry => console.log(JSON.stringify(entry)));
       const result = await executeHostedEditorialEvaluation(batch, {
         approvalDigest, approvedNanoUsd, storage, producer: storage, apiKey, fetchImpl, journal, continueHeld,
+        profile, cohort: reportCohort,
       });
       const completed = result.outcomes.filter(row => row.status === "stored" || row.status === "reused").length;
       const held = result.outcomes.filter(row => row.status === "held").length;
@@ -58,8 +77,10 @@ async function main() {
         counts[code] = (counts[code] ?? 0) + 1;
         return counts;
       }, {});
-      console.log(JSON.stringify({ ...report, completed, held, responseHolds, reservedNanoUsd: result.reservedNanoUsd }));
-      if (completed !== plan.cases.length) process.exitCode = 1;
+      console.log(JSON.stringify({ ...report, completed, held, responseHolds, stopped: result.stopped,
+        reservedNanoUsd: result.reservedNanoUsd }));
+      if (result.stopped || completed + held !== plan.cases.length ||
+          (reportCohort === "baseline" && completed !== plan.cases.length)) process.exitCode = 1;
     } finally {
       await file.close();
     }

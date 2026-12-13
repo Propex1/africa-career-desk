@@ -21,9 +21,11 @@ function validationCode(error) {
 /** Use the existing preview reader and bound proposal producer. Approval is for the exact current manifest. */
 export async function executeHostedEditorialEvaluation(batch, {
   approvalDigest, approvedNanoUsd, storage, producer, apiKey, fetchImpl, journal, continueHeld = false,
-  profile = calibrationReviewDecoder,
+  profile = calibrationReviewDecoder, cohort = "baseline",
 }) {
-  const plan = buildHostedEditorialPlan(batch, profile);
+  const persistDiagnostics = cohort !== "baseline";
+  const continueInvalidCase = continueHeld || persistDiagnostics;
+  const plan = buildHostedEditorialPlan(batch, profile, cohort);
   if (plan.manifest.status !== "requires-explicit-approval" || approvalDigest !== plan.manifest.approvalDigest ||
       !Number.isSafeInteger(approvedNanoUsd) || approvedNanoUsd <= 0 || approvedNanoUsd !== plan.manifest.maxSpendNanoUsd) {
     throw new Error("Exact owner approval of the current manifest and its maximum reservation is required");
@@ -35,7 +37,7 @@ export async function executeHostedEditorialEvaluation(batch, {
     i.revision_id,x.input_hash,x.state,i.source_review->>'verifiedApplyUrl' AS apply_url
     FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id JOIN acd.editorial_state s ON s.id=i.case_id
-    WHERE i.day=$1`, [batch.day]);
+    WHERE i.day=$1 AND i.case_id=ANY($2::text[])`, [batch.day, plan.manifest.cases.map(item => item.id)]);
   if (rows.length !== plan.manifest.cases.length || plan.manifest.cases.some(binding => {
     const row = rows.find(candidate => candidate.case_id === binding.id);
     const applyMatches = binding.availability !== "active" || digest(row?.apply_url ?? null) === binding.verifiedApplyDigest;
@@ -55,6 +57,7 @@ export async function executeHostedEditorialEvaluation(batch, {
   })) throw new Error("The proposal producer cannot access the entire approved cohort");
 
   const outcomes = [];
+  let stopped = false;
   let reservedNanoUsd = 0;
   await journal({ event: "hosted-start", manifest: plan.manifest });
   for (const item of plan.cases) {
@@ -98,11 +101,17 @@ export async function executeHostedEditorialEvaluation(batch, {
         }
         responseValidated = true;
         return wire;
-      });
+      }, persistDiagnostics ? envelope => {
+        if (envelope) return envelope.proposal.scopeRecommendation === "needs-review" ? "validated-review" : "validated";
+        return meteredCaseFailure?.validationCode ?? meteredCaseFailure?.outcome ?? "execution-held";
+      } : undefined);
       outcomes.push({ id: binding.id, ...result,
         ...(result.status === "held" && responseValidated ? { reason: "proposal-submit-held" } : {}) });
-      if (continueHeld && result.status === "held") continue;
-      if (result.status !== "stored" && result.status !== "reused") break;
+      if (continueInvalidCase && result.status === "held") continue;
+      if (result.status !== "stored" && result.status !== "reused") {
+        stopped = true;
+        break;
+      }
     } catch (error) {
       // The database claim remains held if a provider attempt was ambiguous. A
       // new execution cannot silently resend it.
@@ -111,15 +120,16 @@ export async function executeHostedEditorialEvaluation(batch, {
         const held = { id: binding.id, status: "held", reason: outcome, ...(code ? { validationCode: code } : {}) };
         outcomes.push(held);
         await journal({ event: "hosted-case-hold", requestDigest: item.requestDigest, ...held });
-        if (continueHeld) continue;
+        if (continueInvalidCase) continue;
       } else {
         const held = { id: binding.id, status: "held", reason: responseValidated ? "proposal-submit-failed" : "execution-held" };
         outcomes.push(held);
         await journal({ event: "hosted-case-hold", requestDigest: item.requestDigest, ...held });
       }
+      stopped = true;
       break;
     }
   }
-  await journal({ event: "hosted-end", reservedNanoUsd, outcomes });
-  return { reservedNanoUsd, outcomes };
+  await journal({ event: "hosted-end", reservedNanoUsd, outcomes, stopped });
+  return { reservedNanoUsd, outcomes, stopped };
 }

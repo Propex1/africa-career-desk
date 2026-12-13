@@ -23,6 +23,7 @@ export interface DiscoveryProvenance {
   officialDeadline?: string;
   routeStatus?: string;
   retainedListing?: RetainedListingProvenance;
+  locationVerification?: { country: string; excerpt: string; contentHash: string };
   deadlineVerification?: {
     checkedAt: string;
     contentHash: string;

@@ -28,3 +28,16 @@ test("retains substantive French excerpts and stays conservative about reporting
   assert.deepEqual(withSourceDuties(empty, text).responsibilities, [duty]);
   assert.deepEqual(withSourceDuties(empty, "You will report directly to the Chief Financial Officer.").responsibilities, []);
 });
+
+test("official job-base extraction ignores employer coverage, hiring preferences and conflicting bases", async () => {
+  const { sourceJobBase } = await import("./source-geography.ts");
+  assert.deepEqual(sourceJobBase("Location This role is based in Senegal (travel is expected)."), {
+    country: "Senegal", excerpt: "This role is based in Senegal",
+  });
+  assert.deepEqual(sourceJobBase("Location Candidates will join our team in Gambia. This role may involve travel."), {
+    country: "Gambia", excerpt: "Candidates will join our team in Gambia",
+  });
+  assert.equal(sourceJobBase("West Africa team. Applicants should have worked in Gambia."), undefined);
+  assert.equal(sourceJobBase("This role is based in Kenya. This position is based in Senegal."), undefined);
+  assert.equal(sourceJobBase("This role is based in Senegal or Gambia."), undefined);
+});

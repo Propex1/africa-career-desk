@@ -14,6 +14,11 @@ on:
       day:
         type: string
         description: Zurich observation day for an evening or morning check
+      editorial_cohort:
+        type: choice
+        description: Editorial cohort for a model preflight or approved evaluation
+        options: [regression, fresh]
+        default: regression
       approval_digest:
         type: string
         description: Exact owner-approved manifest SHA-256 for editorial-evaluation
@@ -37,6 +42,7 @@ jobs:
     env:
       ACD_OPS_PHASE: ${{ github.event_name == 'push' && 'request' || inputs.phase }}
       ACD_OPS_DAY: ${{ inputs.day }}
+      ACD_EDITORIAL_COHORT: ${{ inputs.editorial_cohort || 'baseline' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -49,18 +55,19 @@ jobs:
         if: env.ACD_OPS_PHASE == 'request'
         run: |
           request=$(cat .github/acd-hosted-cycle.request)
-          evaluation='^(editorial-evaluation|editorial-evaluation-continuation) ([a-f0-9]{64}) ([1-9][0-9]{0,8})$'
+          evaluation='^editorial-evaluation (regression|fresh) ([a-f0-9]{64}) ([1-9][0-9]{0,8})$'
           case "$request" in
             preflight) printf '%s\n' 'ACD_OPS_PHASE=preflight' >> "$GITHUB_ENV" ;;
-            editorial-preflight) printf '%s\n' 'ACD_OPS_PHASE=editorial-preflight' >> "$GITHUB_ENV" ;;
+            'editorial-preflight regression'|'editorial-preflight fresh')
+              printf '%s\n' 'ACD_OPS_PHASE=editorial-preflight' "ACD_EDITORIAL_COHORT=${request##* }" >> "$GITHUB_ENV" ;;
+            'editorial-bind-regression')
+              printf '%s\n' 'ACD_OPS_PHASE=editorial-bind-regression' 'ACD_EDITORIAL_COHORT=regression' >> "$GITHUB_ENV" ;;
             verified-cycle) printf '%s\n' 'ACD_OPS_PHASE=verified-cycle' >> "$GITHUB_ENV" ;;
             *)
               if [[ ! "$request" =~ $evaluation ]]; then exit 2; fi
               printf '%s\n' 'ACD_OPS_PHASE=editorial-evaluation' >> "$GITHUB_ENV"
               printf 'digest=%s\nnano_usd=%s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
-              if [[ "${BASH_REMATCH[1]}" == 'editorial-evaluation-continuation' ]]; then
-                printf '%s\n' 'continuation=true' >> "$GITHUB_OUTPUT"
-              fi
+              printf 'ACD_EDITORIAL_COHORT=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
               ;;
           esac
       - run: npm ci --ignore-scripts --no-audit --no-fund
@@ -89,13 +96,22 @@ jobs:
             evening|morning) node --import tsx tools/acd/backend/hosted-shadow-cli.ts "$ACD_OPS_PHASE" "$ACD_OPS_DAY" ;;
             *) exit 2 ;;
           esac
+      - name: Bind verified job-base evidence to the regression cases
+        if: env.ACD_OPS_PHASE == 'editorial-bind-regression'
+        env:
+          ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+        run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs bind-regression-geography
       - name: Check the editorial manifest and provider authentication
-        if: env.ACD_OPS_PHASE == 'editorial-preflight'
+        if: contains(fromJSON('["editorial-preflight", "editorial-bind-regression"]'), env.ACD_OPS_PHASE)
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
           ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
           ACD_MODEL_EVAL_GATEWAY_KEY: ${{ secrets.ACD_MODEL_EVAL_GATEWAY_KEY }}
-        run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs preflight
+        run: |
+          node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs preflight
+          if [[ "$ACD_OPS_PHASE" == editorial-bind-regression ]]; then
+            ACD_EDITORIAL_COHORT=fresh node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs preflight
+          fi
       - name: Execute the approved editorial evaluation
         if: env.ACD_OPS_PHASE == 'editorial-evaluation' && (github.event_name == 'workflow_dispatch' || steps.request.outputs.digest != '')
         env:
@@ -103,5 +119,4 @@ jobs:
           ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
           ACD_EDITORIAL_APPROVAL_DIGEST: ${{ steps.request.outputs.digest || inputs.approval_digest }}
           ACD_EDITORIAL_MAX_NANO_USD: ${{ steps.request.outputs.nano_usd || inputs.max_spend_nano_usd }}
-          ACD_EDITORIAL_CONTINUATION: ${{ steps.request.outputs.continuation }}
         run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs execute
