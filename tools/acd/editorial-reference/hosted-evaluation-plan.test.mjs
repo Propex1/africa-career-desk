@@ -4,6 +4,7 @@ import { agentAAdapter } from "../backend/classification-integration.ts";
 import * as baseline from "./classification-pilot-v3.ts";
 import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT } from "./classification-calibration-review.ts";
 import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
+import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { runModelEvaluation } from "./model-evaluation-v1.mjs";
 
 const hash = digit => digit.repeat(64);
@@ -36,6 +37,50 @@ function exclusion(packet, uncertainty = []) {
     uncertainty,
   };
 }
+
+test("hosted dispatch requires the exact current manifest and uses the durable proposal boundary", async () => {
+  const batch = fixture();
+  for (const row of batch.cases.slice(1)) row.availability = "expired";
+  const [subject] = batch.cases;
+  const plan = buildHostedEditorialPlan(batch);
+  const rows = batch.cases.map(item => ({ case_id: item.input.opportunityId, current_revision: item.revisionId,
+    record_revision: item.recordRevision, set_revision: item.proposalSetRevision, revision_id: item.observedRevisionId,
+    input_hash: batch.inputHash, state: "complete", apply_url: item.verifiedApplyUrl }));
+  const options = { approvalDigest: plan.manifest.approvalDigest, approvedNanoUsd: plan.manifest.maxSpendNanoUsd,
+    storage: { query: async () => ({ rows }) }, apiKey: "mock-credential", journal: async () => {} };
+  let calls = 0;
+  let submitted;
+  const { request } = agentAAdapter(calibrationReviewDecoder, 4096).prepare(subject.input);
+  options.fetchImpl = async () => {
+    calls++;
+    return Response.json({ id: "mock-response", model: baseline.PHASE3_MODEL, status: "completed", usage: { input_tokens: 100, output_tokens: 100 },
+      output: [{type:"message",role:"assistant",content:[{type:"output_text",text:JSON.stringify(exclusion(request.packet))}]}] });
+  };
+  options.producer = { query: async (query, args) => {
+    assert.match(query, /preview_editorial_evaluation_request/);
+    if (query.includes("unnest")) {
+      assert.equal(args[0], options.approvalDigest);
+      assert.deepEqual(args[1], [subject.input.opportunityId]);
+      return { rows: [{ case_id: subject.input.opportunityId, packet: subject.input }] };
+    }
+    assert.equal(args[1], options.approvalDigest);
+    assert.equal(args[2], subject.input.opportunityId);
+    if (args[0] === "input") return { rows: [{ result: subject.input }] };
+    if (args[0] === "claim") return { rows: [{ result: { status: "claimed", claimToken: uuid(800) } }] };
+    submitted = JSON.parse(args[5]);
+    return { rows: [{ result: { status: "stored", proposalId: uuid(900) } }] };
+  } };
+  await assert.rejects(executeHostedEditorialEvaluation(batch, { ...options, approvalDigest: hash("0") }), /Exact owner approval/);
+  rows[0].current_revision = uuid(990);
+  await assert.rejects(executeHostedEditorialEvaluation(batch, options), /changed after approval/);
+  assert.equal(calls, 0);
+  rows[0].current_revision = subject.revisionId;
+  const result = await executeHostedEditorialEvaluation(batch, options);
+  assert.equal(calls, 1);
+  assert.equal(submitted.proposal.scopeReason, "Operations work.");
+  assert.equal(result.outcomes[0].status, "stored");
+  assert.equal(result.reservedNanoUsd, options.approvedNanoUsd);
+});
 
 test("review profile holds an exclusion when the model flags missing decision-bearing duties", () => {
   const [row] = fixture().cases;

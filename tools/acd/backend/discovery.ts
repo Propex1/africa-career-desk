@@ -23,6 +23,13 @@ export interface DiscoveryProvenance {
   officialDeadline?: string;
   routeStatus?: string;
   retainedListing?: RetainedListingProvenance;
+  deadlineVerification?: {
+    checkedAt: string;
+    contentHash: string;
+    excerpt: string;
+    workflowRunId: string;
+    workflowAttempt: number;
+  };
 }
 
 export interface DiscoveryInput {

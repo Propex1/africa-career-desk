@@ -7,6 +7,8 @@ import type { Employer, Source } from "../types.ts";
 import { classifyEditorialCase, type ClassificationAdapter } from "./classification-integration.ts";
 import { transaction } from "./database.ts";
 import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
+import { monitorText } from "./official-application.ts";
+import { withSourceDuties } from "./source-duty-evidence.ts";
 import type { ShadowEditorialPolicy, ShadowPolicyInput, ShadowPolicyRoute, ShadowSourceReview } from "./daily-shadow-policy.ts";
 import type { EditorialEnvelope } from "./editorial.ts";
 import { jsonHash } from "./revisions.ts";
@@ -144,8 +146,8 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       || new Set(check.vacancies.map(item => item.vacancy.sourceKey)).size !== check.vacancies.length) {
       throw new Error("Source check and vacancy handoffs disagree for " + check.sourceId);
     }
-    return check.vacancies.map(handoff => {
-      const { vacancy } = handoff;
+    return check.vacancies.map(observedHandoff => {
+      const { vacancy } = observedHandoff;
       const observation = result.observations.find(row => row.sourceVacancyKey === vacancy.sourceKey);
       // Agent D's monitoringResult hashes this exact text from the same raw vacancy.
       const text = collectedText(vacancy.title, vacancy.location, vacancy.description);
@@ -157,6 +159,11 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       }
       const authority = source.type === "official_ats" ? "official_ats" as const
         : source.type === "official_careers" ? "employer" as const : undefined;
+      // The observation and sealed input hash stay byte-for-byte stable. Only the
+      // evidence for a new editorial revision is derived from the verified capture.
+      const evidence = authority && !vacancy.descriptionTruncated
+        ? withSourceDuties(observedHandoff.evidence, vacancy.description) : observedHandoff.evidence;
+      const handoff = evidence === observedHandoff.evidence ? observedHandoff : { ...observedHandoff, evidence };
       const review = reviews.get(vacancy.sourceKey);
       if (review && (!authority || review.contentHash !== observation.contentHash || review.sourceUrl !== vacancy.sourceUrl
         || timestamp(review.checkedAt) < timestamp(observation.fetchedAt) || timestamp(review.checkedAt) > now
@@ -169,10 +176,14 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       const official = Boolean(authority)
         && (verifiedActive || vacancy.applicationRouteStatus === "available") && https(vacancy.sourceUrl) && https(vacancy.applyUrl)
         && (!vacancy.deadline || publicationDay(vacancy.deadline) !== null);
+      const description = monitorText(vacancy.description);
       const retainedDuties = handoff.evidence.responsibilities.length > 0
-        && handoff.evidence.responsibilities.every(duty => duty.trim() && vacancy.description?.includes(duty));
+        && handoff.evidence.responsibilities.every(duty => {
+          const quote = monitorText(duty);
+          return quote && (vacancy.description?.includes(duty) || description.includes(quote));
+        });
       return { handoff: verifiedActive && handoff.availability === undefined ? { ...handoff, availability: "available" as const } : handoff,
-        official, retainedDuties, sourceText: text, checkedAt: result.checkedAt, review, authority,
+        official, retainedDuties, originalEvidence: observedHandoff.evidence, sourceText: text, checkedAt: result.checkedAt, review, authority,
         existing: Boolean(observation.existingOpportunityId), keys: identityKeys(handoff) };
     });
   });
@@ -371,7 +382,21 @@ export function runDailyShadow<Request>(storage: Pool, input: {
     const seen = new Map<string, number>();
     for (const item of candidates) for (const key of item.keys) seen.set(key, (seen.get(key) ?? 0) + 1);
     for (const candidate of candidates) {
-      const { handoff, official, retainedDuties, sourceText, existing, keys, checkedAt, review, authority } = candidate;
+      const { handoff, official, originalEvidence, sourceText, existing, keys, checkedAt, review, authority } = candidate;
+      let retainedDuties = candidate.retainedDuties;
+      if (handoff.evidence !== originalEvidence) {
+        // A run interrupted before this release may already have stored the original
+        // empty packet for this capture key. Resume it without changing its revision.
+        const { rows: [prior] } = await client.query<{ same: boolean }>(`
+          SELECT r.payload#>'{classificationInput,evidence}' = $4::jsonb AS same
+          FROM acd.editorial_discoveries d JOIN acd.editorial_discovery_revisions r ON r.discovery_id=d.id
+          WHERE d.source_id=$1 AND d.source_key=$2 AND r.capture_key=$3`,
+        [handoff.vacancy.sourceId, handoff.vacancy.sourceKey, handoff.captureKey, JSON.stringify(originalEvidence)]);
+        if (prior?.same) {
+          handoff.evidence = originalEvidence;
+          retainedDuties = false;
+        }
+      }
       const stored = await ingestCollectedVacancy(storage, handoff, registry);
       const { caseId, revisionId } = stored;
       const { rows: [finished] } = await client.query(

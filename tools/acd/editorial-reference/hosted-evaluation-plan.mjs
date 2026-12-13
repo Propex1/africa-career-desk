@@ -37,6 +37,37 @@ function officialHttps(value) {
   } catch { return false; }
 }
 
+export async function readHostedEditorialBatch(storage) {
+  const day = "2026-12-13";
+  const { rows } = await storage.query(`SELECT i.case_id,i.revision_id AS observed_revision,r.id AS current_revision,
+    r.previous_revision,x.input_hash,x.state,i.source_review,s.record_revision,s.set_revision,r.payload,
+    jsonb_build_object('opportunityId',s.id,'sourceRevision',s.source_revision,'evidenceRevision',s.evidence_revision,
+      'evidence',s.input->'evidence','title',s.input->'title','company',s.input->'company','sourceUrl',s.input->'sourceUrl',
+      'boardSection',s.payload->'boardSection','investmentLegalReview',s.legal_required,
+      'excerpts',acd.editorial_excerpts(s.input,s.payload),'producerActorId','acd-preview-editorial-evaluation') AS packet
+    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day
+    JOIN acd.editorial_discoveries d ON d.id=i.discovery_id JOIN acd.editorial_state s ON s.id=i.case_id
+    JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
+    WHERE i.day=$1 ORDER BY i.case_id`, [day]);
+  if (rows.length !== 15 || rows.some(row => row.state !== "complete" || row.input_hash !== rows[0].input_hash ||
+      row.previous_revision !== row.observed_revision || row.case_id !== row.packet?.opportunityId)) {
+    throw new Error("Expected every current editorial packet to be a successor of the sealed observation");
+  }
+  const cases = rows.map(row => {
+    const receipt = row.source_review;
+    const deadline = row.payload?.deadlineDate;
+    const expiryProof = row.payload?.provenance?.deadlineVerification;
+    const verified = receipt?.identity === "confirmed" && receipt?.availability === "active" && matches(sha256, receipt.contentHash) &&
+      receipt.sourceUrl === row.packet.sourceUrl && receipt.verifiedApplyUrl === row.payload.applyUrl && officialHttps(receipt.verifiedApplyUrl);
+    const expired = verified && deadline && deadline < day && expiryProof?.contentHash === receipt.contentHash &&
+      expiryProof.workflowRunId === "49105180919" && expiryProof.workflowAttempt === 2;
+    const availability = expired ? "expired" : verified && (!deadline || deadline >= day) ? "active" : "uncertain";
+    return { observedRevisionId:row.observed_revision, revisionId:row.current_revision, recordRevision:row.record_revision,
+      proposalSetRevision:row.set_revision, verifiedApplyUrl:verified ? receipt.verifiedApplyUrl : null, availability, input:row.packet };
+  });
+  return { day, inputHash:rows[0].input_hash, cases };
+}
+
 /** Compile the fixed sealed-run export offline. No database, provider or filesystem access. */
 export function buildHostedEditorialPlan(batch) {
   if (!exactFields(batch, ["day", "inputHash", "cases"]) || batch.day !== "2026-12-13" ||

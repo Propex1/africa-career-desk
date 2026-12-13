@@ -1,30 +1,19 @@
 import { readFile } from "node:fs/promises";
-import { Pool } from "pg";
 import { dailyShadowReport } from "./daily-shadow.ts";
+import { applyHostedEvidenceRepairs, readHostedEvidenceObservations } from "./hosted-editorial-evidence.ts";
 import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedGreenhouse, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 import { localPool } from "./local.ts";
 import { openWorkableFormBrowser } from "./workable-form-browser.ts";
-
-function directPreviewPool() {
-  const value = process.env.ACD_OPS_DIRECT_DATABASE_URL;
-  if (!value) throw new Error("Set the dedicated Preview worker's direct Neon connection in the runner secret store");
-  const url = new URL(value);
-  // Daily shadow uses a session advisory lock. A transaction-mode pooler cannot hold it.
-  if (url.protocol !== "postgresql:" || url.hostname !== "ep-blue-cloud-bcsdhj5c.c-16.us-east-1.aws.neon.tech"
-    || (url.port && url.port !== "5432") || url.pathname !== "/acd_preview" || url.username !== "acd_preview_shadow_login"
-    || !url.password || url.hash || url.searchParams.size !== 2 || url.searchParams.get("sslmode") !== "verify-full"
-    || url.searchParams.get("channel_binding") !== "require") throw new Error("Expected the isolated direct Neon worker endpoint");
-  return new Pool({ connectionString: url.href, enableChannelBinding: true, max: 4, connectionTimeoutMillis: 8000 });
-}
+import { assertPreviewRunner, directPreviewPool } from "./hosted-preview-connection.ts";
 
 async function main() {
   const [command, subject, ...extra] = process.argv.slice(2);
   const verify = extra.length === 1 && extra[0] === "--verify-apply" && ["monitor", "local-monitor"].includes(command);
   const previewVerification = command === "verify-monitor";
   const local = command === "local-monitor";
-  if ((extra.length && !verify) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning"].includes(command)
+  if ((extra.length && !verify) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence"].includes(command)
     || (["preflight", "collect"].includes(command) ? Boolean(subject) : !subject)) {
-    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE | monitor FILE [--verify-apply] | local-monitor FILE [--verify-apply] | evening DAY | morning DAY");
+    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE | monitor FILE [--verify-apply] | local-monitor FILE [--verify-apply] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE");
   }
   if (["evening", "morning"].includes(command) && !/^\d{4}-\d{2}-\d{2}$/.test(subject)) throw new Error("Supply a Zurich observation day");
   if (previewVerification) {
@@ -35,16 +24,15 @@ async function main() {
   }
   const storage = local ? localPool() : directPreviewPool();
   try {
-    if (!local) {
-      const { rows: [role] } = await storage.query<{ allowed: boolean }>(`SELECT current_database()='acd_preview'
-        AND current_user='acd_preview_shadow_login' AND pg_has_role(current_user,'acd_preview_shadow_worker','USAGE')
-        AND NOT has_table_privilege(current_user,'acd.active_snapshot','SELECT,INSERT,UPDATE,DELETE')
-        AND NOT has_table_privilege(current_user,'acd.candidate_accounts','SELECT,INSERT,UPDATE,DELETE')
-        AND NOT has_table_privilege(current_user,'acd.employer_enquiries','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
-      if (!role?.allowed) throw new Error("The connected login exceeds or lacks the Preview worker role");
-    }
+    if (!local) await assertPreviewRunner(storage);
     if (command === "preflight") {
       console.log("Connected as the restricted preview shadow worker.");
+      return;
+    }
+    if (command === "editorial-evidence") {
+      const { review, currentDeadlines } = JSON.parse(await readFile(subject, "utf8"));
+      const revisions = await applyHostedEvidenceRepairs(storage, await readHostedEvidenceObservations(storage), review, currentDeadlines);
+      console.log(JSON.stringify({ cases: revisions.length, created: revisions.filter(row => row.disposition === "created").length }));
       return;
     }
     if (command === "morning") {

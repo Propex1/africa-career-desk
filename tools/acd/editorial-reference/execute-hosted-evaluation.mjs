@@ -1,0 +1,87 @@
+import { agentAAdapter, classifyApprovedPreviewCase } from "../backend/classification-integration.ts";
+import { calibrationReviewDecoder } from "./classification-calibration-review.ts";
+import { digest } from "./evaluate-holdout-v11.mjs";
+import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
+import { runModelEvaluation } from "./model-evaluation-v1.mjs";
+
+/** Use the existing preview reader and bound proposal producer. Approval is for the exact current manifest. */
+export async function executeHostedEditorialEvaluation(batch, {
+  approvalDigest, approvedNanoUsd, storage, producer, apiKey, fetchImpl, journal,
+}) {
+  const plan = buildHostedEditorialPlan(batch);
+  if (plan.manifest.status !== "requires-explicit-approval" || approvalDigest !== plan.manifest.approvalDigest ||
+      !Number.isSafeInteger(approvedNanoUsd) || approvedNanoUsd <= 0 || approvedNanoUsd !== plan.manifest.maxSpendNanoUsd) {
+    throw new Error("Exact owner approval of the current manifest and its maximum reservation is required");
+  }
+  if (typeof apiKey !== "string" || !apiKey.trim() || typeof fetchImpl !== "function" || typeof journal !== "function") {
+    throw new Error("A dedicated preview provider credential, transport and private durable journal are required");
+  }
+  const { rows } = await storage.query(`SELECT i.case_id,d.current_revision,s.record_revision,s.set_revision,
+    i.revision_id,x.input_hash,x.state,i.source_review->>'verifiedApplyUrl' AS apply_url
+    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day
+    JOIN acd.editorial_discoveries d ON d.id=i.discovery_id JOIN acd.editorial_state s ON s.id=i.case_id
+    WHERE i.day=$1`, [batch.day]);
+  if (rows.length !== plan.manifest.cases.length || plan.manifest.cases.some(binding => {
+    const row = rows.find(candidate => candidate.case_id === binding.id);
+    const applyMatches = binding.availability !== "active" || digest(row?.apply_url ?? null) === binding.verifiedApplyDigest;
+    return !row || row.state !== "complete" || row.input_hash !== batch.inputHash || row.revision_id !== binding.observedRevisionId ||
+      row.current_revision !== binding.revisionId || row.record_revision !== binding.recordRevision ||
+      row.set_revision !== binding.proposalSetRevision || !applyMatches;
+  })) throw new Error("Hosted cases changed after approval; prepare a new manifest");
+
+  const adapter = agentAAdapter(calibrationReviewDecoder, plan.config.maxOutputTokens);
+  const { rows: admitted } = await producer.query(`SELECT subject.case_id,
+    acd.preview_editorial_evaluation_request('input',$1,subject.case_id,NULL,NULL,NULL) AS packet
+    FROM unnest($2::text[]) AS subject(case_id)`, [approvalDigest, plan.cases.map(item => item.binding.id)]);
+  if (admitted.length !== plan.cases.length || plan.cases.some(item => {
+    const packet = admitted.find(row => row.case_id === item.binding.id)?.packet;
+    return !packet || packet.sourceRevision !== item.binding.sourceRevision || packet.evidenceRevision !== item.binding.evidenceRevision ||
+      digest(adapter.prepare(packet).request.body) !== item.requestDigest;
+  })) throw new Error("The proposal producer cannot access the entire approved cohort");
+
+  const outcomes = [];
+  let reservedNanoUsd = 0;
+  await journal({ event: "hosted-start", manifest: plan.manifest });
+  for (const item of plan.cases) {
+    const { binding } = item;
+    try {
+      const result = await classifyApprovedPreviewCase(producer, approvalDigest, binding.id, {
+        prepare(input) {
+          const compiled = adapter.prepare(input);
+          if (input.sourceRevision !== binding.sourceRevision || input.evidenceRevision !== binding.evidenceRevision ||
+              compiled.inferenceKey !== binding.inferenceKey || digest(compiled.request.body) !== item.requestDigest) {
+            throw new Error("Editorial evidence changed before the inference claim");
+          }
+          return compiled;
+        },
+        decode: adapter.decode,
+      }, async () => {
+        if (reservedNanoUsd + item.reserveNanoUsd > approvedNanoUsd) throw new Error("Evaluation reservation exhausted");
+        reservedNanoUsd += item.reserveNanoUsd;
+        let wire;
+        const singleCase = await runModelEvaluation({ ...plan, cases: [item],
+          manifest: { ...plan.manifest, maxSpendNanoUsd: item.reserveNanoUsd } }, {
+          apiKey, fetchImpl, journal,
+          decodeProposal(packet, response, provenance) {
+            const checked = calibrationReviewDecoder.decodePhase3Proposal(packet, response, provenance);
+            if (checked.outcome === "validated") wire = response;
+            return { outcome: checked.outcome };
+          },
+        });
+        if (singleCase.cases[0]?.outcome !== "validated" || !wire) {
+          throw new Error("Provider response or usage failed the bounded evaluation checks");
+        }
+        return wire;
+      });
+      outcomes.push({ id: binding.id, ...result });
+      if (result.status !== "stored" && result.status !== "reused") break;
+    } catch {
+      // The database claim remains held if a provider attempt was ambiguous. A
+      // new execution cannot silently resend it.
+      outcomes.push({ id: binding.id, status: "held" });
+      break;
+    }
+  }
+  await journal({ event: "hosted-end", reservedNanoUsd, outcomes });
+  return { reservedNanoUsd, outcomes };
+}

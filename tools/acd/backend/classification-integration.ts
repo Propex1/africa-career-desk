@@ -19,18 +19,46 @@ export async function classifyEditorialCase<Request>(
   pool: Pool, caseId: string, adapter: ClassificationAdapter<Request>,
   respond: (request: Request) => Promise<unknown>,
 ) {
-  const input = await editorialIntake(pool).input(caseId);
+  return classifyWithClaim(adapter, respond, {
+    input: () => editorialIntake(pool).input(caseId),
+    claim: async (input, inferenceKey) => (await pool.query<{ result: ClaimResult }>(
+      "SELECT acd.claim_editorial_inference($1, $2, $3, $4) AS result",
+      [caseId, input.sourceRevision, input.evidenceRevision, inferenceKey],
+    )).rows[0].result,
+    finish: async (inferenceKey, token, envelope) => (await pool.query<{ result: FinishResult }>(
+      "SELECT acd.finish_editorial_inference($1, $2, $3::jsonb) AS result",
+      [inferenceKey, token, envelope === null ? null : JSON.stringify(envelope)],
+    )).rows[0].result,
+  });
+}
+
+export async function classifyApprovedPreviewCase<Request>(
+  pool: Pool, approvalDigest: string, caseId: string, adapter: ClassificationAdapter<Request>,
+  respond: (request: Request) => Promise<unknown>,
+) {
+  const call = async <T>(action: "input" | "claim" | "finish", key?: string, token?: string, envelope?: EditorialEnvelope | null) =>
+    (await pool.query<{ result: T }>(
+      "SELECT acd.preview_editorial_evaluation_request($1, $2, $3, $4, $5, $6::jsonb) AS result",
+      [action, approvalDigest, caseId, key ?? null, token ?? null, envelope ? JSON.stringify(envelope) : null],
+    )).rows[0].result;
+  return classifyWithClaim(adapter, respond, {
+    input: () => call<EditorialInput | null>("input"),
+    claim: (_input, inferenceKey) => call<ClaimResult>("claim", inferenceKey),
+    finish: (inferenceKey, token, envelope) => call<FinishResult>("finish", inferenceKey, token, envelope),
+  });
+}
+
+async function classifyWithClaim<Request>(adapter: ClassificationAdapter<Request>, respond: (request: Request) => Promise<unknown>, operations: {
+  input(): Promise<EditorialInput | null>;
+  claim(input: EditorialInput, key: string): Promise<ClaimResult>;
+  finish(key: string, token: string, envelope: EditorialEnvelope | null): Promise<FinishResult>;
+}) {
+  const input = await operations.input();
   if (!input) return { status: "skipped" as const, reason: "case-unavailable" };
   const { request, inferenceKey } = adapter.prepare(input);
-  const { rows: [{ result }] } = await pool.query<{ result: ClaimResult }>(
-    "SELECT acd.claim_editorial_inference($1, $2, $3, $4) AS result",
-    [caseId, input.sourceRevision, input.evidenceRevision, inferenceKey],
-  );
+  const result = await operations.claim(input, inferenceKey);
   if (result.status !== "claimed") return result;
-  const finish = async (envelope: EditorialEnvelope | null) => (await pool.query<{ result: FinishResult }>(
-    "SELECT acd.finish_editorial_inference($1, $2, $3::jsonb) AS result",
-    [inferenceKey, result.claimToken, envelope === null ? null : JSON.stringify(envelope)],
-  )).rows[0].result;
+  const finish = (envelope: EditorialEnvelope | null) => operations.finish(inferenceKey, result.claimToken, envelope);
   try {
     return await finish(adapter.decode(input, request, await respond(request)));
   } catch (error) {

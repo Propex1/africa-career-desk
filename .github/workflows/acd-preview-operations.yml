@@ -9,11 +9,17 @@ on:
       phase:
         type: choice
         description: Run one bounded shadow phase
-        options: [preflight, verified-cycle, evening, morning]
+        options: [preflight, verified-cycle, evening, morning, editorial-preflight, editorial-evaluation]
         required: true
       day:
         type: string
         description: Zurich observation day for an evening or morning check
+      approval_digest:
+        type: string
+        description: Exact owner-approved manifest SHA-256 for editorial-evaluation
+      max_spend_nano_usd:
+        type: string
+        description: Exact owner-approved USD cap in billionths of a dollar for editorial-evaluation
 
 permissions:
   contents: read
@@ -26,7 +32,7 @@ jobs:
   shadow:
     if: github.repository == 'Propex1/africa-career-desk' && github.ref == 'refs/heads/acd2/work-ops-hosted-cycle'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'editorial-evaluation' && 16 || 10 }}
     environment: acd-operations-preview
     env:
       ACD_OPS_PHASE: ${{ github.event_name == 'push' && 'request' || inputs.phase }}
@@ -43,6 +49,7 @@ jobs:
         run: |
           case "$(cat .github/acd-hosted-cycle.request)" in
             preflight) printf '%s\n' 'ACD_OPS_PHASE=preflight' >> "$GITHUB_ENV" ;;
+            editorial-preflight) printf '%s\n' 'ACD_OPS_PHASE=editorial-preflight' >> "$GITHUB_ENV" ;;
             verified-cycle) printf '%s\n' 'ACD_OPS_PHASE=verified-cycle' >> "$GITHUB_ENV" ;;
             *) exit 2 ;;
           esac
@@ -58,7 +65,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           node --import tsx tools/acd/backend/hosted-pilot-collect.mjs "$RUNNER_TEMP/acd-fresh-monitor-report.json"
       - name: Verify and persist the isolated phase
-        if: env.ACD_OPS_PHASE != 'preflight'
+        if: contains(fromJSON('["verified-cycle", "evening", "morning"]'), env.ACD_OPS_PHASE)
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
         run: |
@@ -72,3 +79,18 @@ jobs:
             evening|morning) node --import tsx tools/acd/backend/hosted-shadow-cli.ts "$ACD_OPS_PHASE" "$ACD_OPS_DAY" ;;
             *) exit 2 ;;
           esac
+      - name: Check the editorial manifest and provider authentication
+        if: env.ACD_OPS_PHASE == 'editorial-preflight'
+        env:
+          ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+          ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
+          ACD_MODEL_EVAL_GATEWAY_KEY: ${{ secrets.ACD_MODEL_EVAL_GATEWAY_KEY }}
+        run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs preflight
+      - name: Execute the approved editorial evaluation
+        if: github.event_name == 'workflow_dispatch' && env.ACD_OPS_PHASE == 'editorial-evaluation'
+        env:
+          ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+          ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
+          ACD_EDITORIAL_APPROVAL_DIGEST: ${{ inputs.approval_digest }}
+          ACD_EDITORIAL_MAX_NANO_USD: ${{ inputs.max_spend_nano_usd }}
+        run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs execute

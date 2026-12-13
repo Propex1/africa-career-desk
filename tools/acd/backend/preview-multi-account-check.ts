@@ -10,6 +10,7 @@ import { previewCandidateAuth } from "./preview-candidate-auth.ts";
 import { stagingClientAddress } from "./preview-multi-account.ts";
 import { resendTransport, type TransactionalMailTransport } from "./preview-owner-mail.ts";
 import { previewEmployerSubmissions } from "./preview-employer-submissions.ts";
+import { recordDiscovery, type DiscoveryInput } from "./discovery.ts";
 
 test("multi-account preview delivery, identity, throttles and recovery on disposable PostgreSQL", async t => {
   const testUrl = new URL(process.env.ACD_MULTI_TEST_DATABASE_URL ?? "invalid:");
@@ -732,6 +733,63 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     assert.equal((await inspect(formerMailboxHolder)).rows[0].dashboard, null);
     await assert.rejects(candidate.query("SELECT acd.preview_editorial_operations($1)", [reviewerId]), { code: "42501" });
     await assert.rejects(db.query("SELECT * FROM acd.editorial_discoveries"), { code: "42501" });
+
+    const discovery: DiscoveryInput = { sourceId: "test-ats", sourceKey: "editorial-dashboard", captureKey: "first",
+      previousRevisionId: null, title: "Credit analyst", company: "Fixture lender", sourceUrl: "https://example.org/careers/credit-analyst",
+      applyUrl: "https://example.org/careers/credit-analyst/apply",
+      availability: "available", investmentLegalReview: false,
+      evidence: { summary: "Credit analyst", aboutRole: "", responsibilities: ["Prepare credit reports for the lending committee."], requirements: [] } };
+    const first = await recordDiscovery(admin, discovery);
+    const { rows: [state] } = await admin.query("SELECT source_revision,evidence_revision,set_revision,input FROM acd.editorial_state WHERE id=$1", [first.caseId]);
+    const inputHash = "a".repeat(64);
+    await admin.query("INSERT INTO acd.daily_shadow_runs (day,input_hash,source_checks,state,finished_at) VALUES ('2026-12-13',$1,'[]','complete',now())", [inputHash]);
+    await admin.query(`INSERT INTO acd.daily_shadow_items (day,case_id,revision_id,checked_at,outcome,reason,inference_status,proposal_set_revision,identity_keys,source_review)
+      VALUES ('2026-12-13',$1,$2,now(),'review','needs-editorial-review','not-requested',$3,'{}',$4)`, [first.caseId, first.revisionId,
+      state.set_revision, { identity: "confirmed", availability: "active", verifiedApplyUrl: discovery.applyUrl }]);
+    const scopeReason = "Credit committee reports support eligibility.";
+    const classificationReason = "More evidence is needed for a precise taxonomy mapping.";
+    const { rows: [stored] } = await admin.query(`INSERT INTO acd.editorial_proposals
+      (case_id,source_revision,evidence_revision,actor_id,request_key,envelope,input,investment_legal)
+      VALUES ($1,$2,$3,'fixture-actor','proposal',$4,$5,false) RETURNING id`, [first.caseId,state.source_revision,
+      state.evidence_revision,{ proposal: { scopeRecommendation: "in-scope", scopeReason, result: { kind: "unresolved", reason: classificationReason } } },state.input]);
+    assert.equal((await inspect(reviewerId)).rows[0].dashboard.cases[0].inference, "not-requested");
+    await admin.query(`INSERT INTO acd.editorial_inference_claims
+      (actor_id,inference_key,case_id,source_revision,evidence_revision,status,proposal_id,finished_at)
+      VALUES ('fixture-actor',$1,$2,$3,$4,'completed',$5,now())`, ["f".repeat(64),first.caseId,state.source_revision,state.evidence_revision,stored.id]);
+    const withProposal = (await inspect(reviewerId)).rows[0].dashboard.cases[0];
+    assert.equal(withProposal.outcome, "review");
+    assert.equal(withProposal.inference, "validated proposal");
+    assert.ok(withProposal.reason.includes(scopeReason) && withProposal.reason.includes(classificationReason));
+    assert.equal((await inspect(legacyId)).rows[0].dashboard, null);
+    const successor = await recordDiscovery(admin, { ...discovery, previousRevisionId: first.revisionId, captureKey: "successor",
+      evidence: { ...discovery.evidence, responsibilities: ["Review portfolio exposure for wholesale credit clients."] } });
+    const stale = (await inspect(reviewerId)).rows[0].dashboard.cases[0];
+    assert.equal(stale.inference, "evidence ready");
+    assert.equal(stale.readiness, "held");
+
+    await admin.query("CREATE ROLE acd_preview_shadow_login LOGIN IN ROLE acd_preview_shadow_worker");
+    await admin.query(await readFile(new URL("./preview-editorial-producer.sql", import.meta.url), "utf8"));
+    const shadow = await admin.connect();
+    const approvedDigest = "b".repeat(64);
+    const approvedKey = "c".repeat(64);
+    const request = (action: string, key?: string, token?: string) => shadow.query(
+      "SELECT acd.preview_editorial_evaluation_request($1,$2,$3,$4,$5,NULL) AS result", [action, approvedDigest, first.caseId, key, token]);
+    try {
+      await shadow.query("SET SESSION AUTHORIZATION acd_preview_shadow_login");
+      await assert.rejects(request("input"), { code: "42501" });
+      await assert.rejects(shadow.query("SELECT acd.editorial_input_packet($1)", [first.caseId]), { code: "42501" });
+      await assert.rejects(shadow.query("SELECT * FROM acd.preview_editorial_evaluation_scope"), { code: "42501" });
+      await admin.query(`INSERT INTO acd.preview_editorial_evaluation_scope
+        SELECT $1,s.id,'2026-12-13',$2,$3,s.source_revision,s.evidence_revision,s.record_revision,s.set_revision,$4,now()+interval '10 minutes'
+        FROM acd.editorial_state s WHERE s.id=$5`, [approvedDigest,inputHash,successor.revisionId,approvedKey,first.caseId]);
+      assert.equal((await request("input")).rows[0].result.producerActorId, "acd-preview-editorial-evaluation");
+      await assert.rejects(request("claim", "d".repeat(64)), { code: "42501" });
+      const claim = (await request("claim", approvedKey)).rows[0].result;
+      assert.equal(claim.status, "claimed");
+      assert.equal((await request("claim", approvedKey)).rows[0].result.status, "in-progress");
+      assert.equal((await request("finish", approvedKey, claim.claimToken)).rows[0].result.status, "held");
+    } finally { shadow.release(true); }
+
     const worker = await admin.connect();
     try {
       await worker.query("SET ROLE acd_preview_shadow_worker");

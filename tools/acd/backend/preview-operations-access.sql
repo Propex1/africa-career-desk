@@ -10,15 +10,28 @@ BEGIN
 END
 $guard$;
 
-CREATE FUNCTION acd.preview_editorial_operations(reviewer text) RETURNS jsonb
+CREATE OR REPLACE FUNCTION acd.preview_editorial_operations(reviewer text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH latest AS (
     SELECT day,state,source_checks FROM acd.daily_shadow_runs ORDER BY day DESC LIMIT 1
   ), cases AS (
     SELECT s.id, r.payload#>>'{classificationInput,title}' AS title,
       r.payload#>>'{classificationInput,company}' AS company,
-      i.outcome,i.reason,i.inference_status AS inference,s.review_status,
-      CASE WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
+      i.outcome, i.reason AS shadow_reason,
+      CASE WHEN expiry.verified THEN i.reason || ' · Official application deadline passed on ' || (current_capture.payload->>'deadlineDate')
+        WHEN p.proposal IS NULL THEN i.reason ELSE concat_ws(' · ',
+        i.reason, 'Validated proposal ' || (p.proposal->>'scopeRecommendation'), p.proposal->>'scopeReason',
+        coalesce(p.proposal#>>'{result,reason}',p.proposal#>>'{result,classification,rationale}'),
+        p.proposal#>>'{result,classification,jobFunction}') END AS reason,
+      CASE WHEN expiry.verified THEN 'skipped expired' WHEN p.proposal IS NOT NULL THEN 'validated proposal'
+        WHEN current_capture.previous_revision=i.revision_id AND i.source_review->>'identity'='confirmed'
+          AND jsonb_array_length(current_capture.payload#>'{classificationInput,evidence,responsibilities}')>0 THEN 'evidence ready'
+        ELSE i.inference_status END AS inference,
+      p.proposal->>'scopeRecommendation' AS proposal_scope,
+      p.proposal->>'scopeReason' AS proposal_reason,
+      coalesce(p.proposal#>>'{result,reason}',p.proposal#>>'{result,classification,rationale}') AS proposal_classification_reason,
+      s.review_status,
+      CASE WHEN expiry.verified THEN 'expired' WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
         OR s.set_revision IS DISTINCT FROM i.proposal_set_revision THEN 'held'
         ELSE s.publication_readiness END AS readiness,
       m.outcome AS morning_check,
@@ -28,7 +41,21 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     FROM latest x JOIN acd.daily_shadow_items i ON i.day=x.day
     JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
+    JOIN acd.editorial_discovery_revisions current_capture ON current_capture.id=d.current_revision
     JOIN acd.editorial_state s ON s.id=i.case_id
+    CROSS JOIN LATERAL (SELECT current_capture.previous_revision=i.revision_id
+      AND current_capture.payload->>'deadlineDate'<to_char(now() AT TIME ZONE 'Europe/Zurich','YYYY-MM-DD')
+      AND current_capture.payload#>>'{provenance,deadlineVerification,workflowRunId}'='49105180919'
+      AND current_capture.payload#>>'{provenance,deadlineVerification,workflowAttempt}'='2'
+      AND current_capture.payload#>>'{provenance,deadlineVerification,contentHash}'=i.source_review->>'contentHash' AS verified) expiry
+    LEFT JOIN LATERAL (
+      SELECT p.envelope->'proposal' AS proposal
+      FROM acd.editorial_proposals p JOIN acd.editorial_inference_claims c ON c.proposal_id=p.id
+      WHERE p.case_id=s.id AND p.source_revision=s.source_revision AND p.evidence_revision=s.evidence_revision
+        AND c.status='completed' AND c.actor_id=p.actor_id AND c.case_id=p.case_id
+        AND c.source_revision=p.source_revision AND c.evidence_revision=p.evidence_revision
+      ORDER BY p.received_at DESC,p.id DESC LIMIT 1
+    ) p ON true
     LEFT JOIN LATERAL (SELECT outcome FROM acd.daily_shadow_morning_checks
       WHERE day=x.day AND case_id=i.case_id ORDER BY checked_at DESC,(outcome<>'verified') DESC,check_key DESC LIMIT 1) m ON true
   )
