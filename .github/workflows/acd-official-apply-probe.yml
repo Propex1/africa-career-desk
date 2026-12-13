@@ -11,6 +11,9 @@ jobs:
       - name: Inspect public ATS evidence
         run: |
           node --input-type=module <<'JS'
+          import { execFile } from 'node:child_process';
+          import { promisify } from 'node:util';
+          const exec = promisify(execFile);
           const fetchSource = async (url) => {
             const response = await fetch(url, {redirect: 'manual', signal: AbortSignal.timeout(8000)});
             return {status: response.status, body: await response.text()};
@@ -50,13 +53,22 @@ jobs:
             const result = {list:list.status,inventoryHeader:/^# .+All Open Positions/m.test(list.body),table:/\| Title \| Department \| Location \|/.test(list.body),explicitZero:/no (?:open positions|openings|jobs)|0 (?:open positions|openings|jobs)/i.test(list.body)};
             if (!candidate.length) {
               const human = await fetchSource(base+'/');
-              return {...result,human:human.status,humanZero:/no (?:open positions|openings|jobs)|no job openings/i.test(human.body)};
+              return {...result,human:human.status,humanZero:/no (?:open positions|openings|jobs)|no job openings/i.test(human.body), inventoryRows:list.body.split('\n').filter(l=>/^\|/.test(l)).length, humanPostingMarkers:/\/j\/[A-F0-9]{10}\//.test(human.body), humanZeroWording:/no (?:vacancies|opportunities)|currently (?:have )?no|don.t have any|aren.t any/i.test(human.body)};
             }
             const id = candidate[0][1];
             const md = await fetchSource(base+'/jobs/view/'+id+'.md');
             const link = base+'/j/'+id+'/apply';
             const page = await fetchSource(link);
-            return {...result,detail:md.status,exactApply:md.body.includes(link),apply:page.status, ...shape(page.body)};
+            let rendered = {};
+            if (page.status === 200) {
+              try {
+                const {stdout} = await exec('google-chrome', ['--headless', '--disable-gpu', '--disable-background-networking',
+                  '--disable-sync', '--no-first-run', '--no-default-browser-check', '--dump-dom', '--virtual-time-budget=6500', link],
+                  { timeout: 16000, maxBuffer: 2_000_000 });
+                rendered = shape(stdout);
+              } catch { rendered = { error: 'browser_failed' }; }
+            }
+            return {...result,detail:md.status,exactApply:md.body.includes(link),apply:page.status, ...shape(page.body), rendered};
           };
           const jazzhr = async tenant => {
             const origin = 'https://'+tenant+'.applytojob.com';
@@ -65,9 +77,18 @@ jobs:
               .map(m=>safe(origin,m[1],/^\/apply\/[A-Za-z0-9]+\/[^/]+\/?$/)).filter(Boolean);
             if (!links.length) return {list:list.status,exactLinks:0};
             const detail = await fetchSource(links[0]);
+            const forms = [...detail.body.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)];
+            const metadata = [...detail.body.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)]
+              .flatMap(m=>{try{return [JSON.parse(m[1])]}catch{return []}});
+            const posting = metadata.find(item=>item['@type']==='JobPosting');
+            const canonical = /<link\b[^>]*rel=["']canonical["'][^>]*href=["']([^"']+)/i.exec(detail.body)?.[1];
             return {list:list.status,exactLinks:new Set(links).size,detail:detail.status,...shape(detail.body),
-              candidateForm:[...detail.body.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)].some(m=>shape(m[0]).emailInput&&shape(m[0]).fileInput),
-              namedFields:[...new Set([...detail.body.matchAll(/<input\b[^>]*name=["']([a-z_]+)["']/gi)].map(m=>m[1]))].filter(f=>/^(?:email|first_name|last_name|resume|firstname|lastname|candidate_email|candidate_firstname|candidate_lastname)$/.test(f))};
+              data:metadata.map(x=>[x['@type'],Object.keys(x)]), canonicalMatches:canonical===links[0],
+              postingDescriptionLength:posting?.description?.length ?? 0,
+              formsDetails:forms.map(m=>({ samePath:/action=["'](?:https:\/\/[^/]+)?\/apply\//i.test(m[0]),
+                inputTypes:[...m[0].matchAll(/<input\b[^>]*type=["']([a-z-]+)["']/gi)].map(i=>i[1]),
+                fieldNames:[...m[0].matchAll(/<input\b[^>]*name=["']([a-z_\[\]]+?)["']/gi)].map(i=>i[1]).filter(n=>/first|last|email|resume|file/i.test(n)),
+                hasJobTitle:Boolean(posting?.title&&detail.body.includes(posting.title))}))};
           };
           const simple = async url => {
             const r = await fetchSource(url);
