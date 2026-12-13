@@ -1,0 +1,31 @@
+name: ACD one-time official source evidence
+
+on:
+  push:
+    branches: [acd2/work-ops-cycle-evidence]
+    paths: [.github/workflows/acd-one-time-source-evidence.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    if: github.repository == 'Propex1/africa-career-desk'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
+      - name: Collect and seal the verified source evidence
+        run: |
+          set -euo pipefail
+          export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
+          export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
+          node --import tsx tools/acd/backend/hosted-pilot-collect.mjs "$RUNNER_TEMP/fresh-source-report.json"
+          node --import tsx .github/workflows/acd-one-time-source-evidence.mjs "$RUNNER_TEMP/fresh-source-report.json"
