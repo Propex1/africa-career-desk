@@ -71,6 +71,50 @@ test("substantive junior duties can support eligibility when the exact mapping r
   assert.equal(result.publicationReadiness.decision, "not-ready");
 });
 
+test("calibrated exclusions account for retained financing and institutional origination duties", () => {
+  const [row] = fixture().cases;
+  const adapter = agentAAdapter(calibrationReviewDecoder, 4096);
+  const provenance = { model: baseline.PHASE3_MODEL, createdAt: "2026-12-13T13:00:00Z" };
+  const commercial = "Meet sales targets and cross-sell products to grow revenue.";
+  for (const duties of [
+    [commercial, "Structure credit facilities within the approved risk appetite."],
+    [commercial, "Originate flow business for assigned clients.", "Coordinate coverage with Markets Sales on client solutions."],
+    [commercial, "Sell rates products and advise on common hedging needs.", "Provide ongoing coverage for wholesale clients."],
+    [commercial, "Originate and structure transactions for investment banking clients."],
+  ]) {
+    row.input.evidence.responsibilities = duties;
+    row.input.excerpts = { "duty:1": commercial, country: "Kenya" };
+    const { request } = adapter.prepare(row.input);
+    const wire = exclusion(request.packet);
+    const decoded = calibrationReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance);
+    assert.equal(decoded.proposal.scopeRecommendation, "needs-review");
+    assert.match(decoded.proposal.scopeReason, /Retained duty 2/);
+    assert.ok(decoded.editorialReview.reasons.includes("ambiguous-primary-duty"));
+    assert.equal(decoded.modelOutput.eligibility.decision, "outside-future-scope");
+    assert.equal(decoded.citations.eligibility[0].quote, commercial);
+    assert.match(adapter.decode(row.input, request, wire).proposal.scopeReason, /Retained duty 2/);
+  }
+
+  row.input.evidence.responsibilities = [commercial, "Source business opportunities for a logistics account portfolio and manage its margins."];
+  const { request } = adapter.prepare(row.input);
+  assert.equal(calibrationReviewDecoder.decodePhase3Proposal(request.packet, exclusion(request.packet), provenance).proposal.scopeRecommendation,
+    "outside-future-scope");
+});
+
+test("financing work can coexist with an evidenced exclusively non-African mandate", () => {
+  const [row] = fixture().cases;
+  row.input.evidence.responsibilities = ["Structure credit facilities exclusively for domestic Canadian borrowers."];
+  const { request } = agentAAdapter(calibrationReviewDecoder, 4096).prepare(row.input);
+  const wire = exclusion(request.packet);
+  wire.geography = { finding: "explicit-non-africa-only", reason: "Exclusive Canadian coverage.", evidenceIds: ["duty:1"] };
+  const provenance = { model: baseline.PHASE3_MODEL, createdAt: "2026-12-13T13:00:00Z" };
+  assert.equal(calibrationReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance).proposal.scopeRecommendation,
+    "outside-future-scope");
+  const withoutRemitEvidence = { ...wire, geography: { ...wire.geography, evidenceIds: ["country"] } };
+  assert.equal(calibrationReviewDecoder.decodePhase3Proposal(request.packet, withoutRemitEvidence, provenance).proposal.scopeRecommendation,
+    "needs-review");
+});
+
 test("manifest binds all 15 revisions and rejects duplicates, extra fields and other runs", () => {
   const batch = fixture();
   const plan = buildHostedEditorialPlan(batch);
