@@ -1,24 +1,36 @@
 import { readFile } from "node:fs/promises";
+import { simulateAutonomousPublication } from "./autonomous-publication-simulation.ts";
+import { mergeHostedResearch, researchDiscoveryPlan } from "./hosted-research-handoff.ts";
 import { dailyShadowReport } from "./daily-shadow.ts";
 import { applyHostedEvidenceRepairs, readHostedEvidenceObservations } from "./hosted-editorial-evidence.ts";
-import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedGreenhouse, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
+import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedVacancies, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 import { localPool } from "./local.ts";
 import { openWorkableFormBrowser } from "./workable-form-browser.ts";
 import { assertPreviewRunner, directPreviewPool } from "./hosted-preview-connection.ts";
 
 async function main() {
   const [command, subject, ...extra] = process.argv.slice(2);
-  const verify = extra.length === 1 && extra[0] === "--verify-apply" && ["monitor", "local-monitor"].includes(command);
+  const monitor = ["monitor", "local-monitor", "verify-monitor"].includes(command);
+  const researchFile = extra.find(flag => flag.startsWith("--research-handoff="))?.slice("--research-handoff=".length);
+  const extraFlags = new Set(extra);
+  const broad = monitor && extraFlags.has("--broad");
+  const verify = monitor && extraFlags.has("--verify-apply");
   const previewVerification = command === "verify-monitor";
+  const unknownFlags = extraFlags.size !== extra.length || extra.some(flag => !monitor ||
+    !["--broad", "--verify-apply"].includes(flag) && (!researchFile || flag !== "--research-handoff=" + researchFile) || previewVerification && flag === "--verify-apply");
   const local = command === "local-monitor";
-  if ((extra.length && !verify) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence"].includes(command)
+  if (unknownFlags || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan"].includes(command)
     || (["preflight", "collect"].includes(command) ? Boolean(subject) : !subject)) {
-    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE | monitor FILE [--verify-apply] | local-monitor FILE [--verify-apply] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE");
+    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE [--broad] | monitor FILE [--verify-apply] [--broad] | local-monitor FILE [--verify-apply] [--broad] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE | simulate-publication FRESH_MANIFEST | research-plan IMMUTABLE_TASK");
   }
   if (["evening", "morning"].includes(command) && !/^\d{4}-\d{2}-\d{2}$/.test(subject)) throw new Error("Supply a Zurich observation day");
+  if (command === "research-plan") {
+    console.log(JSON.stringify(researchDiscoveryPlan(JSON.parse(await readFile(subject, "utf8")))));
+    return;
+  }
   if (previewVerification) {
-    const batch = monitoredShadowBatch(await readFile(subject, "utf8"), [], new Date(), { verifyApply: true });
-    const { summaries } = await verifyBatch(batch, []);
+    const batch = monitoredShadowBatch(await readFile(subject, "utf8"), [], new Date(), { verifyApply: true, broad });
+    const { summaries } = await verifyBatch(batch, [], broad);
     console.log(JSON.stringify({ day: batch.day, sources: summaries }));
     return;
   }
@@ -35,8 +47,23 @@ async function main() {
       console.log(JSON.stringify({ cases: revisions.length, created: revisions.filter(row => row.disposition === "created").length }));
       return;
     }
+    if (command === "simulate-publication") {
+      const { routes, ...summary } = await simulateAutonomousPublication(storage, JSON.parse(await readFile(subject, "utf8")));
+      const reasons = routes.reduce<Record<string, number>>((counts, row) => {
+        counts[row.reason] = (counts[row.reason] ?? 0) + 1;
+        return counts;
+      }, {});
+      console.log(JSON.stringify({ ...summary, reasons }));
+      return;
+    }
     if (command === "morning") {
-      console.log(JSON.stringify(await recheckHostedGreenhouse(storage, subject)));
+      const executablePath = process.env.ACD_VERIFY_CHROMIUM;
+      const browser = executablePath ? await openWorkableFormBrowser(executablePath) : undefined;
+      try {
+        console.log(JSON.stringify(await recheckHostedVacancies(storage, subject, { readWorkableForm: browser?.read })));
+      } finally {
+        await browser?.close();
+      }
       return;
     }
     if (command === "evening") {
@@ -49,25 +76,38 @@ async function main() {
       SELECT opportunity_id AS id,coalesce(payload->>'sourceUrl','') AS "sourceUrl",
         coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
     const batch = command === "collect" ? await collectHostedGreenhouse(catalogue)
-      : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date(), { verifyApply: verify });
-    const verified = verify ? await verifyBatch(batch, catalogue) : undefined;
-    if (!local && verified && !verified.batch.checks.some(check => check.sourceReviews?.length)) {
+      : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date(), { verifyApply: verify, broad });
+    if (broad && !local) {
+      const { rows: [window] } = await storage.query(
+        `SELECT $1::date=(now() AT TIME ZONE 'Europe/Zurich')::date AS "sameDay",
+          EXISTS(SELECT 1 FROM acd.daily_shadow_runs WHERE day=$1 AND state<>'running') AS sealed`, [batch.day],
+      );
+      if (!window?.sameDay || window.sealed) throw new Error("Broad hosted intake requires the current unsealed Zurich observation day");
+    }
+    const researched = researchFile
+      ? mergeHostedResearch(batch, JSON.parse(await readFile(researchFile, "utf8")), catalogue, new Date()) : undefined;
+    const verified = verify ? await verifyBatch(researched?.batch ?? batch, catalogue, broad) : undefined;
+    if (!local && !broad && verified && !verified.batch.checks.some(check => check.sourceReviews?.length)) {
       console.log(JSON.stringify({ day: batch.day, applicationChecks: verified.summaries }));
       throw new Error("No official application verification succeeded. The hosted day remains open for retry.");
     }
-    const { state, report } = await runHostedShadow(storage, verified?.batch ?? batch);
+    const { state, report } = await runHostedShadow(storage, {
+      ...(verified?.batch ?? batch), ...(researched && { research: researched.summary }),
+    });
     console.log(JSON.stringify({ day: batch.day, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
-      checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })), inference: report.inference, applicationChecks: verified?.summaries }));
+      checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })),
+      research: researched?.summary, inference: report.inference, applicationChecks: verified?.summaries }));
   } finally {
     await storage.end();
   }
 }
 
-async function verifyBatch(batch: ReturnType<typeof monitoredShadowBatch>, catalogue: Parameters<typeof monitoredShadowBatch>[1]) {
+async function verifyBatch(batch: ReturnType<typeof monitoredShadowBatch>, catalogue: Parameters<typeof monitoredShadowBatch>[1], broad: boolean) {
   const executablePath = process.env.ACD_VERIFY_CHROMIUM;
   const browser = executablePath ? await openWorkableFormBrowser(executablePath) : undefined;
   try {
-    return await verifyMonitoredShadowBatch(batch, catalogue, { readWorkableForm: browser?.read });
+    return await verifyMonitoredShadowBatch(batch, catalogue, { readWorkableForm: browser?.read,
+      ...(broad && { maxChecksPerSource: 4, maxChecks: 32 }) });
   } finally {
     await browser?.close();
   }

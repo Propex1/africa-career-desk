@@ -1,8 +1,8 @@
-import { mkdtemp, open } from "node:fs/promises";
+import { mkdtemp, open, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bindRegressionGeography } from "../backend/source-geography.ts";
-import { liveAuditReviewDecoder } from "./classification-calibration-review.ts";
+import { autonomousReviewDecoder, liveAuditReviewDecoder } from "./classification-calibration-review.ts";
 import { assertPreviewRunner, directPreviewPool } from "../backend/hosted-preview-connection.ts";
 import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { buildHostedEditorialPlan, readHostedEditorialBatch } from "./hosted-evaluation-plan.mjs";
@@ -12,8 +12,9 @@ import { meterHostedProvider } from "./hosted-provider-meter.mjs";
 const reportCohort = process.env.ACD_EDITORIAL_COHORT ?? "baseline";
 
 async function main() {
-  const [command] = process.argv.slice(2);
-  if (process.argv.length !== 3 || !["preflight", "execute", "bind-regression-geography"].includes(command)) {
+  const [command, privateManifestPath, ...extra] = process.argv.slice(2);
+  if (extra.length || !["preflight", "execute", "bind-regression-geography"].includes(command) ||
+      (privateManifestPath && command !== "preflight")) {
     throw Error("Unknown hosted editorial command");
   }
   const storage = directPreviewPool();
@@ -24,7 +25,8 @@ async function main() {
       console.log(JSON.stringify({ geographyRevisions: await bindRegressionGeography(storage), inferenceRequests: 0 }));
       return;
     }
-    const profile = reportCohort === "baseline" ? undefined : liveAuditReviewDecoder;
+    const profile = reportCohort === "fresh" ? autonomousReviewDecoder
+      : reportCohort === "regression" ? liveAuditReviewDecoder : undefined;
     const batch = await readHostedEditorialBatch(storage, reportCohort);
     if (!batch) {
       console.log(JSON.stringify({ cohort: reportCohort, status: "awaiting-verified-fresh-observations", inferenceRequests: 0 }));
@@ -42,6 +44,9 @@ async function main() {
       const providers = await checkHostedProviders(plan.config.model, {
         openAiKey: apiKey, gatewayKey: process.env.ACD_MODEL_EVAL_GATEWAY_KEY,
       });
+      if (privateManifestPath && plan.manifest.approvalDigest) {
+        await writeFile(privateManifestPath, `${JSON.stringify(plan.manifest, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+      }
       console.log(JSON.stringify({ ...report, providers, inferenceRequests: 0 }));
       if (providers.openAi.status !== "authenticated-model-access" || !plan.manifest.approvalDigest) process.exitCode = 1;
       return;

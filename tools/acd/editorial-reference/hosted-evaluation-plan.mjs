@@ -64,7 +64,10 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline") {
       AND NOT EXISTS (SELECT 1 FROM acd.daily_shadow_items old
         WHERE old.day<i.day AND (old.case_id=i.case_id OR old.identity_keys && i.identity_keys))
       AND NOT EXISTS (SELECT 1 FROM acd.editorial_proposals p WHERE p.case_id=i.case_id)
-    )) ORDER BY i.case_id LIMIT 15`, [day, fresh]);
+    )) ORDER BY
+      CASE WHEN $2::boolean THEN row_number() OVER (
+        PARTITION BY r.payload#>>'{provenance,employerId}' ORDER BY i.case_id
+      ) END, i.case_id LIMIT 15`, [day, fresh]);
   if (fresh && rows.length === 0) return null;
   if ((!fresh && rows.length !== 15) || rows.some(row => row.state !== "complete" || row.input_hash !== rows[0].input_hash ||
       !row.capture_matches || row.case_id !== row.packet?.opportunityId ||

@@ -1,3 +1,4 @@
+import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "./candidate-locations.ts";
 import { sourceJobBase } from "./source-geography.ts";
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
@@ -165,7 +166,7 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
       const evidence = authority && !vacancy.descriptionTruncated
         ? withSourceDuties(observedHandoff.evidence, vacancy.description) : observedHandoff.evidence;
       let handoff = evidence === observedHandoff.evidence ? observedHandoff : { ...observedHandoff, evidence };
-      const review = reviews.get(vacancy.sourceKey);
+      let review = reviews.get(vacancy.sourceKey);
       if (review && (!authority || review.contentHash !== observation.contentHash || review.sourceUrl !== vacancy.sourceUrl
         || timestamp(review.checkedAt) < timestamp(observation.fetchedAt) || timestamp(review.checkedAt) > now
         || !["active", "closed", "expired", "uncertain"].includes(review.availability)
@@ -179,6 +180,16 @@ function verifyInput(checks: readonly SourceCheck[], registry: Registry, day: st
         const location = sourceJobBase(vacancy.description);
         if (location) handoff = { ...handoff, country: location.country,
           locationVerification: { ...location, contentHash: observation.contentHash } };
+      }
+      if (verifiedActive && review?.identity === "confirmed" && !review.africa && !review.conflictingEvidence &&
+          !vacancy.descriptionTruncated) {
+        const simpleLocation = vacancy.location?.match(/^(?:[\p{L}.'’ -]+,\s*)?([\p{L}.'’ -]+)$/u)?.[1].trim();
+        const stated = handoff.locationVerification?.country ?? simpleLocation;
+        const market = stated && CANDIDATE_COUNTRIES.some(item => candidateCountryMatchKey(item) === candidateCountryMatchKey(stated));
+        if (stated && market && (!handoff.country || candidateCountryMatchKey(handoff.country) === candidateCountryMatchKey(stated))) {
+          handoff = { ...handoff, country: stated };
+          review = { ...review, africa: { basis: "african-location", citation: { ref: "country", quote: stated } } };
+        }
       }
       const official = Boolean(authority)
         && (verifiedActive || vacancy.applicationRouteStatus === "available") && https(vacancy.sourceUrl) && https(vacancy.applyUrl)
@@ -353,6 +364,16 @@ export function planDailyShadowRollover(storage: Pool, request: RolloverPlanRequ
   });
 }
 
+export interface ResearchRunReceipt {
+  evidenceHash: string;
+  employersExpected: number;
+  employersCompleted: number;
+  limitedEmployers: number;
+  researchLeads: number;
+  officialAdditions: number;
+  leadsAwaitingOfficialMatch: number;
+}
+
 export function runDailyShadow<Request>(storage: Pool, input: {
   day: string;
   checks: readonly SourceCheck[];
@@ -360,19 +381,21 @@ export function runDailyShadow<Request>(storage: Pool, input: {
   classification?: ShadowClassifier<Request>;
   policy?: ShadowEditorialPolicy;
   now?: Date;
+  research?: ResearchRunReceipt;
 }) {
   const now = input.now ?? new Date();
-  const { day, checks, registry, classification, policy } = input;
+  const { day, checks, registry, classification, policy, research } = input;
   const local = localTime(now);
   if (local.day !== day && !(local.day === nextDay(day) && local.hour < 7)) {
     throw new Error("Process observations during their Zurich collection day or before the next morning window");
   }
   const candidates = verifyInput(checks, registry, day, now);
   const policyVersion = policy ? checkedReason(policy.version) : null;
-  const hash = jsonHash({ checks, policyVersion });
-  const checksForReport = checks.map(({ sourceId, result }) => ({
+  const hash = jsonHash({ checks, policyVersion, ...(research && { research }) });
+  const checksForReport = checks.map(({ sourceId, result }, index) => ({
     sourceId, runId: result.runId, checkedAt: result.checkedAt, outcome: result.outcome,
     issues: result.issues, observations: result.observations.length,
+    ...(index === 0 && research && { research }),
   }));
 
   return serial(storage, async client => {
@@ -579,6 +602,39 @@ function matchesMorningBinding(check: ShadowMorningCheck, row: ReportRow) {
   return (Object.keys(expected) as (keyof MorningBinding)[]).every(key => check[key] === expected[key]);
 }
 
+/** Only positive checks attached to the sealed evidence and current editorial state can refresh an original receipt. */
+export async function readCurrentMorningProofs(storage: Pick<Pool, "query">, day: string, caseIds: string[]) {
+  const { rows } = await storage.query<{ case_id: string; attestation: ShadowMorningCheck }>(`
+    SELECT latest.case_id,latest.attestation FROM (
+      SELECT DISTINCT ON (m.case_id) m.case_id,m.outcome,m.attestation,m.checked_at
+      FROM acd.daily_shadow_morning_checks m WHERE m.day=$1 AND m.case_id=ANY($2::text[])
+      ORDER BY m.case_id,m.checked_at DESC,(m.outcome <> 'verified') DESC,m.check_key DESC
+    ) latest
+    JOIN acd.daily_shadow_items i ON i.day=$1 AND i.case_id=latest.case_id
+    JOIN acd.editorial_state s ON s.id=i.case_id
+    WHERE latest.outcome='verified'
+      AND latest.attestation->>'revisionId'=i.revision_id::text
+      AND latest.attestation->>'sourceRevision'=s.source_revision
+      AND latest.attestation->>'evidenceRevision'=s.evidence_revision
+      AND latest.attestation->>'recordRevision'=s.record_revision
+      AND latest.attestation->>'proposalSetRevision'=s.set_revision
+      AND latest.attestation->>'editorialDecisionId' IS NOT DISTINCT FROM s.decision_id::text
+      AND NOT EXISTS (SELECT 1 FROM acd.daily_shadow_morning_checks conflict
+        WHERE conflict.case_id=i.case_id AND conflict.outcome<>'verified'
+          AND conflict.checked_at >= (i.source_review->>'checkedAt')::timestamptz
+          AND (conflict.checked_at>=latest.checked_at OR conflict.requires_current_review
+            OR conflict.outcome IN ('conflicting','closed','expired')))`, [day, caseIds]);
+  return new Map(rows.map(row => [row.case_id, row.attestation.verification]));
+}
+
+export function refreshedSourceReview(review: ShadowSourceReview | null, verification: ShadowMorningCheck["verification"]) {
+  return review && verification && verification.sourceUrl === review.sourceUrl &&
+    verification.applyUrl === review.verifiedApplyUrl && verification.contentHash === review.contentHash &&
+    Date.parse(verification.applyCheckedAt) >= Date.parse(verification.sourceCheckedAt) &&
+    Date.parse(verification.sourceCheckedAt) > Date.parse(review.checkedAt)
+    ? { ...review, checkedAt: verification.sourceCheckedAt } : review;
+}
+
 export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMorningCheck, registry: Registry, now = new Date()) {
   const checkKey = checkedReason(check.checkKey);
   checkedReason(check.reason);
@@ -602,7 +658,7 @@ export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMornin
     const { rows: [run] } = await tx.query<{ state: string }>("SELECT state FROM acd.daily_shadow_runs WHERE day=$1", [check.day]);
     if (run?.state !== "complete") throw new Error("Morning checks require a completed shadow run");
     const { rows: [row] } = await tx.query<ReportRow>(reportQuery + " AND i.case_id=$2", [check.day, check.caseId]);
-    if (!row || !isCurrent(row) || !matchesMorningBinding(check, row)) {
+    if (!row || row.revision_id !== row.current_revision || !matchesMorningBinding(check, row)) {
       throw new Error("Morning check does not match the current case, revision, proposal set and decision of the sealed run");
     }
     const { capture } = row;
@@ -726,7 +782,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
       sourceChecks: run.source_checks, routing, blockers, staleCases: rows.filter(row => !isCurrent(row)).length, inference, pauseReason: await latestPause(client), sample,
       latestMorningChecks: rows.flatMap(row => row.morning_check ? [{ ...row.morning_check,
         caseRequiresCurrentReview: row.requires_current_review === true }] : []),
-      morningCheckTargets: run.state === "complete" ? rows.flatMap(row => isCurrent(row) && row.outcome !== "blocked"
+      morningCheckTargets: run.state === "complete" ? rows.flatMap(row => row.revision_id === row.current_revision && row.outcome !== "blocked"
         && row.available && row.capture?.requisitionId ? [{ caseId: row.case_id, ...morningBinding(row),
           sourceId: row.source_id, sourceVacancyKey: row.source_key, requisitionId: row.capture.requisitionId,
           sourceUrl: row.captured_source_url, applyUrl: row.apply_url }] : []) : [],

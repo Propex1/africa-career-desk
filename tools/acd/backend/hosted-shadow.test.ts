@@ -154,3 +154,30 @@ test("Recruitee requires exact current offer metadata and a named application fo
   assert.equal((await verifyOfficialApplication(observation, { request: request("Another role") })).outcome, "unknown");
   assert.equal((await verifyOfficialApplication(observation, { request: request(vacancy.title, { id: 42 }) })).outcome, "conflicting");
 });
+
+test("broad intake keeps all verified-registry observations with a separate Apply check limit", async () => {
+  const at = new Date().toISOString();
+  const report = { schemaVersion: 1, startedAt: at, completedAt: at,
+    sources: [{ sourceId: "acumen-greenhouse", employerId: vacancy.employerId,
+      sourceUrl: "https://boards-api.greenhouse.io/v1/boards/acumen/jobs?content=true", checkedAt: at, status: "complete", count: 5 }],
+    candidates: Array.from({ length: 5 }, (_, index) => ({ job: {
+      ...vacancy, id: "candidate-" + index, detailUrl: vacancy.sourceUrl, lastSeen: at,
+      sightings: { "acumen-greenhouse": { lastSeen: at, consecutiveAbsences: 0 } },
+    } })),
+  };
+  const batch = monitoredShadowBatch(JSON.stringify(report), [], new Date(), { verifyApply: true, broad: true });
+  assert.equal(batch.checks[0].vacancies.length, 5);
+  let requests = 0;
+  const request = (async () => {
+    requests++;
+    return new Response(null, { status: 503 });
+  }) as typeof fetch;
+  const run = await verifyMonitoredShadowBatch(batch, [], { request, maxChecksPerSource: 4, maxChecks: 2 });
+  assert.equal(requests, 2);
+  assert.equal(run.batch.checks[0].vacancies.length, 5);
+  assert.equal(run.batch.checks[0].sourceReviews?.length, 0);
+  assert.ok(run.summaries[0].reasons.includes("Exact Apply check deferred by the bounded verification limit"));
+  assert.throws(() => monitoredShadowBatch(JSON.stringify({ ...report, sources: [
+    { ...report.sources[0], sourceId: "not-registered" },
+  ] }), [], new Date(), { broad: true }), /differs from the registered source/);
+});

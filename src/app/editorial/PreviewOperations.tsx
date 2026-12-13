@@ -2,10 +2,12 @@ import Link from "next/link";
 import { previewReviewerRequest } from "@/lib/preview-candidate-session";
 
 type Operations = {
-  run: { day: string; state: string; source_checks: { sourceId: string; outcome: string; observations: number; issues: string[] }[] } | null;
+  run: { day: string; state: string; source_checks: { sourceId: string; outcome: string; observations: number; issues: string[];
+    research?: { employersCompleted: number; employersExpected: number; researchLeads: number;
+      officialAdditions: number; leadsAwaitingOfficialMatch: number } }[] } | null;
   routing: Record<string, number>;
   cases: { id: string; title: string; company: string; outcome: string; reason: string; inference: string;
-    readiness: string; morning_check: string | null; internal_queue: string | null }[];
+    readiness: string; published_slug?: string | null; morning_check: string | null; internal_queue: string | null }[];
   employerIntake: { awaitingSource: number; linked: number };
 };
 
@@ -21,6 +23,7 @@ export async function loadPreviewOperations() {
 const status = (value: string) => value.replaceAll("-", " ");
 
 export default function PreviewOperations({ data }: { data: Operations }) {
+  const research = data.run?.source_checks.find(check => check.research)?.research;
   return <section className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-8">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <div>
@@ -37,6 +40,9 @@ export default function PreviewOperations({ data }: { data: Operations }) {
       <div className="rounded-xl border border-acd-border bg-white p-5">
         <h2 className="font-serif text-xl">Run {data.run.day}</h2>
         <p className="mt-2 text-sm capitalize">{data.run.state} · {data.routing.accepted ?? 0} included · {data.routing.excluded ?? 0} excluded · {data.routing.review ?? 0} in review · {data.routing.blocked ?? 0} held</p>
+        {research && <p className="mt-2 text-sm">
+          Research covered {research.employersCompleted}/{research.employersExpected} employers · {research.researchLeads} leads · {research.officialAdditions} official additions · {research.leadsAwaitingOfficialMatch} awaiting an official match
+        </p>}
         <ul className="mt-3 space-y-2 text-sm">
           {data.run.source_checks.map(check => <li key={check.sourceId}>
             <strong>{check.sourceId}</strong> · {status(check.outcome)} · {check.observations} observations
@@ -57,7 +63,10 @@ export default function PreviewOperations({ data }: { data: Operations }) {
             <td className="px-4 py-3 capitalize">{status(item.readiness)}<span className="block text-acd-muted">
               {item.morning_check ? 'Morning check · ' + status(item.morning_check) : 'Awaiting morning check'}
               {' · Inference ' + status(item.inference)}
-            </span></td>
+            </span>
+            {item.published_slug && <Link className="mt-1 block normal-case text-acd-green underline"
+              href={`/jobs/${encodeURIComponent(item.published_slug)}/`}>View published vacancy</Link>}
+            </td>
           </tr>)}</tbody>
         </table>
       </div>

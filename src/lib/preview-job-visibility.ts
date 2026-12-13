@@ -4,7 +4,7 @@ import { isOwnerReviewDeployment } from "../../tools/acd/backend/preview-postgre
 import { structuredJobCountryKeys } from "../../tools/acd/backend/candidate-locations.ts";
 import { withPreviewJobMetadata } from "./preview-job-metadata.ts";
 import { classificationEvidence, withCareerPreviewProposals } from "./career-preview.ts";
-import { getDiscoverableCareerClassification } from "./career-classification.ts";
+import { getApprovedCareerClassification, getDiscoverableCareerClassification } from "./career-classification.ts";
 import { localCalendarDay, visibleOnBoard } from "./job-freshness.ts";
 
 export function classifiedPreviewEnabled() {
@@ -30,11 +30,16 @@ export function jobForDiscovery(slug: string) {
   return classifiedPreviewEnabled() ? jobsForDiscovery().find(job => job.slug === slug) : getJobBySlug(slug);
 }
 
-/** Match only revisions actually present in both the selected snapshot and the preview export. */
+/** Preserve the reviewed overlay and serve separately approved operational additions from the selected snapshot. */
 export function previewSnapshotJobs(jobs: readonly Opportunity[], day = localCalendarDay()): Opportunity[] {
   const approvedForPreview = new Map(classifiedPreviewJobs(JOBS, day).map(job => [job.id, job]));
   return jobs.flatMap(job => {
     const candidate = approvedForPreview.get(job.id);
+    const approved = getApprovedCareerClassification(job.careerClassification);
+    if (/^discovery:[a-f0-9-]{36}$/.test(job.id) && job.boardSection === "Jobs" && visibleOnBoard(job, day)
+      && job.publicationStatus === "live" && job.lifecycleStatus === "active" && approved?.sourceUrl === job.sourceUrl) {
+      return [job];
+    }
     if (!candidate || !visibleOnBoard(job, day) || candidate.slug !== job.slug || candidate.sourceUrl !== job.sourceUrl
       || candidate.title !== job.title || candidate.company !== job.company || candidate.roleType !== job.roleType
       || JSON.stringify(classificationEvidence(candidate)) !== JSON.stringify(classificationEvidence(job))) return [];

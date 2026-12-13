@@ -20,7 +20,7 @@ const outcomes: Record<SourceResult, MonitoringSourceResult["outcome"]> = {
   unsupported: "manual-review-required",
 };
 
-function vacancyUrlKey(value?: string): string | undefined {
+export function vacancyUrlKey(value?: string): string | undefined {
   const url = normalizeUrl(value);
   if (!url) return undefined;
   const parsed = new URL(url);

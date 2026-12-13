@@ -165,3 +165,75 @@ export const liveAuditReviewDecoder = {
   },
   decodePhase3Proposal: (...args: ReviewArgs) => finishReview(validateFollowup(args), args, followupPrompt),
 };
+
+const autonomousPrompt = "acd-classification/3.4.0-review";
+const autonomousValidator = "acd-proposal-validation/3.4.0-review";
+const exclusionGuidance = "For an outside-future-scope eligibility decision, set classification to unresolved, with null areaId, subcategoryId and jobFunction, and no classification evidence IDs. Explain the exclusion in eligibility. Financial duties can be genuine while the vacancy is outside geographic scope. Never invent an African remit or a taxonomy hint to complete an exclusion.";
+const nonAfricanTeam = /\b(?:join|assigned to) (?:the |our )?(?:asia[ -]pacific|apac|european|balkans)(?: [a-z-]+){0,3} (?:practice|team|desk)\b/;
+const nonAfricanMandate = /\b(?:dedicated to|limited to|focused solely on)\b[^.!?;]{0,90}\b(?:european (?:markets|smes|investments|portfolio companies)|europe|asia[ -]pacific|the balkans|united states|canada)\b/;
+const roleRef = (ref: string) => ref === "summary" || ref === "aboutRole" || ref.startsWith("duty:");
+
+function supportedNonAfricanMandate(request: ReviewArgs[0], citations: readonly { ref: string; quote: string }[]) {
+  if (africaRelevance(request.input) === "evidenced") return false;
+  return citations.some(({ ref, quote }) => {
+    if (!roleRef(ref)) return false;
+    const wording = normalizeEvidence(quote);
+    return nonAfricanTeam.test(wording) || nonAfricanMandate.test(wording) ||
+      africaRelevance({ ...request.input, summary: quote, aboutRole: "", responsibilities: [],
+        country: undefined, locationDisplay: undefined, region: undefined }) === "explicitly-non-africa";
+  });
+}
+
+function decodeAutonomousProposal(...args: ReviewArgs) {
+  const [request, raw, provenance] = args;
+  const decoded = validateFollowup(args);
+  if (decoded.outcome === "validated" || !record(raw) || !record(raw.eligibility) || !record(raw.classification) ||
+      raw.eligibility.decision !== "outside-future-scope" ||
+      !["outside-scope-with-mapping", "missing-location-evidence-id"].includes(decoded.validationError)) {
+    return finishReview(decoded, args, autonomousPrompt);
+  }
+  // Validate the original taxonomy, provenance and every citation first.
+  // A review probe also retains a legal flag carried only by the proposed function.
+  const probe = validateFollowup([request, { ...raw, eligibility: { ...raw.eligibility, decision: "needs-review" } }, provenance]);
+  if (probe.outcome !== "validated") return probe;
+  const normalized = { ...raw, classification: { kind: "unresolved", areaId: null, subcategoryId: null, jobFunction: null,
+    reason: "No taxonomy mapping is retained on the exclusion path.", evidenceIds: [] } };
+  const proposal = finishReview(validateFollowup([request, normalized, provenance]), args, autonomousPrompt);
+  if (proposal.outcome !== "validated") return proposal;
+
+  const legalReview = probe.editorialReview.investmentLegalReview;
+  const geographicClaim = record(raw.geography) && raw.geography.finding === "explicit-non-africa-only";
+  const geographicBasis = geographicClaim && supportedNonAfricanMandate(request, proposal.citations.geography);
+  const competingFinance = conflictingFinanceDuty(request.input.responsibilities);
+  const independentDutyBasis = raw.eligibility.financialWork === "incidental-or-unrelated" && !competingFinance;
+  if (legalReview || (proposal.proposal.scopeRecommendation === "outside-future-scope" && !geographicBasis && !independentDutyBasis)) {
+    const reason = legalReview ? "Investment Legal requires editorial review."
+      : "The cited duties and remit require confirmation before exclusion.";
+    return {
+      ...proposal,
+      modelOutput: raw,
+      editorialReview: { ...proposal.editorialReview, investmentLegalReview: legalReview,
+        reasons: [...new Set([...proposal.editorialReview.reasons, legalReview ? "investment-legal-review-required" : "exclusion-basis-needs-evidence"])] },
+      proposal: { ...proposal.proposal, scopeRecommendation: "needs-review" as const, scopeReason: reason },
+    };
+  }
+  return { ...proposal, modelOutput: raw };
+}
+
+export const autonomousReviewDecoder = {
+  PHASE3_MODEL,
+  promptVersion: autonomousPrompt,
+  validatorVersion: autonomousValidator,
+  makePhase3Body(...args: Parameters<typeof makePhase3Body>) {
+    const body = makeFollowupBody(...args);
+    return { ...body, input: [
+      { ...body.input[0], content: body.input[0].content.replace(followupPrompt, autonomousPrompt) + "\n\n" + exclusionGuidance },
+      body.input[1],
+    ] };
+  },
+  phase3InferenceKey(...args: Parameters<typeof phase3InferenceKey>) {
+    return createHash("sha256").update(JSON.stringify({ baseline: liveAuditReviewDecoder.phase3InferenceKey(...args),
+      prompt: autonomousPrompt, validator: autonomousValidator, body: autonomousReviewDecoder.makePhase3Body(...args) })).digest("hex");
+  },
+  decodePhase3Proposal: decodeAutonomousProposal,
+};

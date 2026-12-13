@@ -9,16 +9,25 @@ on:
       phase:
         type: choice
         description: Run one bounded shadow phase
-        options: [preflight, verified-cycle, evening, morning, editorial-preflight, editorial-evaluation]
+        options: [preflight, artifact-preflight, publisher-preflight, verified-cycle, combined-intake, evening, morning, editorial-preflight, editorial-evaluation, catalogue-release-plan, publish-preview]
         required: true
       day:
         type: string
         description: Zurich observation day for an evening or morning check
+      private_capture_run:
+        type: string
+        description: Exact private monitor Actions run ID for combined intake
+      private_handoff_sha256:
+        type: string
+        description: Exact SHA-256 of the private combined handoff file
       editorial_cohort:
         type: choice
         description: Editorial cohort for a model preflight or approved evaluation
         options: [regression, fresh]
         default: regression
+      publication_digest:
+        type: string
+        description: Exact digest for a separately admitted protected catalogue release
       approval_digest:
         type: string
         description: Exact owner-approved manifest SHA-256 for editorial-evaluation
@@ -57,13 +66,24 @@ jobs:
           request=$(cat .github/acd-hosted-cycle.request)
           evaluation='^editorial-evaluation (regression|fresh) ([a-f0-9]{64}) ([1-9][0-9]{0,8})$'
           case "$request" in
-            preflight) printf '%s\n' 'ACD_OPS_PHASE=preflight' >> "$GITHUB_ENV" ;;
+            preflight|artifact-preflight|publisher-preflight) printf '%s\n' "ACD_OPS_PHASE=$request" >> "$GITHUB_ENV" ;;
             'editorial-preflight regression'|'editorial-preflight fresh')
               printf '%s\n' 'ACD_OPS_PHASE=editorial-preflight' "ACD_EDITORIAL_COHORT=${request##* }" >> "$GITHUB_ENV" ;;
             'editorial-bind-regression')
               printf '%s\n' 'ACD_OPS_PHASE=editorial-bind-regression' 'ACD_EDITORIAL_COHORT=regression' >> "$GITHUB_ENV" ;;
             verified-cycle) printf '%s\n' 'ACD_OPS_PHASE=verified-cycle' >> "$GITHUB_ENV" ;;
+            catalogue-release-plan) printf '%s\n' 'ACD_OPS_PHASE=catalogue-release-plan' >> "$GITHUB_ENV" ;;
             *)
+              if [[ "$request" =~ ^combined-intake\ ([0-9]+)\ ([a-f0-9]{64})$ ]]; then
+                printf '%s\n' 'ACD_OPS_PHASE=combined-intake' >> "$GITHUB_ENV"
+                printf 'private_capture_run=%s\nprivate_handoff_sha256=%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
+              if [[ "$request" =~ ^publish-preview\ ([a-f0-9]{64})$ ]]; then
+                printf '%s\n' 'ACD_OPS_PHASE=publish-preview' >> "$GITHUB_ENV"
+                printf 'publication_digest=%s\n' "${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
               if [[ ! "$request" =~ $evaluation ]]; then exit 2; fi
               printf '%s\n' 'ACD_OPS_PHASE=editorial-evaluation' >> "$GITHUB_ENV"
               printf 'digest=%s\nnano_usd=%s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" >> "$GITHUB_OUTPUT"
@@ -75,12 +95,63 @@ jobs:
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
         run: node --import tsx tools/acd/backend/hosted-shadow-cli.ts preflight
+      - name: Check access to the private monitor artifacts
+        if: env.ACD_OPS_PHASE == 'artifact-preflight'
+        env:
+          GH_TOKEN: ${{ secrets.ACD_PRIVATE_MONITOR_ARTIFACT_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN"
+          gh api --silent 'repos/Propex1/acd-monitoring-private/actions/artifacts?per_page=1'
+          printf '%s\n' 'Read access to the private monitor artifacts is available.'
       - name: Collect the bounded official source sample
         if: env.ACD_OPS_PHASE == 'verified-cycle'
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           node --import tsx tools/acd/backend/hosted-pilot-collect.mjs "$RUNNER_TEMP/acd-fresh-monitor-report.json"
+      - name: Download the pinned private discovery and research handoff
+        if: env.ACD_OPS_PHASE == 'combined-intake'
+        env:
+          GH_TOKEN: ${{ secrets.ACD_PRIVATE_MONITOR_ARTIFACT_READ_TOKEN }}
+          CAPTURE_RUN: ${{ steps.request.outputs.private_capture_run || inputs.private_capture_run }}
+          HANDOFF_SHA256: ${{ steps.request.outputs.private_handoff_sha256 || inputs.private_handoff_sha256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "$GH_TOKEN"
+          [[ "$CAPTURE_RUN" =~ ^[0-9]+$ && "$HANDOFF_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          mkdir "$RUNNER_TEMP/acd-private-handoff"
+          if ! gh run download "$CAPTURE_RUN" --repo Propex1/acd-monitoring-private --name acd-operational-handoff --dir "$RUNNER_TEMP/acd-private-handoff" > /dev/null 2>&1; then
+            printf '%s\n' "The pinned private handoff could not be downloaded."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/acd-private-handoff"
+          test -f handoff.json && test ! -L handoff.json
+          printf '%s  %s\n' "$HANDOFF_SHA256" handoff.json | sha256sum --check --status
+          node --input-type=module <<'JS'
+          import { readFile, writeFile } from "node:fs/promises";
+          try {
+            const { officialMonitor, research } = JSON.parse(await readFile("handoff.json", "utf8"));
+            if (typeof officialMonitor !== "string" || !research || !Array.isArray(research.results) ||
+                research.results.length === 0) throw new Error("Missing combined intake");
+            await writeFile("official.json", officialMonitor, { mode: 0o600, flag: "wx" });
+            await writeFile("research.json", JSON.stringify(research), { mode: 0o600, flag: "wx" });
+          } catch {
+            console.error("The combined private handoff is malformed.");
+            process.exitCode = 1;
+          }
+          JS
+      - name: Verify and seal the combined research and collector intake
+        if: env.ACD_OPS_PHASE == 'combined-intake'
+        env:
+          ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
+          export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
+          export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
+          node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-private-handoff/official.json" --verify-apply --broad "--research-handoff=$RUNNER_TEMP/acd-private-handoff/research.json"
       - name: Verify and persist the isolated phase
         if: contains(fromJSON('["verified-cycle", "evening", "morning"]'), env.ACD_OPS_PHASE)
         env:
@@ -93,7 +164,12 @@ jobs:
               export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
               export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
               node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-fresh-monitor-report.json" --verify-apply ;;
-            evening|morning) node --import tsx tools/acd/backend/hosted-shadow-cli.ts "$ACD_OPS_PHASE" "$ACD_OPS_DAY" ;;
+            evening) node --import tsx tools/acd/backend/hosted-shadow-cli.ts evening "$ACD_OPS_DAY" ;;
+            morning)
+              npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
+              export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
+              export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
+              node --import tsx tools/acd/backend/hosted-shadow-cli.ts morning "$ACD_OPS_DAY" ;;
             *) exit 2 ;;
           esac
       - name: Bind verified job-base evidence to the regression cases
@@ -120,3 +196,17 @@ jobs:
           ACD_EDITORIAL_APPROVAL_DIGEST: ${{ steps.request.outputs.digest || inputs.approval_digest }}
           ACD_EDITORIAL_MAX_NANO_USD: ${{ steps.request.outputs.nano_usd || inputs.max_spend_nano_usd }}
         run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs execute
+
+      - name: Prepare or activate the exact protected catalogue release
+        if: contains(fromJSON('["publisher-preflight", "catalogue-release-plan", "publish-preview"]'), env.ACD_OPS_PHASE)
+        env:
+          ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL }}
+          ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST }}
+          ACD_PREVIEW_PUBLICATION_APPROVAL_DIGEST: ${{ steps.request.outputs.publication_digest || inputs.publication_digest }}
+        run: |
+          case "$ACD_OPS_PHASE" in
+            publisher-preflight) node --import tsx tools/acd/backend/preview-catalogue-release-cli.ts preflight ;;
+            catalogue-release-plan) node --import tsx tools/acd/backend/preview-catalogue-release-cli.ts plan ;;
+            publish-preview) node --import tsx tools/acd/backend/preview-catalogue-release-cli.ts apply ;;
+            *) exit 2 ;;
+          esac

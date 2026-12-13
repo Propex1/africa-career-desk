@@ -10,6 +10,22 @@ BEGIN
 END
 $guard$;
 
+CREATE TABLE IF NOT EXISTS acd.preview_editorial_regression_comparisons (
+  regression_digest text NOT NULL,
+  baseline_digest text NOT NULL,
+  case_id text NOT NULL,
+  baseline_nano_usd bigint NOT NULL CHECK (baseline_nano_usd >= 0),
+  regression_nano_usd bigint NOT NULL CHECK (regression_nano_usd >= 0),
+  assessment text NOT NULL CHECK (length(btrim(assessment)) BETWEEN 1 AND 600),
+  recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (regression_digest,case_id),
+  CHECK (regression_digest <> baseline_digest),
+  FOREIGN KEY (regression_digest,case_id) REFERENCES acd.preview_editorial_evaluation_scope(approval_digest,case_id),
+  FOREIGN KEY (baseline_digest,case_id) REFERENCES acd.preview_editorial_evaluation_scope(approval_digest,case_id)
+);
+REVOKE ALL ON acd.preview_editorial_regression_comparisons
+  FROM PUBLIC, acd_preview_shadow_login, acd_preview_shadow_worker, acd_preview_multi_identity_login;
+
 CREATE OR REPLACE FUNCTION acd.preview_editorial_operations(reviewer text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH latest AS (
@@ -26,7 +42,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       concat_ws(' · ',
         CASE WHEN expiry.verified THEN i.reason || ' · Official application deadline passed on ' || (current_capture.payload->>'deadlineDate')
           ELSE i.reason END,
-        evaluations.summary
+        evaluations.summary,
+        comparison.assessment,
+        CASE WHEN comparison.case_id IS NOT NULL THEN 'API cost, profile 3.2 $'
+          || to_char(comparison.baseline_nano_usd / 1000000000::numeric,'FM0.00000000')
+          || ', profile 3.3 $' || to_char(comparison.regression_nano_usd / 1000000000::numeric,'FM0.00000000') END
       ) AS reason,
       CASE WHEN expiry.verified THEN 'skipped expired'
         WHEN evaluations.latest_status='held' THEN 'held for review'
@@ -41,8 +61,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       p.proposal->'result' AS proposal_classification,
       coalesce(p.proposal#>>'{result,reason}',p.proposal#>>'{result,classification,rationale}') AS proposal_classification_reason,
       evaluations.history AS evaluation_history,
+      CASE WHEN comparison.case_id IS NOT NULL THEN
+        jsonb_build_object('assessment',comparison.assessment,'baselineNanoUsd',comparison.baseline_nano_usd,
+          'regressionNanoUsd',comparison.regression_nano_usd) END AS regression_comparison,
       s.review_status,
-      CASE WHEN expiry.verified THEN 'expired' WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
+      published.payload->>'slug' AS published_slug,
+      CASE WHEN published.opportunity_id IS NOT NULL THEN 'published in protected preview'
+        WHEN expiry.verified THEN 'expired' WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
         OR s.set_revision IS DISTINCT FROM i.proposal_set_revision THEN 'held'
         ELSE s.publication_readiness END AS readiness,
       m.outcome AS morning_check,
@@ -54,6 +79,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions current_capture ON current_capture.id=d.current_revision
     JOIN acd.editorial_state s ON s.id=i.case_id
+    LEFT JOIN acd.public_jobs published ON published.opportunity_id=s.id
     CROSS JOIN LATERAL (SELECT current_capture.previous_revision=i.revision_id
       AND current_capture.payload->>'deadlineDate'<to_char(now() AT TIME ZONE 'Europe/Zurich','YYYY-MM-DD')
       AND current_capture.payload#>>'{provenance,deadlineVerification,workflowRunId}'='49105180919'
@@ -69,7 +95,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
     ) p ON true
     LEFT JOIN LATERAL (
       SELECT string_agg(concat_ws(' · ',
-        CASE WHEN diagnostic.inference_key IS NULL THEN 'First evaluation' ELSE 'Profile 3.3 evaluation' END,
+        CASE WHEN diagnostic.inference_key IS NULL THEN 'Profile 3.2 evaluation' ELSE 'Profile 3.3 evaluation' END,
         CASE WHEN (c.source_revision,c.evidence_revision) IS DISTINCT FROM (s.source_revision,s.evidence_revision)
           THEN 'earlier evidence revision' END,
         CASE WHEN c.status='held' THEN 'Held for human review'
@@ -95,6 +121,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       CROSS JOIN LATERAL (SELECT saved.envelope->'proposal' AS value) proposal
       WHERE c.case_id=s.id AND c.actor_id='acd-preview-editorial-evaluation'
     ) evaluations ON true
+    LEFT JOIN LATERAL (
+      SELECT c.case_id,c.assessment,c.baseline_nano_usd,c.regression_nano_usd
+      FROM acd.preview_editorial_regression_comparisons c
+      WHERE c.case_id=s.id
+      ORDER BY c.recorded_at DESC,c.regression_digest DESC LIMIT 1
+    ) comparison ON true
     LEFT JOIN LATERAL (SELECT outcome FROM acd.daily_shadow_morning_checks
       WHERE day=i.day AND case_id=i.case_id ORDER BY checked_at DESC,(outcome<>'verified') DESC,check_key DESC LIMIT 1) m ON true
   )

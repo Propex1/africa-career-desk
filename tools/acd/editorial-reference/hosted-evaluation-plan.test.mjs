@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentAAdapter } from "../backend/classification-integration.ts";
 import * as baseline from "./classification-pilot-v3.ts";
-import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT, liveAuditReviewDecoder } from "./classification-calibration-review.ts";
+import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT, autonomousReviewDecoder, liveAuditReviewDecoder } from "./classification-calibration-review.ts";
 import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
 import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { runModelEvaluation } from "./model-evaluation-v1.mjs";
@@ -397,4 +397,43 @@ test("fresh manifests are separate and only compile later sealed observations", 
   assert.equal(fresh.cases.length, 5);
   assert.equal(fresh.config.maxAttemptsPerCase, 1);
   assert.throws(() => buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "regression"), /sealed operational export/);
+});
+
+test("fresh profile omits a valid extraneous mapping without changing the original profiles", () => {
+  const [row] = fixture().cases;
+  row.input.evidence.aboutRole = "This team supports a fund dedicated to supporting European SMEs.";
+  row.input.evidence.responsibilities = ["Develop investment presentations and model projected cash flows for prospective investments."];
+  row.input.excerpts = { aboutRole: row.input.evidence.aboutRole, "duty:1": row.input.evidence.responsibilities[0] };
+  const { request } = agentAAdapter(autonomousReviewDecoder, 4096).prepare(row.input);
+  const wire = exclusion(request.packet);
+  wire.eligibility.financialWork = "direct-finance";
+  wire.geography = { finding: "explicit-non-africa-only", reason: "European fund mandate.", evidenceIds: ["aboutRole"] };
+  wire.classification = { kind: "mapped", areaId: "private-markets", subcategoryId: "private-equity-growth",
+    jobFunction: "Investment", reason: "Investment support work.", evidenceIds: ["duty:1"] };
+  const provenance = { model: baseline.PHASE3_MODEL, createdAt: "2026-12-14T07:30:00Z" };
+
+  assert.equal(liveAuditReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance).validationError, "outside-scope-with-mapping");
+  const repaired = autonomousReviewDecoder.decodePhase3Proposal(request.packet, wire, provenance);
+  assert.equal(repaired.proposal.scopeRecommendation, "outside-future-scope");
+  assert.equal(repaired.proposal.result.kind, "unresolved");
+  assert.equal(repaired.proposal.result.suggestedAreaId, undefined);
+  assert.equal(repaired.modelOutput.classification.kind, "mapped");
+  assert.deepEqual(repaired.citations.classification, []);
+
+  const forged = { ...wire, classification: { ...wire.classification, evidenceIds: ["duty:8"] } };
+  assert.equal(autonomousReviewDecoder.decodePhase3Proposal(request.packet, forged, provenance).validationError, "unknown-evidence-id");
+  const badTaxonomy = { ...wire, classification: { ...wire.classification, subcategoryId: "not-in-registry" } };
+  assert.equal(autonomousReviewDecoder.decodePhase3Proposal(request.packet, badTaxonomy, provenance).validationError, "invalid-taxonomy-pair");
+  const noDuties = { ...wire, uncertainty: ["missing-duties"] };
+  assert.equal(autonomousReviewDecoder.decodePhase3Proposal(request.packet, noDuties, provenance).proposal.scopeRecommendation, "needs-review");
+
+  const wrongGeo = structuredClone(request.packet);
+  wrongGeo.input.aboutRole = "The team invests in Kenyan companies.";
+  const ambiguous = autonomousReviewDecoder.decodePhase3Proposal(wrongGeo, wire, provenance);
+  assert.equal(ambiguous.proposal.scopeRecommendation, "needs-review");
+
+  const legal = { ...wire, classification: { ...wire.classification, jobFunction: "Investment Legal" } };
+  const routed = autonomousReviewDecoder.decodePhase3Proposal(request.packet, legal, provenance);
+  assert.equal(routed.proposal.scopeRecommendation, "needs-review");
+  assert.equal(routed.editorialReview.investmentLegalReview, true);
 });

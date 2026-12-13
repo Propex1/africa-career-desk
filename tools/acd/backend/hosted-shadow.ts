@@ -6,7 +6,7 @@ import { replayDiscoveryReport } from "../discovery-replay.ts";
 import { monitoringResult } from "../monitoring-result.ts";
 import { employers, sources } from "../registry.ts";
 import type { CollectedVacancy, Source } from "../types.ts";
-import { dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, type SourceCheck } from "./daily-shadow.ts";
+import { dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, type ResearchRunReceipt, type SourceCheck } from "./daily-shadow.ts";
 import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 import { greenhouseId, supportsOfficialApplication, verifyGreenhousePosting, verifyOfficialApplication } from "./official-application.ts";
 import type { ApplicationProof, WorkableFormReader } from "./official-application.ts";
@@ -47,20 +47,21 @@ function handoff(source: Source, checkedAt: string, runId: string, vacancies: Co
 
 /** Import today's trusted monitor output without upgrading any listing to verified Apply evidence. */
 export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], now: Date,
-  { verifyApply = false } = {}) {
+  { verifyApply = false, broad = false } = {}) {
   const replay = replayDiscoveryReport(raw, [], { retainDescriptionLimits: verifyApply });
   const observed = new Date(replay.completedAt);
   const age = now.getTime() - observed.getTime();
   if (age < 0 || age >= 12 * 60 * 60 * 1000) throw new Error("Use a completed monitor report less than 12 hours old");
   const day = dayInZurich.format(observed);
   const checks = replay.results.flatMap(entry => {
-    const sourceId = monitorIds.get(entry.source.id);
+    const sourceId = monitorIds.get(entry.source.id) ?? (broad ? entry.source.id : undefined);
     if (!sourceId) return [];
     const source = sources.find(item => item.id === sourceId);
-    if (!source || source.employerId !== entry.source.employerId || source.url !== entry.source.url || source.type !== "official_ats") {
+    if (!source || source.employerId !== entry.source.employerId || source.url !== entry.source.url ||
+        !(source.type === "official_ats" || broad && source.type === "official_careers")) {
       throw new Error("The monitor route differs from the registered source");
     }
-    const limit = boundedVacancies(entry.vacancies);
+    const limit = broad ? entry.vacancies : boundedVacancies(entry.vacancies);
     const truncated = limit.length !== entry.vacancies.length;
     const vacancies = limit.map(vacancy => ({ ...vacancy, sourceId: source.id }));
     const result = monitoringResult(replay.runId, source, entry.monitoringResult.checkedAt, { ...entry, vacancies,
@@ -76,9 +77,11 @@ export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], 
 
 /** Verify fresh monitor evidence, preserving collection outcomes and the sealed input. */
 export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monitoredShadowBatch>,
-  catalogue: CatalogueRecord[], options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader } = {}) {
+  catalogue: CatalogueRecord[], options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader;
+    maxChecksPerSource?: number; maxChecks?: number } = {}) {
   const summaries: { sourceId: string; collection: SourceCheck["result"]["outcome"]; sampled: number; outcomes: Partial<Record<ApplicationProof["outcome"], number>>; reasons: string[] }[] = [];
   const checks: SourceCheck[] = [];
+  let totalChecks = 0;
   for (const check of batch.checks) {
     if (!supportsOfficialApplication(check.sourceId) || !check.vacancies.length) {
       checks.push(check);
@@ -91,7 +94,18 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     const reasons = new Set<string>();
     const vacancies: SourceCheck["vacancies"][number][] = [];
     const reviews: NonNullable<SourceCheck["sourceReviews"]>[number][] = [];
-    for (const item of check.vacancies) {
+    let sourceChecks = 0;
+    const candidates = options.maxChecksPerSource === undefined ? check.vacancies :
+      [...check.vacancies].sort((left, right) => left.vacancy.sourceKey.localeCompare(right.vacancy.sourceKey));
+    for (const item of candidates) {
+      if (sourceChecks >= (options.maxChecksPerSource ?? Infinity) || totalChecks >= (options.maxChecks ?? Infinity)) {
+        vacancies.push(item);
+        outcomes.unknown = (outcomes.unknown ?? 0) + 1;
+        reasons.add("Exact Apply check deferred by the bounded verification limit");
+        continue;
+      }
+      sourceChecks++;
+      totalChecks++;
       const result = await verifyOfficialApplication(item.vacancy, options);
       outcomes[result.outcome] = (outcomes[result.outcome] ?? 0) + 1;
       reasons.add(result.reason);
@@ -141,7 +155,7 @@ export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {
   return { day: dayInZurich.format(new Date(checkedAt)), checks: [out] };
 }
 
-export async function runHostedShadow(storage: Pool, batch: { day: string; checks: SourceCheck[] }, now = new Date()) {
+export async function runHostedShadow(storage: Pool, batch: { day: string; checks: SourceCheck[]; research?: ResearchRunReceipt }, now = new Date()) {
   for (const check of batch.checks) for (const item of check.vacancies) {
     const { rows: [prior] } = await storage.query<{ revision: string | null }>(`
       SELECT CASE WHEN r.id IS NULL THEN d.current_revision ELSE r.previous_revision END AS revision
@@ -154,38 +168,45 @@ export async function runHostedShadow(storage: Pool, batch: { day: string; check
   return { state, report: await dailyShadowReport(storage, batch.day, now) };
 }
 
-export async function recheckHostedGreenhouse(storage: Pool, day: string) {
-  const now = new Date();
+export async function recheckHostedVacancies(storage: Pool, day: string,
+  options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader } = {}, now = new Date()) {
   const nextDay = new Date(Date.parse(day + "T00:00:00Z") + 86_400_000).toISOString().slice(0, 10);
   const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).format(now);
   if (dayInZurich.format(now) !== nextDay || Number(hour) < 7 || Number(hour) >= 18) {
     throw new Error("Run the morning check from 07:00 to 18:00 Zurich time on the next day");
   }
   const report = await dailyShadowReport(storage, day, now);
-  const targets = report.morningCheckTargets.filter(target => target.sourceId === greenhouseId).slice(0, batchLimit);
+  const targets = report.morningCheckTargets.filter(target => target.applyUrl && supportsOfficialApplication(target.sourceId)).slice(0, 32);
   const outcomes: Record<string, number> = {};
   for (const target of targets) {
     const { sourceUrl, applyUrl, ...binding } = target;
-    const { rows: [row] } = await storage.query<{ title: string; location: string | null; description: string | null; deadline: string | null }>(`
+    const { rows: [row] } = await storage.query<{ title: string; location: string | null; description: string | null; deadline: string | null;
+      employer: string; source_type: string; source_evidence: string; discovered_at: string }>(`
       SELECT payload#>>'{classificationInput,title}' AS title,
         CASE WHEN payload#>'{provenance,locationVerification}' IS NULL THEN payload->>'locationDisplay' END AS location,
-        payload#>>'{provenance,description}' AS description,payload#>>'{provenance,officialDeadline}' AS deadline
+        payload#>>'{provenance,description}' AS description,payload#>>'{provenance,officialDeadline}' AS deadline,
+        payload#>>'{provenance,employerId}' AS employer,payload#>>'{provenance,sourceType}' AS source_type,
+        payload#>>'{provenance,sourceEvidence}' AS source_evidence,payload#>>'{provenance,discoveredAt}' AS discovered_at
       FROM acd.editorial_discovery_revisions WHERE id=$1`, [target.revisionId]);
     if (!row) throw new Error("The verification target no longer exists");
-    const vacancy = { title: row.title, location: row.location ?? undefined, description: row.description ?? undefined,
-      sourceId: binding.sourceId, requisitionId: binding.requisitionId, sourceUrl, applyUrl: applyUrl ?? undefined } as CollectedVacancy;
-    const proof = await verifyGreenhousePosting(vacancy);
-    // The Greenhouse public posting endpoint does not attest a closing date.
-    const verified = proof.outcome === "verified" && !row.deadline;
-    const outcome = verified ? "verified" : proof.outcome === "verified" ? "unknown" : proof.outcome;
+    const vacancy: CollectedVacancy = { title: row.title, location: row.location ?? undefined, description: row.description ?? undefined,
+      sourceId: binding.sourceId, requisitionId: binding.requisitionId, sourceUrl, applyUrl: applyUrl ?? undefined,
+      sourceKey: binding.sourceVacancyKey, employerId: row.employer, sourceType: row.source_type,
+      evidence: row.source_evidence, discoveredAt: row.discovered_at };
+    const proof = await verifyOfficialApplication(vacancy, options);
+    // Existing application verifiers do not independently attest an explicit deadline.
+    const verified = proof.outcome === "verified" && proof.applyUrl === applyUrl && !row.deadline;
+    const outcome = verified ? "verified" : proof.outcome !== "verified" ? proof.outcome : row.deadline ? "unknown" : "conflicting";
+    const reason = proof.outcome !== "verified" || verified ? proof.reason : row.deadline
+      ? "The official check did not independently confirm the stored deadline" : "The exact official Apply destination changed";
     const saved = await recordDailyShadowMorningCheck(storage, { ...binding, day, outcome, checkedAt: proof.at,
-      reason: row.deadline && proof.outcome === "verified" ? "The public ATS detail did not independently confirm the stored deadline" : proof.reason,
+      reason,
       checkKey: jsonHash([binding.caseId, binding.recordRevision, proof.at]),
       ...(verified && { verification: { sourceCheckedAt: proof.at, applyCheckedAt: proof.at, sourceUrl,
         applyUrl: applyUrl!, requisitionId: binding.requisitionId, contentHash: contentHash(vacancy), deadline: null } }),
     }, registry);
     outcomes[saved.outcome] = (outcomes[saved.outcome] ?? 0) + 1;
   }
-  return { checked: targets.length, heldForOtherSources: report.morningCheckTargets.length - targets.length, outcomes,
+  return { checked: targets.length, deferred: report.morningCheckTargets.length - targets.length, outcomes,
     proposedMorningBatch: (await dailyShadowReport(storage, day)).proposedMorningBatch.length };
 }
