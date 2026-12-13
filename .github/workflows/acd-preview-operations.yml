@@ -9,7 +9,7 @@ on:
       phase:
         type: choice
         description: Run one bounded shadow phase
-        options: [verified-cycle, evening, morning]
+        options: [preflight, verified-cycle, evening, morning]
         required: true
       day:
         type: string
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 10
     environment: acd-operations-preview
     env:
-      ACD_OPS_PHASE: ${{ github.event_name == 'push' && 'verified-cycle' || inputs.phase }}
+      ACD_OPS_PHASE: ${{ github.event_name == 'push' && 'request' || inputs.phase }}
       ACD_OPS_DAY: ${{ inputs.day }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceeaaba8191bb27961b77b
@@ -38,6 +38,14 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
+      - name: Read the one-time request
+        if: env.ACD_OPS_PHASE == 'request'
+        run: |
+          case "$(cat .github/acd-hosted-cycle.request)" in
+            preflight) printf '%s\n' 'ACD_OPS_PHASE=preflight' >> "$GITHUB_ENV" ;;
+            verified-cycle) printf '%s\n' 'ACD_OPS_PHASE=verified-cycle' >> "$GITHUB_ENV" ;;
+            *) exit 2 ;;
+          esac
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check the preview worker connection
         env:
@@ -50,6 +58,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           node --import tsx tools/acd/backend/hosted-pilot-collect.mjs "$RUNNER_TEMP/acd-fresh-monitor-report.json"
       - name: Verify and persist the isolated phase
+        if: env.ACD_OPS_PHASE != 'preflight'
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
         run: |

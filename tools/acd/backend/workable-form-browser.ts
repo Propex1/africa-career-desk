@@ -33,9 +33,11 @@ const assetTypes = new Set(["script", "stylesheet", "font", "image"]);
 /** Optional reader for an existing Chromium installation and Playwright module. */
 export async function openWorkableFormBrowser(executablePath: string) {
   const { chromium } = require(process.env.ACD_LOCAL_PLAYWRIGHT ?? "playwright") as {
-    chromium: { launch(options: { executablePath: string; headless: boolean; timeout: number }): Promise<Browser> };
+    chromium: { launch(options: { executablePath: string; headless: boolean; timeout: number; env: NodeJS.ProcessEnv }): Promise<Browser> };
   };
-  const browser = await chromium.launch({ executablePath, headless: true, timeout: 10000 });
+  const env = { ...process.env };
+  delete env.ACD_OPS_DIRECT_DATABASE_URL;
+  const browser = await chromium.launch({ executablePath, headless: true, timeout: 10000, env });
   const read: WorkableFormReader = async (url, title) => {
     const expected = new URL(url);
     if (expected.origin !== "https://apply.workable.com" || expected.username || expected.password || expected.search || expected.hash
