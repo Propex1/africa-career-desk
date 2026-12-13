@@ -40,6 +40,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
   const emailChangeSql = await readFile(new URL("./preview-multi-email-change.sql", import.meta.url), "utf8");
   const employerRoleSql = await readFile(new URL("./preview-employer-role.sql", import.meta.url), "utf8");
   const employerIntakeSql = await readFile(new URL("./preview-public-employer-intake.sql", import.meta.url), "utf8");
+  const employerRealisticSql = await readFile(new URL("./preview-employer-realistic-inputs.sql", import.meta.url), "utf8");
   const bootstrap = await neonPreviewCatalogueBootstrap();
   const secret = randomBytes(32).toString("base64url");
   const signingSecret = createHmac("sha256", secret).update("acd-multi-review").digest("base64url");
@@ -69,6 +70,7 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
     await c.query(emailChangeSql);
     await c.query(employerRoleSql);
     await c.query(employerIntakeSql);
+    await c.query(employerRealisticSql);
     for (const url of [candidateUrl, lockUrl, identityUrl, employerUrl]) {
       await c.query(`ALTER ROLE ${url.username} LOGIN PASSWORD '${url.password}'`);
     }
@@ -552,10 +554,11 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
       if (failAcknowledgement && message.to[0] !== notice) throw new Error("Mock delivery unsuccessful");
       employerMail.push(message);
     });
-    const vacancy = { intent: "vacancy", organisation: "Fictional Banking", contactEmail: "team@fictional.invalid",
-      vacancyLink: "https://careers.fictional.invalid/example", message: "" };
+    const vacancy = { intent: "vacancy", organisation: "Fictional Banking", contactEmail: "team@example.org",
+      vacancyLink: "https://www.ietp.com/en/who-we-are/join-our-team/example", message: "" };
     const input = { requestKey: randomUUID(), website: "", enquiry: vacancy };
-    for (const enquiry of [{ ...vacancy, vacancyLink: "https://localhost/" }, { ...vacancy, contactEmail: "team@example.org" },
+    for (const enquiry of [{ ...vacancy, vacancyLink: "https://localhost/" }, { ...vacancy, vacancyLink: "https://127.0.0.1/" },
+      { ...vacancy, vacancyLink: "https://user:pass@careers.example.org/" }, { ...vacancy, contactEmail: "team@example..org" },
       { ...vacancy, organisation: "Company\nBcc: other@example.org" }, { ...vacancy, message: "a".repeat(2001) },
       { ...vacancy, intent: "promotion", vacancyLink: undefined }]) {
       await assert.rejects(service.submit({ ...input, enquiry }, "192.0.2.1"), { status: 400 });
@@ -605,5 +608,57 @@ test("multi-account preview delivery, identity, throttles and recovery on dispos
       "192.0.2.40"), { status: 429 });
     const after = (await admin.query("SELECT * FROM acd.public_snapshot")).rows;
     assert.deepEqual(before, after);
+  });
+
+  await t.test("a controlled live test can reach only the verified submitter inbox, with bounded idempotent retries", async () => {
+    const notices: Parameters<TransactionalMailTransport>[0][] = [];
+    const destination = "contact@africacareerdesk.com";
+    const service = previewEmployerSubmissions(employer, {
+      secret, sender: "accounts@auth.africacareerdesk.com", notificationAddress: destination,
+    }, async message => { notices.push(message); });
+    const make = (message: string, client: string) => service.submit({ requestKey: randomUUID(), enquiry: {
+      intent: "promotion", organisation: "Fixture Finance", contactName: "Fixture Contact",
+      contactEmail: reviewerEmail, message,
+    } }, client);
+    const test = { address: reviewerEmail, subject: reviewerId };
+    const { receipt } = await make("First preview live test", "192.0.2.89");
+    await service.simulateMail(receipt);
+    assert.deepEqual(notices.map(message => message.to[0]).sort(), [destination, reviewerEmail].sort());
+
+    const live: Parameters<TransactionalMailTransport>[0][] = [];
+    let failAcknowledgement = true;
+    const send: TransactionalMailTransport = async message => {
+      live.push(message);
+      if (failAcknowledgement && message.subject.includes("received your promotion")) throw new Error("Mock retryable error");
+    };
+    await assert.rejects(service.sendLiveTest(receipt, { address: reviewerEmail, subject: legacyId }, send), { status: 404 });
+    await assert.rejects(service.sendLiveTest(receipt, { address: legacyEmail, subject: legacyId }, send), { status: 404 });
+    assert.equal(live.length, 0);
+    const first = await service.sendLiveTest(receipt, test, send);
+    assert.equal(first.state, "pending");
+    assert.equal(live.length, 2);
+    assert.ok(live.every(message => message.to[0] === reviewerEmail && message.subject.startsWith("[ACD preview live test]")));
+    assert.ok(live.every(message => message.text.includes(receipt)));
+    await service.sendLiveTest(receipt, test, send);
+    assert.equal(live.length, 2);
+    await admin.query("UPDATE acd.preview_employer_mail SET live_test_available_at=now()-interval '1 second' WHERE receipt=$1", [receipt]);
+    failAcknowledgement = false;
+    assert.equal((await service.sendLiveTest(receipt, test, send)).state, "sent");
+    assert.equal(live.length, 3);
+    assert.equal(live[2].idempotencyKey, live.find(message => message.subject.includes("received your promotion"))?.idempotencyKey);
+    assert.equal((await service.sendLiveTest(receipt, test, send)).state, "sent");
+    assert.equal(live.length, 3);
+    assert.equal((await admin.query("SELECT count(*)::int AS count FROM acd.preview_employer_mail WHERE receipt=$1 AND simulated_at IS NOT NULL AND live_test_sent_at IS NOT NULL", [receipt])).rows[0].count, 2);
+
+    const second = await make("Second preview live test", "192.0.2.90");
+    await Promise.all([service.sendLiveTest(second.receipt, test, send), service.sendLiveTest(second.receipt, test, send)]);
+    assert.equal(live.length, 5);
+    const third = await make("Third preview live test", "192.0.2.91");
+    await assert.rejects(service.sendLiveTest(third.receipt, test, send), { code: "P0429" });
+    assert.equal(live.length, 5);
+    await service.simulateMail(third.receipt);
+    assert.equal(notices.length, 4);
+    await assert.rejects(candidate.query("SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",
+      [third.receipt, reviewerEmail, reviewerId, "f".repeat(64)]), { code: "42501" });
   });
 });

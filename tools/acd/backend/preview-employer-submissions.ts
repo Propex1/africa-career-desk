@@ -1,6 +1,6 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
-import { employerVacancyLink } from "../../../src/lib/employer-vacancy-link.ts";
+import { previewEmployerEmail, previewEmployerVacancyLink } from "../../../src/lib/employer-vacancy-link.ts";
 import { validRequestId } from "./candidates.ts";
 import type { TransactionalMailTransport } from "./preview-owner-mail.ts";
 
@@ -40,7 +40,6 @@ export class EmployerSubmissionError extends Error {
 
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-const fictionalMailbox = /^[a-z0-9][a-z0-9.%_+-]*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+invalid$/i;
 const allowedFields = new Set(["intent", "organisation", "contactName", "contactEmail", "vacancyLink", "message"]);
 
 function inputText(value: unknown, limit: number, required: boolean, multiline = false) {
@@ -67,15 +66,11 @@ function parseSubmission(input: unknown) {
   const vacancy = intent === "vacancy";
   const organisation = inputText(input.enquiry.organisation, 160, true);
   const contactName = inputText(input.enquiry.contactName, 120, !vacancy) || null;
-  const contactEmail = inputText(input.enquiry.contactEmail, 254, true).toLowerCase();
-  if (!fictionalMailbox.test(contactEmail) || contactEmail.includes("..") || contactEmail.indexOf("@") > 64) {
-    throw new EmployerSubmissionError(400);
-  }
+  const contactEmail = previewEmployerEmail(inputText(input.enquiry.contactEmail, 254, true));
+  if (!contactEmail) throw new EmployerSubmissionError(400);
   const link = inputText(input.enquiry.vacancyLink, 1800, vacancy);
-  const vacancyLink = link ? employerVacancyLink(link) : null;
-  if (link && (!vacancyLink || vacancyLink.length > 1800 || !/^https:\/\/(?:[a-z0-9-]+\.)+invalid(?:[/?#]|$)/.test(vacancyLink))) {
-    throw new EmployerSubmissionError(400);
-  }
+  const vacancyLink = link ? previewEmployerVacancyLink(link) : null;
+  if (link && !vacancyLink) throw new EmployerSubmissionError(400);
   const message = inputText(input.enquiry.message, 2000, !vacancy, true);
   const enquiry: Submission = { intent, organisation, contactName, contactEmail, vacancyLink: vacancyLink ?? null, message };
   return { key: input.requestKey, enquiry };
@@ -121,7 +116,7 @@ export function previewEmployerSubmissions(pool: Pool, config: {
       `, [key, proposedReceipt, digest("fingerprint", JSON.stringify(enquiry)), digest("network", client),
         digest("mailbox", enquiry.contactEmail), enquiry, JSON.stringify(outbox)]);
       if (!row?.receipt) throw new EmployerSubmissionError(429);
-      return { receipt: row.receipt };
+      return { receipt: row.receipt, contactEmail: enquiry.contactEmail };
     },
 
     async simulateMail(receipt: string) {
@@ -138,6 +133,36 @@ export function previewEmployerSubmissions(pool: Pool, config: {
         }
         await pool.query("SELECT acd.finish_preview_employer_mail($1,$2,$3,$4)", [receipt, mail.kind, mail.attempt, simulated]);
       }));
+    },
+
+    async sendLiveTest(receipt: string, tester: { address: string; subject: string }, send: TransactionalMailTransport) {
+      const { address, subject } = tester;
+      if (!validRequestId(receipt) || !subject || previewEmployerEmail(address) !== address) {
+        throw new EmployerSubmissionError(400);
+      }
+      const { rows } = await pool.query<Pick<QueuedMail, "kind" | "subject" | "body"> & { attempt: number }>(
+        "SELECT * FROM acd.claim_preview_employer_live_test($1,$2,$3,$4)",
+        [receipt, address, subject, digest("live-mailbox", address)],
+      );
+      await Promise.all(rows.map(async mail => {
+        let accepted = false;
+        try {
+          await send({
+            from: config.sender, to: [address], subject: "[ACD preview live test] " + mail.subject,
+            text: "Controlled preview test. Both messages are routed to the verified test inbox.\n\n" + mail.body,
+            idempotencyKey: "acd-employer-live/" + digest(mail.kind, receipt),
+          });
+          accepted = true;
+        } catch {
+          console.warn("PREVIEW_EMPLOYER_LIVE_TEST_FAILED", mail.kind);
+        }
+        await pool.query("SELECT acd.finish_preview_employer_live_test($1,$2,$3,$4)", [receipt, mail.kind, mail.attempt, accepted]);
+      }));
+      const { rows: [status] } = await pool.query<{ state: string }>(
+        "SELECT acd.status_preview_employer_live_test($1,$2,$3) AS state", [receipt, address, subject],
+      );
+      if (status?.state === "unavailable") throw new EmployerSubmissionError(404);
+      return { state: status?.state === "sent" ? "sent" : status?.state === "exhausted" ? "exhausted" : "pending" };
     },
   };
 }

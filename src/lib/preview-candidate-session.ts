@@ -111,6 +111,18 @@ export async function withPreviewEmployerReviewer<T>(
     && current.subject === employerSubject ? run(employerSubject, identity) : Promise.resolve(null));
 }
 
+export async function verifiedPreviewEmployerTestMailbox(inboxes: ReadonlySet<string | null>) {
+  const preview = await previewRequest("POST");
+  if (!preview?.sessionPresent || !preview.config.multiMail) return null;
+  const { auth } = await previewRuntime(preview.config);
+  return auth.withIdentity(preview.requestHeaders, async current => {
+    const address = current?.verifiedEmail?.toLowerCase();
+    return current?.issuer === "acd-protected-preview-multi" && address && inboxes.has(address)
+      ? { address, subject: current.subject }
+      : null;
+  });
+}
+
 function requestObject(body: string | undefined) {
   try {
     const parsed: unknown = JSON.parse(body ?? "");
