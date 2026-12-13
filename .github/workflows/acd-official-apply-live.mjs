@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { monitoredShadowBatch, verifyMonitoredShadowBatch } from '../../tools/acd/backend/hosted-shadow.ts';
+import { migrate } from '../../tools/acd/backend/database.ts';
+import { monitoredShadowBatch, runHostedShadow, verifyMonitoredShadowBatch } from '../../tools/acd/backend/hosted-shadow.ts';
+import { localPool } from '../../tools/acd/backend/local.ts';
 import { openWorkableFormBrowser } from '../../tools/acd/backend/workable-form-browser.ts';
 import { sources } from '../../tools/acd/registry.ts';
 
@@ -62,7 +64,8 @@ const candidates = [];
 for (const [id, rows] of sets) {
   const source = sources.find(s=>s.id===id);
   const sourceId = id.replace(/-(?:pilot|retained)$/, '');
-  monitorSources.push({sourceId,employerId:source.employerId,sourceUrl:source.url,checkedAt:now,status:'complete',count:rows.length});
+  monitorSources.push({sourceId,employerId:source.employerId,sourceUrl:source.url,checkedAt:now,status:'partial',count:rows.length,
+    issues:['Bounded live sample for editorial intake, with no full-board coverage claim.']});
   for(const row of rows) candidates.push({job:{...row,id:createHash('sha256').update(JSON.stringify([source.employerId,'req:'+row.requisitionId])).digest('hex'),
     lastSeen:now,employerId:source.employerId,sightings:{[sourceId]:{lastSeen:now,consecutiveAbsences:0}}}});
 }
@@ -73,6 +76,26 @@ try {
   const result=await verifyMonitoredShadowBatch(batch,[],{readWorkableForm:chromium.read});
   console.log(JSON.stringify({results:result.summaries,reviews:result.batch.checks.map(c=>[c.sourceId,c.sourceReviews?.length??0])}));
   if (result.batch.checks.some(check=>!check.sourceReviews?.length)) process.exitCode=1;
+  const storage = localPool();
+  try {
+    await migrate(storage);
+    const { state, report } = await runHostedShadow(storage, result.batch);
+    const expected = result.batch.checks.reduce((total, check) => total + (check.sourceReviews?.length ?? 0), 0);
+    const { rows: [counts] } = await storage.query(`
+      SELECT (SELECT count(*)::int FROM acd.daily_shadow_items
+               WHERE day=$1 AND source_review->>'verifiedApplyUrl' IS NOT NULL) AS reviews,
+             (SELECT count(*)::int FROM acd.public_jobs) AS public_jobs`, [result.batch.day]);
+    const proposed = report.proposedMorningBatch.length;
+    console.log(JSON.stringify({editorialIntake: {state, expected, ...counts, observed: report.observed,
+      routing: report.routing, inference: report.inference, proposed}}));
+    if (state !== 'complete' || expected <= 0 || counts.reviews !== expected || counts.public_jobs !== 0 || proposed !== 0) process.exitCode=1;
+  } catch (error) {
+    console.error(JSON.stringify({editorialIntake: 'failed', code: error.code ?? error.name,
+      stage: error.stack?.split('\n').slice(1, 4).map(line => line.replaceAll(process.cwd(), '.'))}));
+    process.exitCode=1;
+  } finally {
+    await storage.end();
+  }
 } finally {
   await chromium.close();
 }

@@ -30,13 +30,10 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
-      - name: Verify fresh official vacancies using the review branch code
+      - name: Verify and ingest fresh official vacancies on disposable PostgreSQL
         run: |
           export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
           export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
           node --import tsx .github/workflows/acd-official-apply-live.mjs
-      - name: Test the existing editorial intake on disposable PostgreSQL
-        if: always()
-        run: npm run acd:backend:test
         env:
           ACD_PHASE1_DATABASE_URL: postgresql://postgres:acd-ci-local@127.0.0.1:${{ job.services.postgres.ports[5432] }}/acd_phase1
