@@ -38,9 +38,10 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   ), cases AS (
     SELECT s.id, i.day AS observation_day, r.payload#>>'{classificationInput,title}' AS title,
       r.payload#>>'{classificationInput,company}' AS company,
-      i.outcome, i.reason AS shadow_reason,
+      CASE WHEN screen.stale THEN 'review' ELSE i.outcome END AS outcome, i.reason AS shadow_reason,
       concat_ws(' · ',
         CASE WHEN expiry.verified THEN i.reason || ' · Official application deadline passed on ' || (current_capture.payload->>'deadlineDate')
+          WHEN screen.stale THEN 'Early relevance screen is stale. Review the current evidence.'
           ELSE i.reason END,
         evaluations.summary,
         comparison.assessment,
@@ -49,6 +50,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
           || ', profile 3.3 $' || to_char(comparison.regression_nano_usd / 1000000000::numeric,'FM0.00000000') END
       ) AS reason,
       CASE WHEN expiry.verified THEN 'skipped expired'
+        WHEN screen.current THEN 'screened out before inference'
         WHEN evaluations.latest_status='held' THEN 'held for review'
         WHEN evaluations.latest_status='in-progress' THEN 'proposal pending'
         WHEN p.proposal IS NOT NULL THEN 'validated proposal'
@@ -67,19 +69,25 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       s.review_status,
       published.payload->>'slug' AS published_slug,
       CASE WHEN published.opportunity_id IS NOT NULL THEN 'published in protected preview'
-        WHEN expiry.verified THEN 'expired' WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
+        WHEN expiry.verified THEN 'expired' WHEN screen.stale THEN s.publication_readiness
+        WHEN i.outcome='blocked' OR d.current_revision<>i.revision_id
         OR s.set_revision IS DISTINCT FROM i.proposal_set_revision THEN 'held'
         ELSE s.publication_readiness END AS readiness,
       m.outcome AS morning_check,
       CASE WHEN s.legal_required THEN 'investment-legal'
         WHEN i.reason IN ('unverified-official-application','insufficient-source-evidence') THEN 'source-verification'
-        WHEN i.outcome='review' THEN 'editorial' END AS internal_queue
+        WHEN i.outcome='review' OR screen.stale THEN 'editorial' END AS internal_queue
     FROM observations i
     JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions current_capture ON current_capture.id=d.current_revision
     JOIN acd.editorial_state s ON s.id=i.case_id
     LEFT JOIN acd.public_jobs published ON published.opportunity_id=s.id
+    CROSS JOIN LATERAL (SELECT i.reason LIKE 'early-relevance:%'
+      AND i.policy_route#>>'{earlyRelevance,disposition}' = 'screen-out' AS screened,
+      d.current_revision=i.revision_id AND s.set_revision IS NOT DISTINCT FROM i.proposal_set_revision AS bound) relevance
+    CROSS JOIN LATERAL (SELECT relevance.screened AND relevance.bound AS current,
+      relevance.screened AND NOT relevance.bound AS stale) screen
     CROSS JOIN LATERAL (SELECT current_capture.previous_revision=i.revision_id
       AND current_capture.payload->>'deadlineDate'<to_char(now() AT TIME ZONE 'Europe/Zurich','YYYY-MM-DD')
       AND current_capture.payload#>>'{provenance,deadlineVerification,workflowRunId}'='49105180919'
@@ -132,8 +140,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   )
   SELECT jsonb_build_object(
     'run',(SELECT to_jsonb(x) FROM latest x),
-    'routing',coalesce((SELECT jsonb_object_agg(outcome,total) FROM (SELECT outcome,count(*) AS total FROM cases GROUP BY outcome) grouped),'{}'),
-    'cases',coalesce((SELECT jsonb_agg(to_jsonb(c)) FROM (SELECT * FROM cases ORDER BY observation_day DESC,title,id LIMIT 115) c),'[]'),
+    'routing',coalesce((SELECT jsonb_object_agg(outcome,total) FROM (
+      SELECT outcome,count(*) AS total FROM cases WHERE observation_day=(SELECT day FROM latest) GROUP BY outcome
+    ) grouped),'{}'),
+    'cases',coalesce((SELECT jsonb_agg(to_jsonb(c)) FROM (
+      SELECT * FROM cases ORDER BY CASE
+        WHEN published_slug IS NOT NULL OR regression_comparison IS NOT NULL OR jsonb_array_length(evaluation_history)>0 THEN 0
+        WHEN outcome='review' THEN 1
+        WHEN shadow_reason LIKE 'early-relevance:%' THEN 2 ELSE 3 END,
+        observation_day DESC,title,id LIMIT 115
+    ) c),'[]'),
     'employerIntake',jsonb_build_object(
       'awaitingSource',(SELECT count(*) FROM acd.employer_editorial_intake q
         WHERE NOT EXISTS (SELECT FROM acd.employer_editorial_links l WHERE l.receipt=q.receipt)),

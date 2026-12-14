@@ -19,6 +19,10 @@ The four avoided reviews comprised payment-platform security, HR control, Asia-P
 
 The screen emits no inclusion decisions. The most relevant false-positive measure is the four clear out-of-scope cases it let through among the eight clear exclusion judgments within the 17-case editorial sample. The unreconciled 205-item technical queue supplies no population-wide false-positive estimate. Workload reduction is an offline case count. The rehearsal did not measure operator time, production throughput or independent future-cohort accuracy. No owner notes or holdout cases were accessed.
 
+## Protected preview runner
+
+The protected runner passes `--early-relevance` with `--verify-apply` for verified-cycle and combined-intake requests. A screened row holds its official capture and scope reason in the ledger. The editorial dashboard groups it within held items and labels it as screened before inference. A newer evidence or proposal revision returns the row to the editorial queue.
+
 ## Agent B handoff
 
 1. In a new isolated shadow run use `runHostedShadow(storage, batch, now, { earlyRelevance: true })`, or use the `earlyRelevance` option on `runDailyShadow`. Leave it disabled when replaying an already sealed day. The run hash pins the screening version when enabled. Default runs retain their original input hash and routing.

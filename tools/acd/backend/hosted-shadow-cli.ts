@@ -15,13 +15,15 @@ async function main() {
   const extraFlags = new Set(extra);
   const broad = monitor && extraFlags.has("--broad");
   const verify = monitor && extraFlags.has("--verify-apply");
+  const earlyRelevance = extraFlags.has("--early-relevance");
   const previewVerification = command === "verify-monitor";
   const unknownFlags = extraFlags.size !== extra.length || extra.some(flag => !monitor ||
-    !["--broad", "--verify-apply"].includes(flag) && (!researchFile || flag !== "--research-handoff=" + researchFile) || previewVerification && flag === "--verify-apply");
+    !["--broad", "--verify-apply", "--early-relevance"].includes(flag) && (!researchFile || flag !== "--research-handoff=" + researchFile) ||
+    previewVerification && flag === "--verify-apply");
   const local = command === "local-monitor";
-  if (unknownFlags || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan"].includes(command)
+  if (unknownFlags || (earlyRelevance && !verify) || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan"].includes(command)
     || (["preflight", "collect"].includes(command) ? Boolean(subject) : !subject)) {
-    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE [--broad] | monitor FILE [--verify-apply] [--broad] | local-monitor FILE [--verify-apply] [--broad] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE | simulate-publication FRESH_MANIFEST | research-plan IMMUTABLE_TASK");
+    throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE [--broad] | {monitor|local-monitor} FILE [--verify-apply [--early-relevance] [--broad]] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE | simulate-publication FRESH_MANIFEST | research-plan IMMUTABLE_TASK");
   }
   if (["evening", "morning"].includes(command) && !/^\d{4}-\d{2}-\d{2}$/.test(subject)) throw new Error("Supply a Zurich observation day");
   if (command === "research-plan") {
@@ -93,7 +95,7 @@ async function main() {
     }
     const { state, report } = await runHostedShadow(storage, {
       ...(verified?.batch ?? batch), ...(researched && { research: researched.summary }),
-    });
+    }, new Date(), { earlyRelevance });
     console.log(JSON.stringify({ day: batch.day, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
       checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })),
       research: researched?.summary, inference: report.inference, applicationChecks: verified?.summaries }));

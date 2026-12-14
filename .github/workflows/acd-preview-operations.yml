@@ -151,7 +151,7 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
           export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
-          node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-private-handoff/official.json" --verify-apply --broad "--research-handoff=$RUNNER_TEMP/acd-private-handoff/research.json"
+          node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-private-handoff/official.json" --verify-apply --early-relevance --broad "--research-handoff=$RUNNER_TEMP/acd-private-handoff/research.json"
       - name: Verify and persist the isolated phase
         if: contains(fromJSON('["verified-cycle", "evening", "morning"]'), env.ACD_OPS_PHASE)
         env:
@@ -163,7 +163,7 @@ jobs:
             verified-cycle)
               export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
               export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
-              node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-fresh-monitor-report.json" --verify-apply ;;
+              node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-fresh-monitor-report.json" --verify-apply --early-relevance ;;
             evening) node --import tsx tools/acd/backend/hosted-shadow-cli.ts evening "$ACD_OPS_DAY" ;;
             morning)
               npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
