@@ -6,6 +6,7 @@ import { ACD_V2_CONTRACT_VERSION, ACD_V2_TAXONOMY_VERSION, type MonitoringSource
 import * as registry from "../registry.ts";
 import type { CollectionResult } from "../collectors.ts";
 import type { Source } from "../types.ts";
+import { monitoringResult } from "../monitoring-result.ts";
 import { migrate } from "./database.ts";
 import { abortDailyShadow, dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, setDailyInferencePause,
   type ShadowMorningCheck, type SourceCheck } from "./daily-shadow.ts";
@@ -483,4 +484,73 @@ test("daily shadow routes evidence, records review and holds every morning propo
   await assert.rejects(recordDailyShadowMorningCheck(storage, { ...priorMorning.attestation, checkKey: "after-abort" }, registry, morning),
     /require a completed shadow run/);
   assert.deepEqual((await storage.query("SELECT * FROM acd.active_snapshot")).rows, sourceChecksBefore.rows);
+});
+
+test("an opted-in daily screen preserves observations and bypasses inference and the owner queue", async t => {
+  const storage = localPool();
+  const logins: Awaited<ReturnType<typeof restrictedLogin>>[] = [];
+  t.after(async () => {
+    try { for (const login of logins) await login.close(); } finally { await storage.end(); }
+  });
+  await migrate(storage);
+  const producer = await restrictedLogin(storage, "acd_phase1_proposer", "early-relevance-" + randomUUID());
+  logins.push(producer);
+  const source = registry.sources.find(route => route.id === "afreximbank-workable");
+  assert.ok(source);
+  const day = dayAt(35);
+  const checkedAt = day + "T07:00:00Z";
+  const now = new Date(day + "T18:30:00Z");
+  const technical = ["Design and maintain cloud infrastructure and network devices for banking services.",
+    "Investigate security incidents and resolve issues escalated by the service desk.",
+    "Implement security controls and maintain a documented incident response process."];
+  function observation(title: string, duties: string[], investmentLegalReview = false): CollectionHandoff {
+    const key = randomUUID();
+    const description = `Key Responsibilities:\n${duties.join("\n")}\nQualifications:\n`
+      + "Applicants should have relevant experience and be available during the usual duties of the registered vacancy.";
+    return { vacancy: { title, sourceId: source!.id, employerId: source!.employerId, sourceKey: key, requisitionId: key,
+      sourceUrl: `https://example.invalid/jobs/${key}`, applyUrl: `https://example.invalid/apply/${key}`,
+      sourceType: "Official ATS", description, discoveredAt: checkedAt, evidence: title },
+    captureKey: "first", previousRevisionId: null, country: "Kenya", investmentLegalReview,
+    evidence: { summary: title, aboutRole: "", responsibilities: duties, requirements: [] } };
+  }
+  const screened = observation("Platform operations", technical);
+  const retained = observation("Infrastructure investment", [...technical, "Build financial models for investment committee decisions."]);
+  const legal = observation("Legal exception", technical, true);
+  const unverified = observation("Unverified Apply", technical);
+  const vacancies = [screened, retained, legal, unverified];
+  const collection = monitoringResult(randomUUID(), source, checkedAt, { result: "successful", vacancies: vacancies.map(item => item.vacancy) }, []);
+  const checks: SourceCheck[] = [{ sourceId: source.id, result: collection, vacancies,
+    sourceReviews: collection.observations.filter(row => row.sourceVacancyKey !== unverified.vacancy.sourceKey).map(row => ({
+      sourceVacancyKey: row.sourceVacancyKey, sourceUrl: row.sourceUrl, contentHash: row.contentHash, checkedAt,
+      identity: "confirmed", availability: "active", verifiedApplyUrl: vacancies.find(v => v.vacancy.sourceKey === row.sourceVacancyKey)!.vacancy.applyUrl!,
+      africa: { basis: "african-location", citation: { ref: "country", quote: "Kenya" } },
+    })) }];
+  const attempted: string[] = [];
+  const args = { day, checks, registry, now, policy: await loadShadowEditorialPolicy(), earlyRelevance: true, classification: {
+    producer: producer.pool,
+    adapter: { prepare: (input: EditorialInput) => ({ request: input, inferenceKey: jsonHash(["early-relevance-test", input.opportunityId]) }),
+      decode: (input: EditorialInput) => fixture(input) },
+    respond: async (input: EditorialInput) => { attempted.push(input.title); return {}; },
+  } };
+  assert.equal(await runDailyShadow(storage, args), "complete");
+  assert.deepEqual(attempted.sort(), [legal.vacancy.title, retained.vacancy.title].sort());
+  const report = await dailyShadowReport(storage, day, now);
+  assert.equal(report.observed, 4);
+  const screenRoute = report.policyRoutes.find(route => route.earlyRelevance);
+  assert.ok(screenRoute);
+  assert.equal(screenRoute.outcome, "skip");
+  assert.equal(screenRoute.earlyRelevance?.reason, "technology-operations");
+  assert.ok(!report.eveningReview.some(item => item.caseId === screenRoute.caseId));
+  const { rows: [stored] } = await storage.query(`SELECT i.revision_id, i.inference_status, i.proposal_id,
+    r.payload#>>'{provenance,description}' AS description FROM acd.daily_shadow_items i
+    JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id WHERE i.day=$1 AND i.case_id=$2`, [day, screenRoute.caseId]);
+  assert.equal(stored.description, screened.vacancy.description);
+  assert.equal(stored.inference_status, "not-requested");
+  assert.equal(stored.proposal_id, null);
+  assert.equal(await runDailyShadow(storage, args), "complete");
+  await assert.rejects(runDailyShadow(storage, { ...args, earlyRelevance: false }), /same pinned observations/);
+
+  await ingestCollectedVacancy(storage, { ...screened, captureKey: "successor", previousRevisionId: stored.revision_id,
+    evidence: retained.evidence }, registry);
+  assert.ok((await dailyShadowReport(storage, day, now)).eveningReview.some(item => item.caseId === screenRoute.caseId));
 });

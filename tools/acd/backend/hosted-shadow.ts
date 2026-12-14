@@ -155,7 +155,8 @@ export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {
   return { day: dayInZurich.format(new Date(checkedAt)), checks: [out] };
 }
 
-export async function runHostedShadow(storage: Pool, batch: { day: string; checks: SourceCheck[]; research?: ResearchRunReceipt }, now = new Date()) {
+export async function runHostedShadow(storage: Pool, batch: { day: string; checks: SourceCheck[]; research?: ResearchRunReceipt },
+  now = new Date(), { earlyRelevance = false } = {}) {
   for (const check of batch.checks) for (const item of check.vacancies) {
     const { rows: [prior] } = await storage.query<{ revision: string | null }>(`
       SELECT CASE WHEN r.id IS NULL THEN d.current_revision ELSE r.previous_revision END AS revision
@@ -164,7 +165,7 @@ export async function runHostedShadow(storage: Pool, batch: { day: string; check
     item.previousRevisionId = prior?.revision ?? null;
   }
   const policy = await loadShadowEditorialPolicy();
-  const state = await runDailyShadow(storage, { ...batch, registry, policy, now });
+  const state = await runDailyShadow(storage, { ...batch, registry, policy, now, earlyRelevance });
   return { state, report: await dailyShadowReport(storage, batch.day, now) };
 }
 

@@ -9,6 +9,7 @@ import type { Employer, Source } from "../types.ts";
 import { InvalidEditorialProposal, classifyEditorialCase, type ClassificationAdapter } from "./classification-integration.ts";
 import { transaction } from "./database.ts";
 import { ingestCollectedVacancy, type CollectionHandoff } from "./discovery-handoff.ts";
+import { EARLY_RELEVANCE_VERSION, screenEarlyRelevance } from "./early-relevance.ts";
 import { monitorText } from "./official-application.ts";
 import { withSourceDuties } from "./source-duty-evidence.ts";
 import type { ShadowEditorialPolicy, ShadowPolicyInput, ShadowPolicyRoute, ShadowSourceReview } from "./daily-shadow-policy.ts";
@@ -217,6 +218,7 @@ interface CaseState {
   current_revision: string;
   envelope: EditorialEnvelope | null;
   proposal_id: string | null;
+  decision_id: string | null;
   excerpts: ShadowPolicyInput["excerpts"];
 }
 
@@ -268,6 +270,7 @@ export function abortDailyShadow(storage: Pool, day: string, reason: string) {
 }
 
 type RoutedItem = { outcome: Outcome; reason: string; route?: ShadowPolicyRoute };
+const earlyRelevancePrefix = "early-relevance:";
 
 function applyPolicy(policy: ShadowEditorialPolicy | undefined, input: ShadowPolicyInput, retainedDuties: boolean): RoutedItem {
   if (!policy) return { outcome: "review", reason: "manual-review" };
@@ -380,18 +383,20 @@ export function runDailyShadow<Request>(storage: Pool, input: {
   registry: Registry;
   classification?: ShadowClassifier<Request>;
   policy?: ShadowEditorialPolicy;
+  earlyRelevance?: boolean;
   now?: Date;
   research?: ResearchRunReceipt;
 }) {
   const now = input.now ?? new Date();
-  const { day, checks, registry, classification, policy, research } = input;
+  const { day, checks, registry, classification, policy, research, earlyRelevance } = input;
   const local = localTime(now);
   if (local.day !== day && !(local.day === nextDay(day) && local.hour < 7)) {
     throw new Error("Process observations during their Zurich collection day or before the next morning window");
   }
   const candidates = verifyInput(checks, registry, day, now);
   const policyVersion = policy ? checkedReason(policy.version) : null;
-  const hash = jsonHash({ checks, policyVersion, ...(research && { research }) });
+  const hash = jsonHash({ checks, policyVersion, ...(research && { research }),
+    ...(earlyRelevance && { earlyRelevance: EARLY_RELEVANCE_VERSION }) });
   const checksForReport = checks.map(({ sourceId, result }, index) => ({
     sourceId, runId: result.runId, checkedAt: result.checkedAt, outcome: result.outcome,
     issues: result.issues, observations: result.observations.length,
@@ -444,8 +449,20 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         : handoff.availability === "withdrawn" || review?.availability === "closed" ? "withdrawn"
         : !handoff.vacancy.description?.trim() && !retainedDuties ? "insufficient-source-evidence"
         : !official || handoff.availability === "unverified" ? "unverified-official-application" : null;
+      let screen = earlyRelevance && !blocked && review?.identity === "confirmed" && review.availability === "active"
+        ? screenEarlyRelevance({ description: handoff.vacancy.description, evidence: handoff.evidence,
+          location: handoff.country ?? handoff.vacancy.location,
+          completeOfficialSource: Boolean(authority) && !handoff.vacancy.descriptionTruncated && !handoff.retainedListing,
+          investmentLegalReview: handoff.investmentLegalReview, conflictingEvidence: review.conflictingEvidence }) : undefined;
+      if (screen?.disposition === "screen-out") {
+        const { rows: [prior] } = await client.query<{ unreviewed: boolean }>(
+          "SELECT NOT legal_required AND NOT conflicting AND proposal_count=0 AND decision_id IS NULL AS unreviewed"
+          + " FROM acd.editorial_state WHERE id=$1", [caseId],
+        );
+        if (!prior?.unreviewed) screen = undefined;
+      }
       let inference = "not-requested";
-      if (!blocked && classification) {
+      if (!blocked && screen?.disposition !== "screen-out" && classification) {
         if (await latestPause(client)) inference = "paused";
         else {
           try {
@@ -466,7 +483,7 @@ export function runDailyShadow<Request>(storage: Pool, input: {
       await transaction(storage, async tx => {
         await tx.query("SELECT acd.lock_editorial_case($1)", [caseId]);
         const { rows: [state] } = await tx.query<CaseState>(
-          "SELECT s.source_revision, s.evidence_revision, s.record_revision, s.set_revision, s.legal_required, s.conflicting, d.current_revision,"
+          "SELECT s.source_revision, s.evidence_revision, s.record_revision, s.set_revision, s.legal_required, s.conflicting, d.current_revision, s.decision_id,"
           + " p.id AS proposal_id, p.envelope, acd.editorial_excerpts(s.input, s.payload) AS excerpts FROM acd.editorial_state s"
           + " JOIN acd.editorial_discoveries d ON s.id = 'discovery:' || d.id"
           + " LEFT JOIN LATERAL (SELECT id, envelope FROM acd.editorial_proposals"
@@ -482,7 +499,14 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         const excerpts = retainedDuties ? state.excerpts : Object.fromEntries(
           Object.entries(state.excerpts).filter(([ref]) => !ref.startsWith("duty:")),
         );
+        const screened = screen?.disposition === "screen-out" && !state.legal_required && !state.conflicting && !state.proposal_id && !state.decision_id
+          ? screen : undefined;
+        const screenReason = screened && earlyRelevancePrefix + screened.reason;
         const result: RoutedItem = blocked ? { outcome: "blocked", reason: blocked }
+          : screenReason && screened ? { outcome: "blocked", reason: screenReason,
+            route: { caseId, sourceRevision, evidenceRevision: state.evidence_revision, recordRevision,
+              policyVersion: EARLY_RELEVANCE_VERSION, proposalId: null, outcome: "skip", reason: screenReason,
+              eligibility: null, classification: null, publicationReadiness: "held", earlyRelevance: screened } }
           : inference === "invalid-output" ? { outcome: "review", reason: "invalid-editorial-response" }
           : applyPolicy(policy, {
           caseId, sourceRevision, recordRevision, evidenceRevision: state.evidence_revision, sourceUrl, applyUrl: applyUrl ?? "",
@@ -727,6 +751,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
     const morning = run.state === "complete" && local.day === nextDay(day) && local.hour >= 7 && local.hour < 18;
     const queue = rows.filter(row => {
       if (["unavailable", "expired"].includes(row.publication_readiness)) return false;
+      if (row.reason.startsWith(earlyRelevancePrefix)) return !isCurrent(row);
       if (row.outcome === "blocked") return ["unverified-official-application", "insufficient-source-evidence"].includes(row.reason);
       if (!isCurrent(row)) return true;
       return row.outcome === "review" && ["requires-editorial-review", "on-hold", "requires-source-verification"]

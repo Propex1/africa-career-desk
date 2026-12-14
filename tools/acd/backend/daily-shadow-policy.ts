@@ -1,5 +1,6 @@
 import type { ProposedClassificationResult, ScopeRecommendation } from "../../../src/contracts/acd-v2.ts";
 import type { EditorialEnvelope, EvidenceCitation } from "./editorial.ts";
+import type { EarlyRelevance } from "./early-relevance.ts";
 
 /** A trusted exact-requisition check for one raw discovery observation. */
 export interface ShadowSourceReview {
@@ -47,6 +48,7 @@ export interface ShadowPolicyRoute extends RouteBinding {
   eligibility: ScopeRecommendation | null;
   classification: ProposedClassificationResult | null;
   publicationReadiness: "held" | "requires-separate-approval";
+  earlyRelevance?: Extract<EarlyRelevance, { disposition: "screen-out" }>;
 }
 
 /** Approved policy runs only on trusted source and database context, outside proposal intake. */
