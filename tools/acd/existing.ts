@@ -14,7 +14,8 @@ export function loadExistingOpportunities(root: string): ComparableVacancy[] {
     const employerId = /afreximbank|african export-import bank|feda/i.test(company) ? "afreximbank" : /pula/i.test(company) ? "pula" : /proparco/i.test(company) ? "proparco" : "other";
     const id = pick("id") ?? title;
     const applyUrl = pick("applyUrl");
-    listings.push({ employerId, title, location: pick("locationDisplay"), requisitionId: /\/j\/([^/]+)/i.exec(applyUrl ?? "")?.[1], applyUrl, evidence: pick("summary") ?? pick("aboutRole"), slug: pick("slug"), reference: `existing:${id}` });
+    listings.push({ employerId, title, location: pick("locationDisplay"), requisitionId: /\/j\/([^/]+)/i.exec(applyUrl ?? "")?.[1],
+      applyUrl, sourceUrl: pick("sourceUrl"), evidence: pick("summary") ?? pick("aboutRole"), slug: pick("slug"), reference: `existing:${id}` });
   }
   return listings;
 }

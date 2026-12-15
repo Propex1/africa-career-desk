@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { classify } from "../classifier.ts";
 import { findDuplicates } from "../dedupe.ts";
-import { duplicateKey, normalizeText, normalizeUrl } from "../normalize.ts";
+import { monitoringResult, vacancyUrlKey } from "../monitoring-result.ts";
+import { atsRequisitionUrlKey, duplicateKey, normalizeText, normalizeUrl } from "../normalize.ts";
 import { AcdDatabase } from "../db.ts";
 import { collectSource, workableHumanUrl } from "../collectors.ts";
 import { sources } from "../registry.ts";
@@ -18,7 +19,7 @@ import { assessFreshness, confirmationIsValid, isGenuineRepost } from "../freshn
 import { assessReadiness } from "../readiness.ts";
 import { isNewlyPublished, sortByFirstPublication, withFirstPublicationDate } from "../../../src/lib/opportunity-publication.ts";
 import { BATCH_SIZE, batches, employerRegistry, validateBatches } from "../batches.ts";
-import { prepareResearchBatch, readResearchTask, saveEmployerResearchResult, validateEmployerResearchResult, validateResearchBatch } from "../research.ts";
+import { exportHostedResearchBatch, prepareResearchBatch, readResearchTask, saveEmployerResearchResult, validateEmployerResearchResult, validateResearchBatch } from "../research.ts";
 import { previewResearchImport } from "../import-preview.ts";
 import { importResearchRun } from "../research-import.ts";
 import { EMPLOYER_RESEARCH_RESULT_SCHEMA_VERSION, EMPLOYER_RESEARCH_RESULT_STRUCTURED_SCHEMA_VERSION, type EmployerResearchResult, type EmployerResearchResultV1_1, type ResearchTaskEmployer } from "../types.ts";
@@ -31,6 +32,39 @@ function removeTemp(root: string) {
 test("normalizes URLs and cautious duplicate keys", () => {
   assert.equal(normalizeUrl("https://x.example/jobs/1/?utm_source=test#top"), "https://x.example/jobs/1");
   assert.equal(duplicateKey("pula", "Investment Manager", "Nairobi"), duplicateKey("pula", " investment-manager ", " Nairobi "));
+});
+
+test("recognizes a JazzHR slug change as the same requisition throughout intake", () => {
+  const oldUrl = "https://crossboundary.applytojob.com/apply/XwOeUO2FLt/associate-gambia";
+  const sourceUrl = "https://crossboundary.applytojob.com/apply/XwOeUO2FLt/Associate-The-Gambia";
+  const candidate = {
+    sourceKey: "gambia", sourceId: "crossboundary-jazzhr", employerId: "employer-091-crossboundary-group",
+    sourceUrl, title: "Associate - The Gambia", sourceType: "Official ATS", evidence: "fixture",
+    discoveredAt: "2026-12-15T00:30:00Z",
+  };
+  const catalogue = [{ id: "ACD-0323", sourceUrl: oldUrl, applyUrl: oldUrl }];
+  const existing = { employerId: candidate.employerId, title: "Associate — Gambia", sourceUrl: oldUrl };
+  assert.equal(findDuplicates(candidate, [existing])[0]?.basis, "requisition_id");
+  assert.equal(findDuplicates({ ...candidate, requisitionId: "first" },
+    [{ ...existing, requisitionId: "second" }]).some(match => match.kind === "exact"), false);
+  assert.equal(vacancyUrlKey(oldUrl), vacancyUrlKey(sourceUrl));
+  assert.notEqual(vacancyUrlKey(oldUrl), vacancyUrlKey(oldUrl.replace("crossboundary", "opencapitaladvisors")));
+  assert.notEqual(vacancyUrlKey(oldUrl), vacancyUrlKey(oldUrl.replace("XwOeUO2FLt", "XwOeUO2FLx")));
+  const source = sources.find(entry => entry.id === candidate.sourceId)!;
+  const observation = monitoringResult("gambia-requisition-alias", source, candidate.discoveredAt,
+    { result: "successful", vacancies: [candidate] }, catalogue).observations[0];
+  assert.equal(observation.existingOpportunityId, "ACD-0323");
+  assert.equal(observation.sourceUrl, sourceUrl);
+});
+
+test("bounds ATS requisition matching to exact provider and tenant routes", () => {
+  assert.equal(atsRequisitionUrlKey("https://apply.workable.com/afreximbank/jobs/view/878EE60088.md"),
+    atsRequisitionUrlKey("https://apply.workable.com/afreximbank/j/878EE60088/apply"));
+  assert.equal(atsRequisitionUrlKey("https://boards-api.greenhouse.io/v1/boards/acumen/jobs/8960167002?questions=true"),
+    atsRequisitionUrlKey("https://job-boards.greenhouse.io/acumen/jobs/8960167002"));
+  assert.equal(atsRequisitionUrlKey("https://apply.workable.com/afreximbank/jobs.md"), undefined);
+  assert.equal(atsRequisitionUrlKey("https://crossboundary.applytojob.com.example.test/apply/XwOeUO2FLt/associate-gambia"), undefined);
+  assert.equal(atsRequisitionUrlKey("http://crossboundary.applytojob.com/apply/XwOeUO2FLt/associate-gambia"), undefined);
 });
 
 test("included employers have stable explicit batches without reshuffling", () => {
@@ -500,6 +534,29 @@ test("research result v1.1 keeps structured editorial, freshness, source, and cl
     assert.equal(validation.summary.discoveredSources, 2);
     assert.equal(validation.summary.coverageLimitations.length, 2);
     assert.equal(validation.summary.missingFields.official_deadline, 2);
+  } finally { removeTemp(root); }
+});
+
+test("exports completed same-day research as an immutable private handoff", () => {
+  const root = mkdtempSync(join(tmpdir(), "acd-hosted-research-"));
+  try {
+    const prepared = prepareHistoricalBatch8Fixture(root, { batchId: "batch-08", batchRunId: "hosted-export" });
+    const output = join(root, "research.json");
+    const now = new Date("2026-08-29T23:59:00Z");
+    assert.throws(() => exportHostedResearchBatch(root, prepared.task.batchRunId, output, now), /Missing research result/);
+    const models = prepared.task.employers.map(employer => ({
+      ...structuredResearchResult(prepared.task.batchRunId, prepared.task.taskId, employer),
+      completedAt: "2026-08-29T23:10:00Z",
+    }));
+    for (const result of models) saveEmployerResearchResult(root, result);
+    const report = exportHostedResearchBatch(root, prepared.task.batchRunId, output, now);
+    assert.deepEqual(JSON.parse(readFileSync(output, "utf8")), { task: prepared.task, results: models });
+    assert.equal(report.observationDay, "2026-08-30");
+    assert.match(report.taskSha256, /^[0-9a-f]{64}$/);
+    assert.match(report.researchSha256, /^[0-9a-f]{64}$/);
+    assert.throws(() => exportHostedResearchBatch(root, prepared.task.batchRunId, output, now), { code: "EEXIST" });
+    assert.throws(() => exportHostedResearchBatch(root, prepared.task.batchRunId, join(root, "tomorrow.json"),
+      new Date("2026-08-30T23:00:00Z")), /outside the current Zurich day/);
   } finally { removeTemp(root); }
 });
 

@@ -160,6 +160,22 @@ async function verifyJazzHr(vacancy: CollectedVacancy, host: string, request: ty
   }
 }
 
+async function readStaticWorkableForm(request: typeof fetch, url: string, title: string): Promise<boolean> {
+  try {
+    const response = await readOfficial(request, url, "text/html");
+    if (!response.ok || (response.url && !atRoute(response.url, url))) return false;
+    const html = visibleMarkup(await response.text());
+    const named = [...html.matchAll(/<h1\b[^>]*>([\s\S]*?)<\/h1>/gi)]
+      .some(([, value]) => monitorText(value) === monitorText(title));
+    return named && candidateForms(html).some(([, attributes]) => {
+      const action = /(?:^|\s)action\s*=\s*["']([^"']+)["']/i.exec(attributes)?.[1];
+      return Boolean(action && URL.canParse(action, url) && atRoute(new URL(action, url).href, url));
+    });
+  } catch {
+    return false;
+  }
+}
+
 async function verifyWorkable(vacancy: CollectedVacancy, tenant: string, options: VerifyOptions): Promise<ApplicationProof> {
   const id = vacancy.requisitionId;
   if (!id || !/^[A-Za-z0-9_-]{4,64}$/.test(id)) return proof("unknown", "No exact Workable requisition was retained");
@@ -178,11 +194,15 @@ async function verifyWorkable(vacancy: CollectedVacancy, tenant: string, options
     if (apply.length !== 1 || !atRoute(apply[0][1], expected) || !matchesDescription(vacancy.description, detail)) {
       return proof("conflicting", "Observed Workable description or exact Apply link changed");
     }
-    if (!options.readWorkableForm) return proof("unknown", "A rendered browser check is required for the exact Workable form");
-    const result = await options.readWorkableForm(expected, vacancy.title);
-    if (result === "identity-mismatch") return proof("conflicting", "Rendered Workable application did not match the exact vacancy");
-    if (result === "missing") return proof("unknown", "The rendered Workable page did not confirm the named role and candidate application fields");
-    return proof("verified", "Exact Workable posting and rendered candidate form matched", vacancy.applyUrl);
+    if (options.readWorkableForm) {
+      const result = await options.readWorkableForm(expected, vacancy.title).catch(() => "missing");
+      if (result === "identity-mismatch") return proof("conflicting", "Rendered Workable application did not match the exact vacancy");
+      if (result === "form") return proof("verified", "Exact Workable posting and rendered candidate form matched", vacancy.applyUrl);
+    }
+    if (await readStaticWorkableForm(options.request ?? fetch, expected, vacancy.title)) {
+      return proof("verified", "Exact Workable posting and role-bound public candidate form matched", vacancy.applyUrl);
+    }
+    return proof("unknown", "The exact Workable page did not confirm a named candidate form");
   } catch {
     return proof("failed", "Exact Workable check was inaccessible or malformed");
   }

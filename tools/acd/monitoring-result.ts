@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { MonitoringSourceResult } from "../../src/contracts/acd-v2.ts";
 import type { Opportunity } from "../../src/types/index.ts";
 import type { CollectionResult } from "./collectors.ts";
-import { normalizeUrl } from "./normalize.ts";
+import { atsRequisitionUrlKey, normalizeUrl } from "./normalize.ts";
 import type { CollectedVacancy, Source, SourceResult } from "./types.ts";
 
 type CatalogueRecord = Pick<Opportunity, "id" | "sourceUrl" | "applyUrl">;
@@ -25,6 +25,8 @@ export function vacancyUrlKey(value?: string): string | undefined {
   if (!url) return undefined;
   const parsed = new URL(url);
   if (parsed.protocol !== "https:" || parsed.pathname === "/") return;
+  const requisition = atsRequisitionUrlKey(value);
+  if (requisition) return requisition;
   const generic = /\/(?:careers?|apply|jobs?|postings|vacancies|openings|opportunities|recruitment|contact(?:-us)?)(?:\.php|\.html?)?\/?$/i.test(parsed.pathname);
   const hasRequisition = parsed.searchParams.has("career_job_req_id") || /\/jobs\/\d+\/.+\/job$/i.test(parsed.pathname);
   return !generic || hasRequisition ? url : undefined;

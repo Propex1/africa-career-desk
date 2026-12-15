@@ -10,7 +10,7 @@ import { startReviewServer } from "./server.ts";
 import { AcdDatabase } from "./db.ts";
 import { collectSource, verifiedWorkableHumanUrl } from "./collectors.ts";
 import { sources } from "./registry.ts";
-import { prepareResearchBatch, validateResearchBatch } from "./research.ts";
+import { exportHostedResearchBatch, prepareResearchBatch, validateResearchBatch } from "./research.ts";
 import { previewResearchImport } from "./import-preview.ts";
 import { importResearchRun } from "./research-import.ts";
 
@@ -64,9 +64,15 @@ else if (command === "research:preview") {
   if (!batchRunId) throw new Error("Usage: npm run acd:research:preview -- --batch-run <id>");
   console.log(JSON.stringify(previewResearchImport(root, batchRunId, { writeReport: true }), null, 2));
 }
+else if (command === "research:export-hosted") {
+  const batchRunId = option("--batch-run");
+  const output = option("--out");
+  if (!batchRunId || !output) throw new Error("Usage: npm run acd:research:export-hosted -- --batch-run <id> --out <research.json>");
+  console.log(JSON.stringify(exportHostedResearchBatch(root, batchRunId, output)));
+}
 else if (command === "research:import") {
   const batchRunId = option("--batch-run");
   if (!batchRunId) throw new Error("Usage: npm run acd:research:import -- --batch-run <id> [--apply]");
   console.log(JSON.stringify(importResearchRun(root, batchRunId, { apply: process.argv.includes("--apply") }), null, 2));
 }
-else console.error("Usage: npm run acd:discover | acd:resume | acd:discover:pilot | acd:discover:replay | acd:discover:shadow-batch | acd:review | acd:status | acd:repair-links | acd:research:prepare | acd:research:validate | acd:research:preview | acd:research:import");
+else console.error("Usage: npm run acd:discover | acd:resume | acd:discover:pilot | acd:discover:replay | acd:discover:shadow-batch | acd:review | acd:status | acd:repair-links | acd:research:prepare | acd:research:validate | acd:research:preview | acd:research:export-hosted | acd:research:import");

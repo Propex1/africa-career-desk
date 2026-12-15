@@ -139,6 +139,27 @@ test("Workable requires the independently matched Markdown and a rendered form",
   assert.equal((await verifyOfficialApplication({ ...observation, applyUrl: applyUrl.replace("findevcanada", "other") }, { request: rejectNetwork })).outcome, "conflicting");
 });
 
+test("Workable accepts a server-rendered named form tied to the confirmed ATS requisition", async () => {
+  const source = sources.find(row => row.id === "findev-workable")!;
+  const sourceUrl = "https://apply.workable.com/findevcanada/jobs/view/AB123456.md";
+  const applyUrl = "https://apply.workable.com/findevcanada/j/AB123456/apply";
+  const description = `# Vacancy fixture [Apply](${applyUrl}) Description: retained role evidence.`;
+  const observation = { ...vacancy, sourceUrl, applyUrl, description, sourceId: source.id,
+    employerId: source.employerId, requisitionId: "AB123456" };
+  const request = (name: string, action: string, attribute = "action") => (async (url) => {
+    if (url === sourceUrl) return new Response(description);
+    assert.equal(url, applyUrl);
+    return new Response(`<h1>${name}</h1><form ${attribute}="${action}"><input type="email"><input type="file"></form>`);
+  }) as typeof fetch;
+  assert.equal((await verifyOfficialApplication(observation, { request: request(vacancy.title, applyUrl) })).outcome, "verified");
+  assert.equal((await verifyOfficialApplication(observation, { request: request(vacancy.title, applyUrl.replace("AB123456", "DIFFERENT")) })).outcome, "unknown");
+  assert.equal((await verifyOfficialApplication(observation, { request: request("Generic candidate portal", applyUrl) })).outcome, "unknown");
+  assert.equal((await verifyOfficialApplication(observation, { request: request(vacancy.title, applyUrl, "data-action") })).outcome, "unknown");
+  assert.equal((await verifyOfficialApplication(observation, {
+    request: request(vacancy.title, applyUrl), readWorkableForm: async () => "identity-mismatch",
+  })).outcome, "conflicting");
+});
+
 test("Recruitee requires exact current offer metadata and a named application form", async () => {
   const source = sources.find(row => row.id === "meridiam-recruitee")!;
   const sourceUrl = "https://careers.meridiam.com/o/vacancy-fixture";

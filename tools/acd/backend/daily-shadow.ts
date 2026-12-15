@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { MonitoringSourceResult } from "../../../src/contracts/acd-v2.ts";
 import { publicationDay } from "../../../src/lib/job-freshness.ts";
-import { normalizeUrl } from "../normalize.ts";
+import { atsRequisitionUrlKey, normalizeUrl } from "../normalize.ts";
 import type { Employer, Source } from "../types.ts";
 import { InvalidEditorialProposal, classifyEditorialCase, type ClassificationAdapter } from "./classification-integration.ts";
 import { transaction } from "./database.ts";
@@ -118,6 +118,8 @@ function identityKeys(handoff: CollectionHandoff) {
     if (!https(value)) continue;
     const canonical = normalizeUrl(value);
     if (!canonical) continue;
+    const requisition = atsRequisitionUrlKey(value);
+    if (requisition) keys.push(jsonHash(["ats-requisition-url", requisition]));
     const url = new URL(canonical);
     if (url.pathname !== "/" && !/\/(?:careers?|jobs?|apply|vacancies|opportunities|recruitment|openings|postings)(?:\.php|\.html?)?\/?$/i.test(url.pathname)) {
       keys.push(jsonHash(["vacancy-url", canonical]));

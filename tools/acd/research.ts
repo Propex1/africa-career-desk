@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { join, relative, resolve } from "node:path";
 import { batches, employerRegistry, type RegistryEmployer } from "./batches.ts";
 import {
@@ -222,6 +222,37 @@ export function saveEmployerResearchResult(root: string, result: VersionedEmploy
   }
   writeFileSync(path, content, { flag: "wx" });
   return path;
+}
+
+/** Produce the private hosted artifact from completed research with its original task and timestamps. */
+export function exportHostedResearchBatch(root: string, batchRunId: string, output: string, now = new Date()) {
+  const task = readResearchTask(root, batchRunId);
+  if (task.employers.length > 32) throw new Error("Hosted research export is limited to 32 scoped employers");
+  const zurich = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
+  const observationDay = zurich.format(now);
+  const results = task.employers.map(employer => {
+    if (!/^employer-[a-z0-9-]+$/.test(employer.id)) throw new Error("Hosted research requires a registered employer identifier");
+    const path = resultPath(root, batchRunId, employer.id);
+    if (!existsSync(path)) throw new Error(`Missing research result for ${employer.id}`);
+    const result = readJson<VersionedEmployerResearchResult>(path);
+    if (result.schemaVersion !== EMPLOYER_RESEARCH_RESULT_STRUCTURED_SCHEMA_VERSION || result.employerId !== employer.id) {
+      throw new Error(`Expected a structured v1.1 result for ${employer.id}`);
+    }
+    validateEmployerResearchResult(task, result);
+    const completedAt = new Date(result.completedAt);
+    if (completedAt > now || zurich.format(completedAt) !== observationDay) {
+      throw new Error(`Research result is outside the current Zurich day for ${employer.id}`);
+    }
+    return result;
+  });
+  const payload = JSON.stringify({ task, results }) + "\n";
+  if (Buffer.byteLength(payload, "utf8") > 1024 * 1024) throw new Error("Hosted research export exceeds the artifact size limit");
+  writeFileSync(output, payload, { flag: "wx", mode: 0o600 });
+  return {
+    batchRunId, observationDay, employers: results.length,
+    taskSha256: createHash("sha256").update(JSON.stringify(task)).digest("hex"),
+    researchSha256: createHash("sha256").update(payload).digest("hex"),
+  };
 }
 
 /** Validation is read-only: it never imports vacancies or changes database state. */

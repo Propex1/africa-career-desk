@@ -68,7 +68,7 @@ test("an approved preview job is staged, reconciled and served through the selec
   const staged = await syncSnapshot(admin, initial, null);
   assert.ok((await reconcileSnapshot(admin, staged.id, initial)).ok);
   await selectActiveSnapshot(admin, staged.id);
-  const url = "https://crossboundary.applytojob.com/apply/fixture-001";
+  const url = "https://crossboundary.applytojob.com/apply/Fixture001/transaction-analyst";
   const duty = "Build projected cash flows and valuation models for live transactions.";
   const title = "Transaction analyst";
   const evidence = { summary: "Support valuation and due diligence.", aboutRole: "", responsibilities: [duty], requirements: [] };
@@ -107,12 +107,13 @@ test("an approved preview job is staged, reconciled and served through the selec
   const inspected = await editorialWorkflow(editor).inspect(discovery.caseId);
   assert.ok(inspected?.current);
   const current = inspected.current;
-  const request = { day, expectedParent: staged.id, sourceCommit: "a".repeat(40), caseIds: [discovery.caseId] };
+  let request = { day, expectedParent: staged.id, sourceCommit: "a".repeat(40), caseIds: [discovery.caseId] };
   await assert.rejects(planPreviewCatalogueRelease(publisher, request), /lacks a current authenticated editorial decision/);
 
   // Rehearse an approved fresh manifest's automatic route without buying inference.
-  const syntheticAt = new Date("2026-12-15T07:00:00.000Z");
-  const syntheticDay = "2026-12-15";
+  const syntheticDay = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
+  const nextSyntheticDay = new Date(Date.parse(syntheticDay) + 86_400_000).toISOString().slice(0, 10);
+  const syntheticAt = new Date(`${syntheticDay}T07:00:00.000Z`);
   const key = "c".repeat(64);
   const snapshotInput = "d".repeat(64);
   await admin.query(`INSERT INTO acd.daily_shadow_runs(day,input_hash,source_checks,state,finished_at)
@@ -142,12 +143,12 @@ test("an approved preview job is staged, reconciled and served through the selec
   assert.equal(automated.additions[0].id, discovery.caseId);
   assert.equal(automated.manifest.bindings[0].decisionId, null);
   assert.equal(automated.manifest.evaluationDigest, approvalDigest);
-  const nextMorning = new Date("2026-12-16T07:30:00.000Z");
+  const nextMorning = new Date(`${nextSyntheticDay}T07:30:00.000Z`);
   const autoRequest = { ...request, day: syntheticDay, evaluation: { ...automaticManifest, approvalDigest } };
   await assert.rejects(planPreviewCatalogueRelease(publisher, autoRequest, nextMorning), /lacks a current/);
   const [morningTarget] = (await dailyShadowReport(admin, syntheticDay, nextMorning)).morningCheckTargets;
   assert.equal(morningTarget.caseId, discovery.caseId);
-  const checkedAt = "2026-12-16T07:25:00.000Z";
+  const checkedAt = `${nextSyntheticDay}T07:25:00.000Z`;
   await recordDailyShadowMorningCheck(admin, { ...morningTarget, day: syntheticDay, checkKey: "fixture-next-morning",
     outcome: "verified", checkedAt, reason: "Exact fixture job and Apply URL independently matched.",
     verification: { sourceUrl: url, applyUrl: url, sourceCheckedAt: checkedAt, applyCheckedAt: checkedAt,
@@ -155,7 +156,7 @@ test("an approved preview job is staged, reconciled and served through the selec
   }, registry, nextMorning);
   assert.equal((await planPreviewCatalogueRelease(publisher, autoRequest, nextMorning)).manifest.bindings[0].checkedAt, checkedAt);
   await recordDailyShadowMorningCheck(admin, { ...morningTarget, day: syntheticDay, checkKey: "fixture-next-morning-closed",
-    outcome: "closed", checkedAt: "2026-12-16T07:26:00.000Z", reason: "Exact fixture posting closed after the previous check.",
+    outcome: "closed", checkedAt: `${nextSyntheticDay}T07:26:00.000Z`, reason: "Exact fixture posting closed after the previous check.",
   }, registry, nextMorning);
   await assert.rejects(planPreviewCatalogueRelease(publisher, autoRequest, nextMorning), /lacks a current/);
   // Keep the later synthetic closure out of the independent same-day editorial release fixture below.
@@ -168,6 +169,18 @@ test("an approved preview job is staged, reconciled and served through the selec
     previousDecisionId: null, action: "accept", eligibility: "in-scope", reason: "Fixture confirmed official source and apply.",
     verifiedApplyUrl: url, legalReviewAcknowledged: false,
   }, "fixture-review");
+  const alias = "https://crossboundary.applytojob.com/apply/Fixture001/old-role-title";
+  const duplicateCatalogue = { ...initial, records: [{ ...preserved, sourceUrl: alias, applyUrl: alias }] };
+  const duplicateSnapshot = await syncSnapshot(admin, duplicateCatalogue, staged.id);
+  assert.ok((await reconcileSnapshot(admin, duplicateSnapshot.id, duplicateCatalogue)).ok);
+  await selectActiveSnapshot(admin, duplicateSnapshot.id);
+  await assert.rejects(planPreviewCatalogueRelease(publisher, { ...request, expectedParent: duplicateSnapshot.id }), /duplicated/);
+  const restoredCatalogue = { ...initial, sourceCommit: "e".repeat(40) };
+  const restoredSnapshot = await syncSnapshot(admin, restoredCatalogue, duplicateSnapshot.id);
+  assert.ok((await reconcileSnapshot(admin, restoredSnapshot.id, restoredCatalogue)).ok);
+  await selectActiveSnapshot(admin, restoredSnapshot.id);
+  request = { ...request, expectedParent: restoredSnapshot.id, sourceCommit: restoredCatalogue.sourceCommit };
+
   const draft = await planPreviewCatalogueRelease(publisher, request);
   assert.equal(draft.additions[0].id, discovery.caseId);
   assert.equal((await readSelectedJobs(reader)).jobs.some(item => item.id === discovery.caseId), false);
@@ -177,7 +190,7 @@ test("an approved preview job is staged, reconciled and served through the selec
   const approved = draft.source.records.filter(item => item.id === discovery.caseId);
   await admin.query(`INSERT INTO acd.preview_catalogue_release_approvals(digest,parent,source_hash,additions,expires_at)
     VALUES ($1,$2,$3,$4::jsonb,now()+interval '10 minutes')`,
-  [draft.approvalDigest, staged.id, draft.manifest.sourceHash, JSON.stringify(approved)]);
+  [draft.approvalDigest, request.expectedParent, draft.manifest.sourceHash, JSON.stringify(approved)]);
   const result = await releasePreviewCatalogue(publisher, request, draft.approvalDigest);
   const selected = await readSelectedJobs(reader);
   assert.equal(selected.snapshotId, result.selectedSnapshot);

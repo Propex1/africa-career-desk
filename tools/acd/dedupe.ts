@@ -1,5 +1,5 @@
 import type { CollectedVacancy, DuplicateMatch } from "./types.ts";
-import { normalizeText, normalizeUrl } from "./normalize.ts";
+import { atsRequisitionUrlKey, normalizeText, normalizeUrl } from "./normalize.ts";
 
 export interface ComparableVacancy {
   id?: number;
@@ -8,6 +8,7 @@ export interface ComparableVacancy {
   location?: string;
   requisitionId?: string;
   applyUrl?: string;
+  sourceUrl?: string;
   evidence?: string;
   reference?: string;
   slug?: string;
@@ -39,18 +40,26 @@ function supportingRoleEvidence(candidate: CollectedVacancy, item: ComparableVac
 export function findDuplicates(candidate: CollectedVacancy, comparables: ComparableVacancy[]): DuplicateMatch[] {
   const matches: DuplicateMatch[] = [];
   const candidateUrl = usableExactUrl(candidate.applyUrl);
+  const candidateAtsKey = atsRequisitionUrlKey(candidate.applyUrl) ?? atsRequisitionUrlKey(candidate.sourceUrl);
   const candidateRequisition = requisition(candidate.requisitionId, candidate.applyUrl);
   const candidateTitle = normalizeText(candidate.title);
   for (const item of comparables) {
     if (candidate.employerId !== item.employerId) continue;
     const itemRequisition = requisition(item.requisitionId, item.applyUrl);
-    const distinctRequisitions = Boolean(candidateRequisition && itemRequisition && candidateRequisition !== itemRequisition);
-    const sameRequisition = Boolean(candidateRequisition && itemRequisition && candidateRequisition === itemRequisition);
+    const itemAtsKey = atsRequisitionUrlKey(item.applyUrl) ?? atsRequisitionUrlKey(item.sourceUrl);
+    const sameAtsRequisition = Boolean(candidateAtsKey && candidateAtsKey === itemAtsKey);
+    const distinctAtsRequisitions = Boolean(candidateAtsKey && itemAtsKey && candidateAtsKey !== itemAtsKey);
+    const distinctRequisitions = distinctAtsRequisitions
+      || Boolean(candidateRequisition && itemRequisition && candidateRequisition !== itemRequisition);
+    const sameRequisition = sameAtsRequisition || Boolean(candidateRequisition && candidateRequisition === itemRequisition);
     const sameApplicationUrl = Boolean(candidateUrl && candidateUrl === usableExactUrl(item.applyUrl));
 
     // A known distinct official requisition is never proof of an existing entry.
     if (!distinctRequisitions && (sameRequisition || sameApplicationUrl)) {
-      matches.push({ kind: "exact", basis: sameRequisition ? "requisition_id" : "application_url", vacancyId: item.id, externalReference: item.reference, detail: sameRequisition ? `Matching requisition ID ${candidateRequisition}.` : "Matching canonical official application URL." });
+      const detail = sameAtsRequisition ? "Matching requisition on the same official ATS tenant."
+        : sameRequisition ? `Matching requisition ID ${candidateRequisition}.` : "Matching canonical official application URL.";
+      matches.push({ kind: "exact", basis: sameRequisition ? "requisition_id" : "application_url",
+        vacancyId: item.id, externalReference: item.reference, detail });
       continue;
     }
 

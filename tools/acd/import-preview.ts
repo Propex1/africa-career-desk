@@ -64,7 +64,7 @@ function localComparables(root: string): ComparableVacancy[] {
   try {
     // DatabaseSync has no read-only constructor option in this runtime. Query-only blocks all writes.
     database.exec("PRAGMA query_only = ON");
-    return database.prepare("SELECT id, employer_id AS employerId, title, location, requisition_id AS requisitionId, apply_url AS applyUrl, evidence FROM vacancies ORDER BY id").all() as ComparableVacancy[];
+    return database.prepare("SELECT id, employer_id AS employerId, title, location, requisition_id AS requisitionId, apply_url AS applyUrl, source_url AS sourceUrl, evidence FROM vacancies ORDER BY id").all() as ComparableVacancy[];
   } finally { database.close(); }
 }
 
@@ -73,7 +73,9 @@ function publishedComparables(root: string): ComparableVacancy[] {
 }
 
 function candidateComparable(employerId: string, candidate: StructuredResearchOpportunity, reference?: string): ComparableVacancy & { description: string } {
-  return { employerId, title: candidate.title, location: candidate.location ?? undefined, requisitionId: candidate.requisitionId ?? undefined, applyUrl: candidate.applicationUrl ?? undefined, evidence: candidate.evidenceSummary, reference, description: candidate.evidenceSummary };
+  return { employerId, title: candidate.title, location: candidate.location ?? undefined,
+    requisitionId: candidate.requisitionId ?? undefined, applyUrl: candidate.applicationUrl ?? undefined,
+    sourceUrl: candidate.evidenceUrl, evidence: candidate.evidenceSummary, reference, description: candidate.evidenceSummary };
 }
 
 function genericApplicationPage(candidate: StructuredResearchOpportunity): boolean {
