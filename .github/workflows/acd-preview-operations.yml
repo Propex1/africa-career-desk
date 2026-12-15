@@ -14,12 +14,18 @@ on:
       day:
         type: string
         description: Zurich observation day for an evening or morning check
+      observation_cycle:
+        type: string
+        description: Optional exact capture digest for the evening or morning check
       private_capture_run:
         type: string
         description: Exact private monitor Actions run ID for artifact intake
       private_handoff_sha256:
         type: string
         description: Exact SHA-256 of the private handoff file
+      prepare_vacancy_url:
+        type: string
+        description: Official vacancy URL for an optional protected release plan
       editorial_cohort:
         type: choice
         description: Editorial cohort for a model preflight or approved evaluation
@@ -51,6 +57,7 @@ jobs:
     env:
       ACD_OPS_PHASE: ${{ github.event_name == 'push' && 'request' || inputs.phase }}
       ACD_OPS_DAY: ${{ inputs.day }}
+      ACD_OPS_OBSERVATION_CYCLE: ${{ inputs.observation_cycle }}
       ACD_EDITORIAL_COHORT: ${{ inputs.editorial_cohort || 'baseline' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -148,15 +155,23 @@ jobs:
         if: env.ACD_OPS_PHASE == 'combined-intake'
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+          ACD_OPS_CAPTURE_DIGEST: ${{ steps.request.outputs.private_handoff_sha256 || inputs.private_handoff_sha256 }}
+          ACD_OPS_PLAN_TARGET: ${{ inputs.prepare_vacancy_url }}
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
           export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
           handoff="$RUNNER_TEMP/acd-private-handoff"
+          if [[ -n "$ACD_OPS_PLAN_TARGET" ]]; then export ACD_OPS_PLAN_FILE="$handoff/plan-selection.json"; fi
           args=(monitor "$handoff/official.json" --verify-apply --early-relevance --broad)
           if [[ -f "$handoff/research.json" ]]; then args+=("--research-handoff=$handoff/research.json"); fi
           node --import tsx tools/acd/backend/hosted-shadow-cli.ts "${args[@]}"
+      - name: Prepare the selected vacancy for separate release approval
+        if: env.ACD_OPS_PHASE == 'combined-intake' && inputs.prepare_vacancy_url != ''
+        env:
+          ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL }}
+        run: node --import tsx tools/acd/backend/preview-catalogue-release-cli.ts plan-cycle "$RUNNER_TEMP/acd-private-handoff/plan-selection.json"
       - name: Verify and persist the isolated phase
         if: contains(fromJSON('["verified-cycle", "evening", "morning"]'), env.ACD_OPS_PHASE)
         env:

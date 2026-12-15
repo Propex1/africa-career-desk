@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS acd.preview_editorial_evaluation_scope (
   approval_digest text NOT NULL CHECK (approval_digest ~ '^[a-f0-9]{64}$'),
   case_id text NOT NULL,
   observation_day date NOT NULL,
+  cycle_id text NOT NULL DEFAULT 'legacy',
   input_hash text NOT NULL CHECK (input_hash ~ '^[a-f0-9]{64}$'),
   revision_id uuid NOT NULL,
   source_revision text NOT NULL,
@@ -29,7 +30,7 @@ CREATE TABLE IF NOT EXISTS acd.preview_editorial_evaluation_scope (
   inference_key text NOT NULL CHECK (inference_key ~ '^[a-f0-9]{64}$'),
   expires_at timestamptz NOT NULL,
   PRIMARY KEY (approval_digest, case_id),
-  FOREIGN KEY (observation_day, case_id) REFERENCES acd.daily_shadow_items(day, case_id)
+  FOREIGN KEY (observation_day, cycle_id, case_id) REFERENCES acd.daily_shadow_items(day, cycle_id, case_id)
 );
 
 REVOKE ALL ON acd.preview_editorial_evaluation_scope FROM PUBLIC, acd_preview_shadow_login, acd_preview_shadow_worker;
@@ -99,8 +100,8 @@ BEGIN
   PERFORM acd.lock_editorial_case(subject);
   SELECT allowed.* INTO admitted
   FROM acd.preview_editorial_evaluation_scope allowed
-  JOIN acd.daily_shadow_runs run ON run.day=allowed.observation_day AND run.input_hash=allowed.input_hash
-  JOIN acd.daily_shadow_items item ON item.day=run.day AND item.case_id=allowed.case_id
+  JOIN acd.daily_shadow_runs run ON run.day=allowed.observation_day AND run.cycle_id=allowed.cycle_id AND run.input_hash=allowed.input_hash
+  JOIN acd.daily_shadow_items item ON item.day=run.day AND item.cycle_id=run.cycle_id AND item.case_id=allowed.case_id
   JOIN acd.editorial_discoveries d ON d.id=item.discovery_id AND d.current_revision=allowed.revision_id
   JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
   JOIN acd.editorial_state s ON s.id=item.case_id

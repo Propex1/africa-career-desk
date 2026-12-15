@@ -27,6 +27,7 @@ export interface SimulationManifest {
 
 interface StoredObservation {
   id: string;
+  cycle_id: string;
   source_id: string;
   current: boolean;
   blocked_reason: string | null;
@@ -63,7 +64,7 @@ export async function simulateAutonomousPublication(storage: Pick<Pool, "query">
   const { day, inputHash, cases } = simulationScope(manifest);
   const policy = await loadShadowEditorialPolicy();
   const { rows } = await storage.query<StoredObservation>(`
-    SELECT binding.id,d.source_id,
+    SELECT binding.id,d.source_id,i.cycle_id,
       (i.revision_id=binding."observedRevisionId"::uuid AND d.current_revision=binding."revisionId"::uuid
         AND s.source_revision=binding."sourceRevision" AND s.evidence_revision=binding."evidenceRevision"
         AND s.record_revision=binding."recordRevision") AS current,
@@ -78,7 +79,7 @@ export async function simulateAutonomousPublication(storage: Pick<Pool, "query">
     FROM jsonb_to_recordset($3::jsonb) AS binding(id text,"observedRevisionId" text,"revisionId" text,
       "sourceRevision" text,"evidenceRevision" text,"recordRevision" text,"inferenceKey" text)
     JOIN acd.daily_shadow_items i ON i.day=$1 AND i.case_id=binding.id
-    JOIN acd.daily_shadow_runs run ON run.day=i.day AND run.input_hash=$2 AND run.state='complete'
+    JOIN acd.daily_shadow_runs run ON run.day=i.day AND run.cycle_id=i.cycle_id AND run.input_hash=$2 AND run.state='complete'
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
     JOIN acd.editorial_state s ON s.id=i.case_id
@@ -88,7 +89,7 @@ export async function simulateAutonomousPublication(storage: Pick<Pool, "query">
     ORDER BY binding.id`, [day, inputHash, JSON.stringify(cases)]);
   if (rows.length !== cases.length) throw new Error("Fresh manifest no longer matches the sealed discovery batch");
   const bindingById = new Map(cases.map(item => [item.id, item]));
-  const morning = await readCurrentMorningProofs(storage, day, cases.map(item => item.id));
+  const morning = await readCurrentMorningProofs(storage, day, cases.map(item => item.id), rows[0].cycle_id);
   const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const routes = rows.map(row => {
     const binding = bindingById.get(row.id)!;

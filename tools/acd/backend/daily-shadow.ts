@@ -38,6 +38,7 @@ interface MorningBinding {
 /** The trusted operator supplies the actual checks of the official posting and Apply route. */
 export interface ShadowMorningCheck extends MorningBinding {
   day: string;
+  cycleId?: string;
   caseId: string;
   checkKey: string;
   sourceId: string;
@@ -66,6 +67,9 @@ interface MorningReceipt {
 
 type Registry = { employers: readonly Employer[]; sources: readonly Source[] };
 type Outcome = "accepted" | "excluded" | "review" | "blocked";
+
+export const legacyShadowCycle = "legacy";
+export const isShadowCycle = (value: string) => value === legacyShadowCycle || /^[a-f0-9]{64}$/.test(value);
 
 interface ShadowClassifier<Request> {
   producer: Pool;
@@ -261,11 +265,11 @@ export function setDailyInferencePause(storage: Pool, paused: boolean, reason: s
   });
 }
 
-export function abortDailyShadow(storage: Pool, day: string, reason: string) {
+export function abortDailyShadow(storage: Pool, day: string, reason: string, cycleId = legacyShadowCycle) {
   return serial(storage, async client => {
     const result = await client.query(
-      "UPDATE acd.daily_shadow_runs SET state='aborted', finished_at=clock_timestamp(), abort_reason=$2 WHERE day=$1 AND state <> 'aborted'",
-      [day, checkedReason(reason)],
+      "UPDATE acd.daily_shadow_runs SET state='aborted', finished_at=clock_timestamp(), abort_reason=$2 WHERE day=$1 AND cycle_id=$3 AND state <> 'aborted'",
+      [day, checkedReason(reason), cycleId],
     );
     if (!result.rowCount) throw new Error("No active shadow run to abort for that day");
   });
@@ -303,6 +307,7 @@ function applyPolicy(policy: ShadowEditorialPolicy | undefined, input: ShadowPol
 
 export interface RolloverPlanRequest {
   day: string;
+  cycleId?: string;
   cases: readonly {
     caseId: string;
     expectedRevisionId: string;
@@ -327,7 +332,8 @@ interface RolloverBinding {
 /** Inspect exact predecessors using the existing trusted, local operator pool. */
 export function planDailyShadowRollover(storage: Pool, request: RolloverPlanRequest, now = new Date()) {
   if (request?.day !== localTime(now).day) throw new Error("Rollover requires the current Zurich observation day");
-  const { day, cases } = request;
+  const { day, cases, cycleId = legacyShadowCycle } = request;
+  if (!isShadowCycle(cycleId)) throw new Error("Supply an exact capture digest");
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
   if (!Array.isArray(cases) || !cases.length || cases.some(row =>
     typeof row?.caseId !== "string" || !row.caseId.startsWith("discovery:") || !uuid.test(row.caseId.slice("discovery:".length))
@@ -341,7 +347,7 @@ export function planDailyShadowRollover(storage: Pool, request: RolloverPlanRequ
   return transaction(storage, async client => {
     await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
     const { rows: [run] } = await client.query<{ state: string; input_hash: string }>(
-      "SELECT state, input_hash FROM acd.daily_shadow_runs WHERE day=$1", [day],
+      "SELECT state, input_hash FROM acd.daily_shadow_runs WHERE day=$1 AND cycle_id=$2", [day, cycleId],
     );
     if (run && run.state !== "running") throw new Error("The Zurich observation day is already sealed");
     const { rows } = await client.query<RolloverBinding>(`
@@ -379,8 +385,11 @@ export interface ResearchRunReceipt {
   leadsAwaitingOfficialMatch: number;
 }
 
+export type HostedShadowResumeInput = { checks: SourceCheck[]; research?: ResearchRunReceipt };
+
 export function runDailyShadow<Request>(storage: Pool, input: {
   day: string;
+  cycleId?: string;
   checks: readonly SourceCheck[];
   registry: Registry;
   classification?: ShadowClassifier<Request>;
@@ -390,7 +399,8 @@ export function runDailyShadow<Request>(storage: Pool, input: {
   research?: ResearchRunReceipt;
 }) {
   const now = input.now ?? new Date();
-  const { day, checks, registry, classification, policy, research, earlyRelevance } = input;
+  const { day, cycleId = legacyShadowCycle, checks, registry, classification, policy, research, earlyRelevance } = input;
+  if (!isShadowCycle(cycleId)) throw new Error("Supply an exact capture digest");
   const local = localTime(now);
   if (local.day !== day && !(local.day === nextDay(day) && local.hour < 7)) {
     throw new Error("Process observations during their Zurich collection day or before the next morning window");
@@ -407,13 +417,14 @@ export function runDailyShadow<Request>(storage: Pool, input: {
 
   return serial(storage, async client => {
     await client.query(
-      "INSERT INTO acd.daily_shadow_runs(day, input_hash, policy_version, source_checks) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING",
-      [day, hash, policyVersion, JSON.stringify(checksForReport)],
+      "INSERT INTO acd.daily_shadow_runs(day, input_hash, policy_version, source_checks, cycle_id, resume_input) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+      [day, hash, policyVersion, JSON.stringify(checksForReport), cycleId,
+        cycleId === legacyShadowCycle ? null : JSON.stringify({ checks, research })],
     );
     const { rows: [run] } = await client.query<{ input_hash: string; state: string }>(
-      "SELECT input_hash, state FROM acd.daily_shadow_runs WHERE day=$1", [day],
+      "SELECT input_hash, state FROM acd.daily_shadow_runs WHERE day=$1 AND cycle_id=$2", [day, cycleId],
     );
-    if (run.input_hash !== hash) throw new Error("Resume with the same pinned observations and policy version");
+    if (!run || run.input_hash !== hash) throw new Error("Resume with the same pinned observations and policy version");
     if (run.state !== "running") return run.state;
 
     const seen = new Map<string, number>();
@@ -437,7 +448,7 @@ export function runDailyShadow<Request>(storage: Pool, input: {
       const stored = await ingestCollectedVacancy(storage, handoff, registry);
       const { caseId, revisionId } = stored;
       const { rows: [finished] } = await client.query(
-        "SELECT 1 FROM acd.daily_shadow_items WHERE day=$1 AND case_id=$2", [day, caseId],
+        "SELECT 1 FROM acd.daily_shadow_items WHERE day=$1 AND case_id=$2 AND cycle_id=$3", [day, caseId, cycleId],
       );
       if (finished) continue;
       const { rows: [peer] } = await client.query(
@@ -499,7 +510,8 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         const sourceBound = (finding: { citation: { quote: string } } | undefined) =>
           finding?.citation.quote.trim() && sourceText.includes(finding.citation.quote);
         const verifiedLocation = review?.africa?.basis === "african-location" && review.africa.citation.ref === "locationDisplay"
-          && review.africa.citation.quote === handoff.vacancy.location && Boolean(handoff.country);
+          && review.africa.citation.quote === handoff.vacancy.location
+          && Boolean(handoff.country || CANDIDATE_COUNTRIES.some(country => country === review.verifiedCountry));
         const excerpts = retainedDuties ? state.excerpts : Object.fromEntries(
           Object.entries(state.excerpts).filter(([ref]) => !ref.startsWith("duty:")),
         );
@@ -526,14 +538,14 @@ export function runDailyShadow<Request>(storage: Pool, input: {
           storedProposal: state.envelope && state.proposal_id ? { id: state.proposal_id, envelope: state.envelope } : undefined,
         }, retainedDuties);
         await tx.query(
-          "INSERT INTO acd.daily_shadow_items(day,case_id,revision_id,checked_at,outcome,reason,inference_status,proposal_id,proposal_set_revision,identity_keys,policy_route,source_review)"
-          + " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)",
+          "INSERT INTO acd.daily_shadow_items(day,case_id,revision_id,checked_at,outcome,reason,inference_status,proposal_id,proposal_set_revision,identity_keys,policy_route,source_review,cycle_id)"
+          + " VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
           [day, caseId, revisionId, checkedAt, result.outcome, result.reason, inference, inference === "invalid-output" ? null : state.proposal_id,
-            state.set_revision, keys, result.route ?? null, review ?? null],
+            state.set_revision, keys, result.route ?? null, review ?? null, cycleId],
         );
       });
     }
-    await client.query("UPDATE acd.daily_shadow_runs SET state='complete', finished_at=clock_timestamp() WHERE day=$1", [day]);
+    await client.query("UPDATE acd.daily_shadow_runs SET state='complete', finished_at=clock_timestamp(), resume_input=NULL WHERE day=$1 AND cycle_id=$2", [day, cycleId]);
     return "complete";
   });
 }
@@ -593,7 +605,7 @@ const reportQuery = "SELECT i.case_id, i.outcome, i.reason, i.inference_status, 
   + " s.decision_id AS current_decision_id, decision.proposal_id AS decision_proposal_id, s.publication_readiness,"
   + " coalesce(feedback.decisions, '[]'::jsonb) AS decisions, refresh.receipt AS morning_check,"
   + " negatives.checked_at AS last_negative_check, negatives.requires_review AS requires_current_review"
-  + " FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs run USING (day)"
+  + " FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs run USING (day,cycle_id)"
   + " JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id"
   + " JOIN acd.editorial_discoveries d ON i.case_id='discovery:'||d.id"
   + " JOIN acd.editorial_state s ON s.id = i.case_id"
@@ -607,13 +619,13 @@ const reportQuery = "SELECT i.case_id, i.outcome, i.reason, i.inference_status, 
   + "  WHERE e.case_id=i.case_id AND e.recorded_at >= run.created_at) feedback ON true"
   + " LEFT JOIN LATERAL (SELECT jsonb_build_object('outcome', m.outcome, 'attestation', m.attestation,"
   + "  'requiresCurrentReview', m.requires_current_review, 'recordedAt', m.recorded_at) AS receipt"
-  + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.case_id=i.case_id"
+  + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.cycle_id=i.cycle_id AND m.case_id=i.case_id"
   + "  ORDER BY m.checked_at DESC, (m.outcome <> 'verified') DESC, m.check_key DESC LIMIT 1) refresh ON true"
   // Archived explicit conflicts may have an unset review flag.
   + " LEFT JOIN LATERAL (SELECT max(m.checked_at) AS checked_at,"
   + "  bool_or(m.requires_current_review OR m.outcome IN ('conflicting', 'closed', 'expired')) AS requires_review"
-  + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.case_id=i.case_id AND m.outcome <> 'verified') negatives ON true"
-  + " WHERE i.day=$1";
+  + "  FROM acd.daily_shadow_morning_checks m WHERE m.day=i.day AND m.cycle_id=i.cycle_id AND m.case_id=i.case_id AND m.outcome <> 'verified') negatives ON true"
+  + " WHERE i.day=$1 AND i.cycle_id=$2";
 
 function isCurrent(row: ReportRow) {
   return row.revision_id === row.current_revision && row.same_proposals;
@@ -631,14 +643,14 @@ function matchesMorningBinding(check: ShadowMorningCheck, row: ReportRow) {
 }
 
 /** Only positive checks attached to the sealed evidence and current editorial state can refresh an original receipt. */
-export async function readCurrentMorningProofs(storage: Pick<Pool, "query">, day: string, caseIds: string[]) {
+export async function readCurrentMorningProofs(storage: Pick<Pool, "query">, day: string, caseIds: string[], cycleId = legacyShadowCycle) {
   const { rows } = await storage.query<{ case_id: string; attestation: ShadowMorningCheck }>(`
     SELECT latest.case_id,latest.attestation FROM (
       SELECT DISTINCT ON (m.case_id) m.case_id,m.outcome,m.attestation,m.checked_at
-      FROM acd.daily_shadow_morning_checks m WHERE m.day=$1 AND m.case_id=ANY($2::text[])
+      FROM acd.daily_shadow_morning_checks m WHERE m.day=$1 AND m.case_id=ANY($2::text[]) AND m.cycle_id=$3
       ORDER BY m.case_id,m.checked_at DESC,(m.outcome <> 'verified') DESC,m.check_key DESC
     ) latest
-    JOIN acd.daily_shadow_items i ON i.day=$1 AND i.case_id=latest.case_id
+    JOIN acd.daily_shadow_items i ON i.day=$1 AND i.cycle_id=$3 AND i.case_id=latest.case_id
     JOIN acd.editorial_state s ON s.id=i.case_id
     WHERE latest.outcome='verified'
       AND latest.attestation->>'revisionId'=i.revision_id::text
@@ -651,7 +663,7 @@ export async function readCurrentMorningProofs(storage: Pick<Pool, "query">, day
         WHERE conflict.case_id=i.case_id AND conflict.outcome<>'verified'
           AND conflict.checked_at >= (i.source_review->>'checkedAt')::timestamptz
           AND (conflict.checked_at>=latest.checked_at OR conflict.requires_current_review
-            OR conflict.outcome IN ('conflicting','closed','expired')))`, [day, caseIds]);
+            OR conflict.outcome IN ('conflicting','closed','expired')))`, [day, caseIds, cycleId]);
   return new Map(rows.map(row => [row.case_id, row.attestation.verification]));
 }
 
@@ -664,10 +676,11 @@ export function refreshedSourceReview(review: ShadowSourceReview | null, verific
 }
 
 export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMorningCheck, registry: Registry, now = new Date()) {
+  const cycleId = check.cycleId ?? legacyShadowCycle;
   const checkKey = checkedReason(check.checkKey);
   checkedReason(check.reason);
   const checkedAt = timestamp(check.checkedAt);
-  if (checkKey !== check.checkKey || checkedAt > now || !/^\d{4}-\d\d-\d\d$/.test(check.day)
+  if (!isShadowCycle(cycleId) || checkKey !== check.checkKey || checkedAt > now || !/^\d{4}-\d\d-\d\d$/.test(check.day)
     || !/^discovery:[a-f0-9-]{36}$/.test(check.caseId)
     || !["verified", "failed", "unknown", "conflicting", "closed", "expired"].includes(check.outcome)
     || Boolean(check.verification) !== (check.outcome === "verified")) {
@@ -676,16 +689,16 @@ export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMornin
   return serial(storage, () => transaction(storage, async tx => {
     const { rows: [prior] } = await tx.query<Pick<MorningReceipt, "outcome" | "attestation">>(
       `SELECT outcome, attestation FROM acd.daily_shadow_morning_checks
-       WHERE day=$1 AND case_id=$2 AND check_key=$3`, [check.day, check.caseId, checkKey],
+       WHERE day=$1 AND case_id=$2 AND check_key=$3 AND cycle_id=$4`, [check.day, check.caseId, checkKey, cycleId],
     );
     if (prior) {
       if (jsonHash(prior.attestation) !== jsonHash(check)) throw new Error("Morning check key reused with conflicting evidence");
       return { disposition: "already-exists" as const, outcome: prior.outcome };
     }
     await tx.query("SELECT acd.lock_editorial_case($1)", [check.caseId]);
-    const { rows: [run] } = await tx.query<{ state: string }>("SELECT state FROM acd.daily_shadow_runs WHERE day=$1", [check.day]);
+    const { rows: [run] } = await tx.query<{ state: string }>("SELECT state FROM acd.daily_shadow_runs WHERE day=$1 AND cycle_id=$2", [check.day, cycleId]);
     if (run?.state !== "complete") throw new Error("Morning checks require a completed shadow run");
-    const { rows: [row] } = await tx.query<ReportRow>(reportQuery + " AND i.case_id=$2", [check.day, check.caseId]);
+    const { rows: [row] } = await tx.query<ReportRow>(reportQuery + " AND i.case_id=$3", [check.day, cycleId, check.caseId]);
     if (!row || row.revision_id !== row.current_revision || !matchesMorningBinding(check, row)) {
       throw new Error("Morning check does not match the current case, revision, proposal set and decision of the sealed run");
     }
@@ -716,8 +729,8 @@ export function recordDailyShadowMorningCheck(storage: Pool, check: ShadowMornin
       }
     }
     const requiresReview = outcome === "conflicting" || outcome === "closed" || outcome === "expired";
-    await tx.query(`INSERT INTO acd.daily_shadow_morning_checks(day, case_id, check_key, checked_at, outcome, requires_current_review, attestation)
-      VALUES($1,$2,$3,$4,$5,$6,$7)`, [check.day, check.caseId, checkKey, checkedAt, outcome, requiresReview, check]);
+    await tx.query(`INSERT INTO acd.daily_shadow_morning_checks(day, case_id, check_key, checked_at, outcome, requires_current_review, attestation,cycle_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [check.day, check.caseId, checkKey, checkedAt, outcome, requiresReview, check, cycleId]);
     return { disposition: "created" as const, outcome };
   }));
 }
@@ -742,13 +755,15 @@ function hasFreshMorningEvidence(row: ReportRow, now: Date) {
     && review.sourceUrl === row.captured_source_url && review.verifiedApplyUrl === row.apply_url;
 }
 
-export function dailyShadowReport(storage: Pool, day: string, now = new Date()) {
+export function dailyShadowReport(storage: Pool, day: string, now = new Date(), cycleId?: string) {
+  if (cycleId !== undefined && !isShadowCycle(cycleId)) throw new Error("Supply an exact capture digest");
   return serial(storage, async client => {
     const { rows: [run] } = await client.query<{
-      state: string; policy_version: string | null; source_checks: { observations: number; outcome: string }[]; abort_reason: string | null;
-    }>("SELECT state, policy_version, source_checks, abort_reason FROM acd.daily_shadow_runs WHERE day=$1", [day]);
+      state: string; policy_version: string | null; source_checks: { observations: number; outcome: string }[]; abort_reason: string | null; cycle_id: string;
+    }>(`SELECT state, policy_version, source_checks, abort_reason, cycle_id FROM acd.daily_shadow_runs
+      WHERE day=$1 AND ($2::text IS NULL OR cycle_id=$2) ORDER BY created_at DESC,cycle_id DESC LIMIT 1`, [day, cycleId ?? null]);
     if (!run) throw new Error("No shadow run for that day");
-    const { rows } = await client.query<ReportRow>(reportQuery + " ORDER BY i.case_id", [day]);
+    const { rows } = await client.query<ReportRow>(reportQuery + " ORDER BY i.case_id", [day, run.cycle_id]);
     const local = localTime(now);
     const evening = run.state !== "aborted" && ((local.day === day && local.hour >= 18)
       || (local.day === nextDay(day) && local.hour < 7));
@@ -806,7 +821,7 @@ export function dailyShadowReport(storage: Pool, day: string, now = new Date()) 
       return { outcome, eligibleForSampling: cohort.length, candidates };
     });
     return {
-      mode: "shadow" as const, day, state: run.state, abortReason: run.abort_reason, policyVersion: run.policy_version,
+      mode: "shadow" as const, day, cycleId: run.cycle_id, state: run.state, abortReason: run.abort_reason, policyVersion: run.policy_version,
       observed: run.source_checks.reduce((total, check) => total + check.observations, 0),
       sourceChecks: run.source_checks, routing, blockers, staleCases: rows.filter(row => !isCurrent(row)).length, inference, pauseReason: await latestPause(client), sample,
       latestMorningChecks: rows.flatMap(row => row.morning_check ? [{ ...row.morning_check,

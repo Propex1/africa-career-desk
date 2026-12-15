@@ -75,10 +75,10 @@ export async function readHostedEvidenceObservations(pool: Pool) {
         r.payload->'boardSection',r.payload->'investmentLegalReview',
         coalesce(r.payload->'careerClassification'->>'jobFunction'='Investment Legal',false))) AS observed_evidence_revision,
       r.payload,d.source_id,d.source_key,i.source_review,x.input_hash,x.state
-    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day
+    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day AND x.cycle_id=i.cycle_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
-    WHERE i.day=$1 ORDER BY i.case_id`, [runDay]);
+    WHERE i.day=$1 AND i.cycle_id='legacy' ORDER BY i.case_id`, [runDay]);
   return rows;
 }
 

@@ -10,6 +10,7 @@ export interface ShadowSourceReview {
   checkedAt: string;
   availability: "active" | "closed" | "expired" | "uncertain";
   verifiedApplyUrl: string | null;
+  verifiedCountry?: string;
   identity: "confirmed" | "ambiguous";
   conflictingEvidence?: boolean;
   africa?: { basis: "african-location" | "african-mandate"; citation: EvidenceCitation };

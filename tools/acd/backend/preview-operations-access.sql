@@ -29,14 +29,15 @@ REVOKE ALL ON acd.preview_editorial_regression_comparisons
 CREATE OR REPLACE FUNCTION acd.preview_editorial_operations(reviewer text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
   WITH latest AS (
-    SELECT day,state,source_checks FROM acd.daily_shadow_runs ORDER BY day DESC LIMIT 1
+    SELECT day,cycle_id,state,source_checks FROM acd.daily_shadow_runs ORDER BY day DESC,created_at DESC,cycle_id DESC LIMIT 1
   ), observations AS (
     SELECT DISTINCT ON (i.case_id) i.*
     FROM acd.daily_shadow_items i
-    WHERE i.day = (SELECT day FROM latest) OR i.day='2026-12-13'
+    WHERE (i.day,i.cycle_id) = (SELECT day,cycle_id FROM latest)
+       OR (i.day='2026-12-13' AND i.cycle_id='legacy')
     ORDER BY i.case_id,i.day DESC
   ), cases AS (
-    SELECT s.id, i.day AS observation_day, r.payload#>>'{classificationInput,title}' AS title,
+    SELECT s.id, i.day AS observation_day,i.cycle_id, r.payload#>>'{classificationInput,title}' AS title,
       r.payload#>>'{classificationInput,company}' AS company,
       CASE WHEN screen.stale THEN 'review' ELSE i.outcome END AS outcome, i.reason AS shadow_reason,
       concat_ws(' · ',
@@ -136,12 +137,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
       ORDER BY c.recorded_at DESC,c.regression_digest DESC LIMIT 1
     ) comparison ON true
     LEFT JOIN LATERAL (SELECT outcome FROM acd.daily_shadow_morning_checks
-      WHERE day=i.day AND case_id=i.case_id ORDER BY checked_at DESC,(outcome<>'verified') DESC,check_key DESC LIMIT 1) m ON true
+      WHERE day=i.day AND cycle_id=i.cycle_id AND case_id=i.case_id ORDER BY checked_at DESC,(outcome<>'verified') DESC,check_key DESC LIMIT 1) m ON true
   )
   SELECT jsonb_build_object(
     'run',(SELECT to_jsonb(x) FROM latest x),
     'routing',coalesce((SELECT jsonb_object_agg(outcome,total) FROM (
-      SELECT outcome,count(*) AS total FROM cases WHERE observation_day=(SELECT day FROM latest) GROUP BY outcome
+      SELECT outcome,count(*) AS total FROM cases WHERE (observation_day,cycle_id)=(SELECT day,cycle_id FROM latest) GROUP BY outcome
     ) grouped),'{}'),
     'cases',coalesce((SELECT jsonb_agg(to_jsonb(c)) FROM (
       SELECT * FROM cases ORDER BY CASE
@@ -169,7 +170,7 @@ GRANT SELECT ON acd.public_jobs, acd.daily_shadow_runs, acd.daily_shadow_items,
   acd.taxonomy_registry TO acd_preview_shadow_worker;
 GRANT INSERT ON acd.daily_shadow_runs, acd.daily_shadow_items, acd.daily_shadow_morning_checks,
   acd.source_vacancies, acd.editorial_discoveries, acd.editorial_discovery_revisions TO acd_preview_shadow_worker;
-GRANT UPDATE(state,finished_at) ON acd.daily_shadow_runs TO acd_preview_shadow_worker;
+GRANT UPDATE(state,finished_at,resume_input) ON acd.daily_shadow_runs TO acd_preview_shadow_worker;
 GRANT UPDATE(current_revision) ON acd.editorial_discoveries TO acd_preview_shadow_worker;
 GRANT EXECUTE ON FUNCTION acd.lock_editorial_case(text), acd.editorial_excerpts(jsonb,jsonb),
   acd.editorial_hash(jsonb), acd.nonblank_string(jsonb),

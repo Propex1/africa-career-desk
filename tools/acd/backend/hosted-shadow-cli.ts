@@ -1,12 +1,31 @@
-import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, writeFile } from "node:fs/promises";
 import { simulateAutonomousPublication } from "./autonomous-publication-simulation.ts";
 import { mergeHostedResearch, researchDiscoveryPlan } from "./hosted-research-handoff.ts";
-import { dailyShadowReport } from "./daily-shadow.ts";
+import { dailyShadowReport, isShadowCycle, type HostedShadowResumeInput } from "./daily-shadow.ts";
 import { applyHostedEvidenceRepairs, readHostedEvidenceObservations } from "./hosted-editorial-evidence.ts";
 import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedVacancies, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 import { localPool } from "./local.ts";
 import { openWorkableFormBrowser } from "./workable-form-browser.ts";
 import { assertPreviewRunner, directPreviewPool } from "./hosted-preview-connection.ts";
+import { vacancyUrlKey } from "../monitoring-result.ts";
+import type { Pool } from "pg";
+
+async function prepareTarget(storage: Pool, day: string, cycleId: string) {
+  const target = process.env.ACD_OPS_PLAN_TARGET;
+  const path = process.env.ACD_OPS_PLAN_FILE;
+  if (!target && !path) return;
+  const key = vacancyUrlKey(target);
+  if (!key || !path) throw new Error("Supply a specific official vacancy to prepare a protected release");
+  const { rows } = await storage.query<{ case_id: string; source_url: string }>(`
+    SELECT i.case_id,r.payload#>>'{classificationInput,sourceUrl}' AS source_url
+    FROM acd.daily_shadow_items i JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
+    WHERE i.day=$1 AND i.cycle_id=$2 AND i.outcome='accepted'
+      AND i.policy_route->>'publicationReadiness'='requires-separate-approval'`, [day, cycleId]);
+  const matches = rows.filter(row => vacancyUrlKey(row.source_url) === key);
+  if (matches.length !== 1) throw new Error("The requested vacancy did not produce one current automated release candidate");
+  await writeFile(path, JSON.stringify({ day, cycleId, caseIds: [matches[0].case_id] }), { mode: 0o600, flag: "wx" });
+}
 
 async function main() {
   const [command, subject, ...extra] = process.argv.slice(2);
@@ -62,29 +81,39 @@ async function main() {
       const executablePath = process.env.ACD_VERIFY_CHROMIUM;
       const browser = executablePath ? await openWorkableFormBrowser(executablePath) : undefined;
       try {
-        console.log(JSON.stringify(await recheckHostedVacancies(storage, subject, { readWorkableForm: browser?.read })));
+        console.log(JSON.stringify(await recheckHostedVacancies(storage, subject, { readWorkableForm: browser?.read,
+          cycleId: process.env.ACD_OPS_OBSERVATION_CYCLE || undefined })));
       } finally {
         await browser?.close();
       }
       return;
     }
     if (command === "evening") {
-      const report = await dailyShadowReport(storage, subject);
-      console.log(JSON.stringify({ day: report.day, state: report.state, routing: report.routing,
+      const report = await dailyShadowReport(storage, subject, new Date(), process.env.ACD_OPS_OBSERVATION_CYCLE || undefined);
+      console.log(JSON.stringify({ day: report.day, cycleId: report.cycleId, state: report.state, routing: report.routing,
         internalReview: report.eveningReview.length, blockers: report.blockers }));
       return;
     }
     const { rows: catalogue } = await storage.query<{ id: string; sourceUrl: string; applyUrl: string }>(`
       SELECT opportunity_id AS id,coalesce(payload->>'sourceUrl','') AS "sourceUrl",
         coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
-    const batch = command === "collect" ? await collectHostedGreenhouse(catalogue)
-      : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date(), { verifyApply: verify, broad });
-    if (broad && !local) {
-      const { rows: [window] } = await storage.query(
-        `SELECT $1::date=(now() AT TIME ZONE 'Europe/Zurich')::date AS "sameDay",
-          EXISTS(SELECT 1 FROM acd.daily_shadow_runs WHERE day=$1 AND state<>'running') AS sealed`, [batch.day],
-      );
-      if (!window?.sameDay || window.sealed) throw new Error("Broad hosted intake requires the current unsealed Zurich observation day");
+    const raw = command === "collect" ? undefined : await readFile(subject, "utf8");
+    const batch = raw === undefined ? await collectHostedGreenhouse(catalogue)
+      : monitoredShadowBatch(raw, catalogue, new Date(), { verifyApply: verify, broad });
+    const cycleId = process.env.ACD_OPS_CAPTURE_DIGEST ?? createHash("sha256").update(raw ?? JSON.stringify(batch)).digest("hex");
+    if (!isShadowCycle(cycleId) || cycleId === "legacy") throw new Error("Hosted intake requires a pinned capture digest");
+    const { rows: [existingRun] } = await storage.query<{state: string; resume_input: HostedShadowResumeInput | null}>(
+      "SELECT state,resume_input FROM acd.daily_shadow_runs WHERE day=$1 AND cycle_id=$2", [batch.day, cycleId]);
+    if (existingRun && existingRun.state !== "running") {
+      if (existingRun.state === "complete") await prepareTarget(storage, batch.day, cycleId);
+      console.log(JSON.stringify({ day: batch.day, cycleId, state: existingRun.state, replayed: true }));
+      return;
+    }
+    if (existingRun?.resume_input) {
+      const { state } = await runHostedShadow(storage, { day: batch.day, cycleId, ...existingRun.resume_input }, new Date(), { earlyRelevance });
+      if (state === "complete") await prepareTarget(storage, batch.day, cycleId);
+      console.log(JSON.stringify({ day: batch.day, cycleId, state, resumed: true }));
+      return;
     }
     const researched = researchFile
       ? mergeHostedResearch(batch, JSON.parse(await readFile(researchFile, "utf8")), catalogue, new Date()) : undefined;
@@ -102,11 +131,12 @@ async function main() {
       throw new Error("No official application verification succeeded. The hosted day remains open for retry.");
     }
     const { state, report } = await runHostedShadow(storage, {
-      ...(verified?.batch ?? batch), ...(researched && { research: researched.summary }),
+      ...(verified?.batch ?? batch), cycleId, ...(researched && { research: researched.summary }),
     }, new Date(), { earlyRelevance });
-    console.log(JSON.stringify({ day: batch.day, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
+    console.log(JSON.stringify({ day: batch.day, cycleId, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
       checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })),
       research: researched?.summary, inference: report.inference, applicationChecks: verified?.summaries }));
+    if (state === "complete") await prepareTarget(storage, batch.day, cycleId);
   } finally {
     await storage.end();
   }
@@ -118,7 +148,7 @@ async function verifyBatch(batch: ReturnType<typeof monitoredShadowBatch>, catal
   const browser = executablePath ? await openWorkableFormBrowser(executablePath) : undefined;
   try {
     return await verifyMonitoredShadowBatch(batch, catalogue, { readWorkableForm: browser?.read, priorMappedCases,
-      ...(broad && { maxChecksPerSource: 4, maxChecks: 32 }) });
+      ...(broad && { maxChecks: 32 }) });
   } finally {
     await browser?.close();
   }

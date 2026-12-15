@@ -1,15 +1,16 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { planPreviewCatalogueRelease, releasePreviewCatalogue, type PreviewReleaseRequest } from "./preview-catalogue-release.ts";
 
 async function main() {
   const [mode, privateDraftPath, ...extra] = process.argv.slice(2);
-  if (extra.length || !["preflight", "plan", "apply"].includes(mode) || (privateDraftPath && mode !== "plan")) {
-    throw new Error("Expected preflight, plan [private-draft-path], or apply");
+  if (extra.length || !["preflight", "plan", "plan-cycle", "apply"].includes(mode) ||
+      (privateDraftPath && !["plan", "plan-cycle"].includes(mode)) || (mode === "plan-cycle" && !privateDraftPath)) {
+    throw new Error("Expected preflight, plan [private-draft-path], plan-cycle candidate-file, or apply");
   }
   const config = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL;
   const request = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST;
-  if (!config || (mode !== "preflight" && !request)) throw new Error("The protected preview release configuration is required");
+  if (!config || (!request && (mode === "plan" || mode === "apply"))) throw new Error("The protected preview release configuration is required");
   const url = new URL(config);
   if (url.protocol !== "postgresql:" || url.hostname !== "ep-blue-cloud-bcsdhj5c.c-16.us-east-1.aws.neon.tech"
       || (url.port && url.port !== "5432") || url.pathname !== "/acd_preview" || url.username !== "acd_preview_catalogue_login"
@@ -28,6 +29,16 @@ async function main() {
     if (!role?.permitted) throw new Error("The release role exceeds or lacks the expected permissions");
     if (mode === "preflight") {
       console.log("Connected as the restricted preview catalogue publisher. No publication attempted.");
+      return;
+    }
+    if (mode === "plan-cycle") {
+      const selection = JSON.parse(await readFile(privateDraftPath, "utf8")) as Pick<PreviewReleaseRequest, "day" | "cycleId" | "caseIds">;
+      if (!selection.cycleId || selection.cycleId === "legacy") throw new Error("A pinned collection cycle is required");
+      const { rows: [parent] } = await pool.query<{ snapshot_id: string }>("SELECT snapshot_id FROM acd.reconciled_selection");
+      const input = { ...selection, expectedParent: parent?.snapshot_id, sourceCommit: process.env.GITHUB_SHA ?? "" };
+      const plan = await planPreviewCatalogueRelease(pool, input);
+      console.log(JSON.stringify({ approvalDigest: plan.approvalDigest, parentSnapshot: plan.manifest.parent,
+        sourceHash: plan.manifest.sourceHash, cycleId: selection.cycleId, day: selection.day, additions: plan.additions.length }));
       return;
     }
     const input = JSON.parse(request!) as PreviewReleaseRequest;

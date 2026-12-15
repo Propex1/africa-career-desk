@@ -35,9 +35,9 @@ export async function executeHostedEditorialEvaluation(batch, {
   }
   const { rows } = await storage.query(`SELECT i.case_id,d.current_revision,s.record_revision,s.set_revision,
     i.revision_id,x.input_hash,x.state,i.source_review->>'verifiedApplyUrl' AS apply_url
-    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day
+    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day AND x.cycle_id=i.cycle_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id JOIN acd.editorial_state s ON s.id=i.case_id
-    WHERE i.day=$1 AND i.case_id=ANY($2::text[])`, [batch.day, plan.manifest.cases.map(item => item.id)]);
+    WHERE i.day=$1 AND i.case_id=ANY($2::text[]) AND x.input_hash=$3`, [batch.day, plan.manifest.cases.map(item => item.id), batch.inputHash]);
   if (rows.length !== plan.manifest.cases.length || plan.manifest.cases.some(binding => {
     const row = rows.find(candidate => candidate.case_id === binding.id);
     const applyMatches = binding.availability !== "active" || digest(row?.apply_url ?? null) === binding.verifiedApplyDigest;

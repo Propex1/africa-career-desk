@@ -7,7 +7,7 @@ import { vacancyUrlKey } from "../monitoring-result.ts";
 import { candidateCountryMatchKey, CANDIDATE_COUNTRIES } from "./candidate-locations.ts";
 import type { EditorialEnvelope, EditorialInput } from "./editorial.ts";
 import type { ShadowSourceReview } from "./daily-shadow-policy.ts";
-import { readCurrentMorningProofs, refreshedSourceReview } from "./daily-shadow.ts";
+import { isShadowCycle, legacyShadowCycle, readCurrentMorningProofs, refreshedSourceReview } from "./daily-shadow.ts";
 import { simulateAutonomousPublication, type SimulationManifest } from "./autonomous-publication-simulation.ts";
 import { transaction } from "./database.ts";
 import { reconcileSnapshot } from "./reconcile.ts";
@@ -34,6 +34,7 @@ const validTime = (now: Date, observed: string) => {
 
 export interface PreviewReleaseRequest {
   day: string;
+  cycleId?: string;
   expectedParent: string;
   sourceCommit: string;
   caseIds: string[];
@@ -70,9 +71,9 @@ interface ReleaseCase {
 type Reader = Pick<Pool, "query">;
 
 export async function planPreviewCatalogueRelease(storage: Reader, request: PreviewReleaseRequest, now = new Date()) {
-  const { day, expectedParent, sourceCommit, caseIds } = request;
+  const { day, cycleId = legacyShadowCycle, expectedParent, sourceCommit, caseIds } = request;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || publicationDay(day) === null || day > today ||
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || publicationDay(day) === null || day > today || !isShadowCycle(cycleId) ||
       !uuid.test(expectedParent) || !/^[a-f0-9]{40}$/.test(sourceCommit) || !Array.isArray(caseIds) ||
       caseIds.length < 1 || caseIds.length > 15 || new Set(caseIds).size !== caseIds.length ||
       caseIds.some(id => !caseKey.test(id))) throw new Error("Supply a bounded exact preview release request");
@@ -118,14 +119,14 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
         AND NOT EXISTS (SELECT 1 FROM acd.daily_shadow_items other
           WHERE other.case_id<>i.case_id AND other.identity_keys && i.identity_keys)) AS matched_observation
     FROM acd.daily_shadow_items i
-    JOIN acd.daily_shadow_runs run ON run.day=i.day AND run.state='complete'
+    JOIN acd.daily_shadow_runs run ON run.day=i.day AND run.cycle_id=i.cycle_id AND run.state='complete'
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
     JOIN acd.editorial_state s ON s.id=i.case_id
     LEFT JOIN acd.editorial_decisions decision ON decision.id=s.decision_id
     LEFT JOIN jsonb_to_recordset($3::jsonb) bind(id text,"inferenceKey" text) ON bind.id=s.id
     LEFT JOIN acd.preview_editorial_evaluation_scope scope ON scope.approval_digest=$4 AND scope.case_id=s.id
-      AND scope.inference_key=bind."inferenceKey" AND scope.observation_day=i.day AND scope.input_hash=run.input_hash
+      AND scope.inference_key=bind."inferenceKey" AND scope.observation_day=i.day AND scope.cycle_id=i.cycle_id AND scope.input_hash=run.input_hash
       AND scope.revision_id=r.id AND scope.source_revision=s.source_revision AND scope.evidence_revision=s.evidence_revision
       AND scope.record_revision=s.record_revision
     LEFT JOIN acd.editorial_proposals auto ON auto.case_id=s.id
@@ -147,10 +148,11 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
           WHERE admitted.case_id=p.case_id AND 'inference/1:'||admitted.inference_key=p.request_key
             AND admitted.source_revision=p.source_revision AND admitted.evidence_revision=p.evidence_revision)
     ) reused ON true
-    WHERE i.day=$1 AND i.case_id=ANY($2::text[]) ORDER BY s.id`, [day, caseIds, JSON.stringify(evaluationCases), request.evaluation?.approvalDigest ?? null]);
+    WHERE i.day=$1 AND i.case_id=ANY($2::text[]) AND i.cycle_id=$5 ORDER BY s.id`,
+  [day, caseIds, JSON.stringify(evaluationCases), request.evaluation?.approvalDigest ?? null, cycleId]);
   if (rows.length !== caseIds.length) throw new Error("A release case lacks a current observation");
 
-  const morning = await readCurrentMorningProofs(storage, day, caseIds);
+  const morning = await readCurrentMorningProofs(storage, day, caseIds, cycleId);
 
   const ids = new Set(before.records.map(record => record.id));
   const existingUrls = new Set(before.records.flatMap(record => [vacancyUrlKey(record.sourceUrl), vacancyUrlKey(record.applyUrl)]));
@@ -179,7 +181,11 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
     ids.add(row.id);
     existingUrls.add(workUrl);
     existingUrls.add(applyUrl);
-    const country = row.country && CANDIDATE_COUNTRIES.find(item => candidateCountryMatchKey(item) === candidateCountryMatchKey(row.country!));
+    if (row.country && receipt.verifiedCountry && candidateCountryMatchKey(row.country) !== candidateCountryMatchKey(receipt.verifiedCountry)) {
+      throw new Error("The verified country conflicts with the retained vacancy");
+    }
+    const statedCountry = receipt.verifiedCountry ?? row.country;
+    const country = statedCountry && CANDIDATE_COUNTRIES.find(item => candidateCountryMatchKey(item) === candidateCountryMatchKey(statedCountry));
     const slug = row.input.title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 65).replace(/-$/, "") || "vacancy";
     return {
       boardSection: "Jobs", id: row.id, slug: slug + "-" + row.id.slice("discovery:".length),
@@ -204,7 +210,8 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
     contentHash: row.source_review.contentHash,
     checkedAt: refreshedSourceReview(row.source_review, morning.get(row.id))!.checkedAt,
   }));
-  const manifest = { version: 1, target: "acd-protected-owner-preview", day, parent: expectedParent, sourceHash: jsonHash(source),
+  const manifest = { version: 1, target: "acd-protected-owner-preview", day, ...(cycleId !== legacyShadowCycle && { cycleId }),
+    parent: expectedParent, sourceHash: jsonHash(source),
     evaluationDigest: request.evaluation?.approvalDigest ?? null, bindings };
   return { manifest, approvalDigest: jsonHash(manifest), additions: additions.map(({ id, slug, title }) => ({ id, slug, title })), source };
 }

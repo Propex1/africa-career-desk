@@ -163,16 +163,24 @@ test("an approved preview job is staged, reconciled and served through the selec
   await admin.query("DELETE FROM acd.daily_shadow_morning_checks WHERE day=$1 AND case_id=$2", [syntheticDay, discovery.caseId]);
   const { current: afterMock } = (await editorialWorkflow(editor).inspect(discovery.caseId))!;
   assert.ok(afterMock);
-  const reuseRequest = { ...request, day: syntheticDay };
-  await assert.rejects(planPreviewCatalogueRelease(publisher, reuseRequest, syntheticAt), /lacks a current/);
-  await admin.query(`UPDATE acd.daily_shadow_items SET outcome='accepted',proposal_id=$3,proposal_set_revision=$4,policy_route=$5
-    WHERE day=$1 AND case_id=$2`, [syntheticDay, discovery.caseId, priorProposal.id, afterMock.set_revision,
+  const secondCycle = "f".repeat(64);
+  const reuseRequest = { ...request, day: syntheticDay, cycleId: secondCycle };
+  await assert.rejects(planPreviewCatalogueRelease(publisher, { ...request, day: syntheticDay }, syntheticAt), /lacks a current/);
+  await admin.query(`INSERT INTO acd.daily_shadow_runs(day,cycle_id,input_hash,source_checks,state,finished_at)
+    VALUES ($1,$2,$3,'[]','complete',now())`, [syntheticDay, secondCycle, "1".repeat(64)]);
+  await admin.query(`INSERT INTO acd.daily_shadow_items(day,cycle_id,case_id,revision_id,checked_at,outcome,reason,inference_status,
+      proposal_id,proposal_set_revision,identity_keys,policy_route,source_review)
+    SELECT day,$3,case_id,revision_id,checked_at,'accepted','supported-specialist-work',inference_status,$4,$5,identity_keys,$6,source_review
+    FROM acd.daily_shadow_items WHERE day=$1 AND case_id=$2 AND cycle_id='legacy'`,
+  [syntheticDay, discovery.caseId, secondCycle, priorProposal.id, afterMock.set_revision,
     { caseId: discovery.caseId, proposalId: priorProposal.id, sourceRevision: afterMock.source_revision,
       evidenceRevision: afterMock.evidence_revision, recordRevision: afterMock.record_revision, policyVersion: "fixture",
       outcome: "include", reason: "supported-specialist-work", publicationReadiness: "requires-separate-approval" }]);
   const reused = await planPreviewCatalogueRelease(publisher, reuseRequest, syntheticAt);
   assert.equal(reused.manifest.bindings[0].proposalId, priorProposal.id);
   assert.equal(reused.manifest.evaluationDigest, null);
+  assert.equal(reused.manifest.cycleId, secondCycle);
+  await assert.rejects(planPreviewCatalogueRelease(publisher, { ...request, day: syntheticDay }, syntheticAt), /lacks a current/);
   await editorialWorkflow(editor).review({
     caseId: discovery.caseId, proposalId: packet.proposalId, sourceRevision: current.source_revision,
     evidenceRevision: current.evidence_revision, recordRevision: current.record_revision, proposalSetRevision: afterMock.set_revision,

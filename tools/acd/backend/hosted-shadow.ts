@@ -82,7 +82,25 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     maxChecksPerSource?: number; maxChecks?: number; priorMappedCases?: ReadonlySet<string> } = {}) {
   const summaries: { sourceId: string; collection: SourceCheck["result"]["outcome"]; sampled: number; outcomes: Partial<Record<ApplicationProof["outcome"], number>>; reasons: string[] }[] = [];
   const checks: SourceCheck[] = [];
-  let totalChecks = 0;
+  const targets = batch.checks.flatMap(({ sourceId, result, vacancies }) => {
+    if (!supportsOfficialApplication(sourceId)) return [];
+    const known = new Set(result.observations.filter(row => row.existingOpportunityId).map(row => row.sourceVacancyKey));
+    return vacancies.map(({ vacancy }) => {
+      const key = `${sourceId}/${vacancy.sourceKey}`;
+      const priority = known.has(vacancy.sourceKey) ? 3 : options.priorMappedCases?.has(key) ? 0
+        : /\b(?:investment|capital markets|financ(?:e|ing)|credit|treasury|portfolio|equity|origination|funds?)\b/i.test(vacancy.title) ? 1 : 2;
+      return { key, sourceId, priority };
+    });
+  }).sort((a, b) => a.priority - b.priority || a.key.localeCompare(b.key));
+  const counts = new Map<string, number>();
+  const selected = new Set<string>();
+  for (const { key, sourceId } of targets) {
+    if (selected.size >= (options.maxChecks ?? Infinity)) break;
+    const count = counts.get(sourceId) ?? 0;
+    if (count >= (options.maxChecksPerSource ?? Infinity)) continue;
+    selected.add(key);
+    counts.set(sourceId, count + 1);
+  }
   for (const check of batch.checks) {
     if (!supportsOfficialApplication(check.sourceId) || !check.vacancies.length) {
       checks.push(check);
@@ -95,24 +113,13 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     const reasons = new Set<string>();
     const vacancies: SourceCheck["vacancies"][number][] = [];
     const reviews: NonNullable<SourceCheck["sourceReviews"]>[number][] = [];
-    let sourceChecks = 0;
-    const known = new Set(check.result.observations.filter(row => row.existingOpportunityId).map(row => row.sourceVacancyKey));
-    const verificationOrder = ({ vacancy }: SourceCheck["vacancies"][number]) => {
-      if (known.has(vacancy.sourceKey)) return 3;
-      if (options.priorMappedCases?.has(`${check.sourceId}/${vacancy.sourceKey}`)) return 0;
-      return /\b(?:investment|capital markets|financ(?:e|ing)|credit|treasury|portfolio|equity|origination|funds?)\b/i.test(vacancy.title) ? 1 : 2;
-    };
-    const candidates = options.maxChecksPerSource === undefined ? check.vacancies : [...check.vacancies].sort((left, right) =>
-      verificationOrder(left) - verificationOrder(right) || left.vacancy.sourceKey.localeCompare(right.vacancy.sourceKey));
-    for (const item of candidates) {
-      if (sourceChecks >= (options.maxChecksPerSource ?? Infinity) || totalChecks >= (options.maxChecks ?? Infinity)) {
+    for (const item of check.vacancies) {
+      if (!selected.has(`${check.sourceId}/${item.vacancy.sourceKey}`)) {
         vacancies.push(item);
         outcomes.unknown = (outcomes.unknown ?? 0) + 1;
         reasons.add("Exact Apply check deferred by the bounded verification limit");
         continue;
       }
-      sourceChecks++;
-      totalChecks++;
       const result = await verifyOfficialApplication(item.vacancy, options);
       outcomes[result.outcome] = (outcomes[result.outcome] ?? 0) + 1;
       reasons.add(result.reason);
@@ -122,11 +129,13 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
         : item.vacancy;
       const country = verified && result.country
         ? CANDIDATE_COUNTRIES.find(country => candidateCountryMatchKey(country) === candidateCountryMatchKey(result.country!)) : undefined;
-      vacancies.push({ ...item, vacancy, ...(country && { country }) });
+      // Keep verified geography with the source receipt so existing classification evidence stays attributable.
+      vacancies.push({ ...item, vacancy });
       if (verified) reviews.push({
         sourceVacancyKey: vacancy.sourceKey, contentHash: contentHash(vacancy), sourceUrl: vacancy.sourceUrl, checkedAt: result.at,
         identity: "confirmed", availability: "active", verifiedApplyUrl: verified,
-        ...(country && vacancy.location && { africa: { basis: "african-location", citation: { ref: "locationDisplay", quote: vacancy.location } } }),
+        ...(country && vacancy.location && { verifiedCountry: country,
+          africa: { basis: "african-location", citation: { ref: "locationDisplay", quote: vacancy.location } } }),
       });
     }
     const source = sources.find(item => item.id === check.sourceId)!;
@@ -166,7 +175,7 @@ export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {
   return { day: dayInZurich.format(new Date(checkedAt)), checks: [out] };
 }
 
-export async function runHostedShadow(storage: Pool, batch: { day: string; checks: SourceCheck[]; research?: ResearchRunReceipt },
+export async function runHostedShadow(storage: Pool, batch: { day: string; cycleId?: string; checks: SourceCheck[]; research?: ResearchRunReceipt },
   now = new Date(), { earlyRelevance = false } = {}) {
   for (const check of batch.checks) for (const item of check.vacancies) {
     const { rows: [prior] } = await storage.query<{ revision: string | null }>(`
@@ -177,17 +186,17 @@ export async function runHostedShadow(storage: Pool, batch: { day: string; check
   }
   const policy = await loadShadowEditorialPolicy();
   const state = await runDailyShadow(storage, { ...batch, registry, policy, now, earlyRelevance });
-  return { state, report: await dailyShadowReport(storage, batch.day, now) };
+  return { state, report: await dailyShadowReport(storage, batch.day, now, batch.cycleId) };
 }
 
 export async function recheckHostedVacancies(storage: Pool, day: string,
-  options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader } = {}, now = new Date()) {
+  options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader; cycleId?: string } = {}, now = new Date()) {
   const nextDay = new Date(Date.parse(day + "T00:00:00Z") + 86_400_000).toISOString().slice(0, 10);
   const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Zurich", hour: "2-digit", hourCycle: "h23" }).format(now);
   if (dayInZurich.format(now) !== nextDay || Number(hour) < 7 || Number(hour) >= 18) {
     throw new Error("Run the morning check from 07:00 to 18:00 Zurich time on the next day");
   }
-  const report = await dailyShadowReport(storage, day, now);
+  const report = await dailyShadowReport(storage, day, now, options.cycleId);
   const targets = report.morningCheckTargets.filter(target => target.applyUrl && supportsOfficialApplication(target.sourceId)).slice(0, 32);
   const outcomes: Record<string, number> = {};
   for (const target of targets) {
@@ -211,7 +220,7 @@ export async function recheckHostedVacancies(storage: Pool, day: string,
     const outcome = verified ? "verified" : proof.outcome !== "verified" ? proof.outcome : row.deadline ? "unknown" : "conflicting";
     const reason = proof.outcome !== "verified" || verified ? proof.reason : row.deadline
       ? "The official check did not independently confirm the stored deadline" : "The exact official Apply destination changed";
-    const saved = await recordDailyShadowMorningCheck(storage, { ...binding, day, outcome, checkedAt: proof.at,
+    const saved = await recordDailyShadowMorningCheck(storage, { ...binding, day, cycleId: report.cycleId, outcome, checkedAt: proof.at,
       reason,
       checkKey: jsonHash([binding.caseId, binding.recordRevision, proof.at]),
       ...(verified && { verification: { sourceCheckedAt: proof.at, applyCheckedAt: proof.at, sourceUrl,
@@ -220,5 +229,5 @@ export async function recheckHostedVacancies(storage: Pool, day: string,
     outcomes[saved.outcome] = (outcomes[saved.outcome] ?? 0) + 1;
   }
   return { checked: targets.length, deferred: report.morningCheckTargets.length - targets.length, outcomes,
-    proposedMorningBatch: (await dailyShadowReport(storage, day)).proposedMorningBatch.length };
+    proposedMorningBatch: (await dailyShadowReport(storage, day, now, report.cycleId)).proposedMorningBatch.length };
 }

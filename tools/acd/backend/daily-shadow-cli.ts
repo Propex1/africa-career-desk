@@ -27,9 +27,9 @@ async function main() {
         const historical = command === "replay";
         if (!historical && reason && reason !== "--policy") throw new Error("Use --policy to enable the pinned editorial rules in the shadow run");
         const now = historical ? replayTime(reason) : undefined;
-        const input = JSON.parse(await readFile(subject, "utf8")) as { day: string; checks: SourceCheck[] };
+        const input = JSON.parse(await readFile(subject, "utf8")) as { day: string; cycleId?: string; checks: SourceCheck[] };
         const policy = reason ? await loadShadowEditorialPolicy() : undefined;
-        const state = await runDailyShadow(storage, { day: input.day, checks: input.checks, registry, policy, now });
+        const state = await runDailyShadow(storage, { day: input.day, cycleId: input.cycleId, checks: input.checks, registry, policy, now });
         console.log(JSON.stringify({ state, day: input.day, ...(now && { historicalReplayAsOf: now.toISOString() }) }));
         break;
       }

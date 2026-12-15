@@ -47,11 +47,11 @@ export async function bindRegressionGeography(pool: Pool) {
     SELECT i.case_id,i.revision_id AS observed_revision,r.id AS current_revision,r.previous_revision,d.source_id,d.source_key,
       original.payload->>'locationDisplay' AS original_location,i.source_review->>'contentHash' AS content_hash,
       i.source_review->>'sourceUrl' AS receipt_source,i.source_review->>'verifiedApplyUrl' AS receipt_apply,r.payload
-    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs run ON run.day=i.day
+    FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs run ON run.day=i.day AND run.cycle_id=i.cycle_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id
     JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
     JOIN acd.editorial_discovery_revisions original ON original.id=i.revision_id
-    WHERE i.day='2026-12-13' AND run.state='complete'
+    WHERE i.day='2026-12-13' AND i.cycle_id='legacy' AND run.state='complete'
       AND i.source_review->>'identity'='confirmed' AND i.source_review->>'availability'='active'
       AND coalesce(r.payload->>'country','')='' AND coalesce(r.payload->>'locationDisplay','')=''
     ORDER BY i.case_id`);
