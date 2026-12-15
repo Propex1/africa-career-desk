@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { Pool } from "pg";
-import { planPreviewCatalogueRelease, releasePreviewCatalogue, type PreviewReleaseRequest } from "./preview-catalogue-release.ts";
+import { planPreviewCatalogueRelease, releasePreviewCatalogue, selectPreviewReleaseVacancy,
+  type PreviewReleaseRequest } from "./preview-catalogue-release.ts";
 
 async function main() {
   const [mode, privateDraftPath, ...extra] = process.argv.slice(2);
@@ -10,7 +11,12 @@ async function main() {
   }
   const config = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL;
   const request = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST;
-  if (!config || (!request && (mode === "plan" || mode === "apply"))) throw new Error("The protected preview release configuration is required");
+  const target = process.env.ACD_OPS_PLAN_TARGET;
+  const sourceCommit = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_SOURCE_COMMIT;
+  const requestedCycle = ["plan", "apply"].includes(mode) && Boolean(target || sourceCommit);
+  if (!config || (!request && !requestedCycle && (mode === "plan" || mode === "apply"))) {
+    throw new Error("The protected preview release configuration is required");
+  }
   const url = new URL(config);
   if (url.protocol !== "postgresql:" || url.hostname !== "ep-blue-cloud-bcsdhj5c.c-16.us-east-1.aws.neon.tech"
       || (url.port && url.port !== "5432") || url.pathname !== "/acd_preview" || url.username !== "acd_preview_catalogue_login"
@@ -41,7 +47,16 @@ async function main() {
         sourceHash: plan.manifest.sourceHash, cycleId: selection.cycleId, day: selection.day, additions: plan.additions.length }));
       return;
     }
-    const input = JSON.parse(request!) as PreviewReleaseRequest;
+    let input: PreviewReleaseRequest;
+    if (requestedCycle) {
+      const day = process.env.ACD_OPS_DAY, cycleId = process.env.ACD_OPS_OBSERVATION_CYCLE;
+      if (!day || !cycleId || !target || !sourceCommit) throw new Error("Supply the exact cycle, vacancy and planned source revision");
+      const selection = await selectPreviewReleaseVacancy(pool, day, cycleId, target);
+      const { rows: [parent] } = await pool.query<{ snapshot_id: string }>("SELECT snapshot_id FROM acd.reconciled_selection");
+      input = { ...selection, expectedParent: parent?.snapshot_id, sourceCommit };
+    } else {
+      input = JSON.parse(request!) as PreviewReleaseRequest;
+    }
     if (mode === "plan") {
       const plan = await planPreviewCatalogueRelease(pool, input);
       if (privateDraftPath) {

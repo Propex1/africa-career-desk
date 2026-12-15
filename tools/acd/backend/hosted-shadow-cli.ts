@@ -8,23 +8,16 @@ import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedVacancies, 
 import { localPool } from "./local.ts";
 import { openWorkableFormBrowser } from "./workable-form-browser.ts";
 import { assertPreviewRunner, directPreviewPool } from "./hosted-preview-connection.ts";
-import { vacancyUrlKey } from "../monitoring-result.ts";
+import { selectPreviewReleaseVacancy } from "./preview-catalogue-release.ts";
 import type { Pool } from "pg";
 
 async function prepareTarget(storage: Pool, day: string, cycleId: string) {
   const target = process.env.ACD_OPS_PLAN_TARGET;
   const path = process.env.ACD_OPS_PLAN_FILE;
   if (!target && !path) return;
-  const key = vacancyUrlKey(target);
-  if (!key || !path) throw new Error("Supply a specific official vacancy to prepare a protected release");
-  const { rows } = await storage.query<{ case_id: string; source_url: string }>(`
-    SELECT i.case_id,r.payload#>>'{classificationInput,sourceUrl}' AS source_url
-    FROM acd.daily_shadow_items i JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
-    WHERE i.day=$1 AND i.cycle_id=$2 AND i.outcome='accepted'
-      AND i.policy_route->>'publicationReadiness'='requires-separate-approval'`, [day, cycleId]);
-  const matches = rows.filter(row => vacancyUrlKey(row.source_url) === key);
-  if (matches.length !== 1) throw new Error("The requested vacancy did not produce one current automated release candidate");
-  await writeFile(path, JSON.stringify({ day, cycleId, caseIds: [matches[0].case_id] }), { mode: 0o600, flag: "wx" });
+  if (!target || !path) throw new Error("Supply a specific official vacancy to prepare a protected release");
+  const selection = await selectPreviewReleaseVacancy(storage, day, cycleId, target);
+  await writeFile(path, JSON.stringify(selection), { mode: 0o600, flag: "wx" });
 }
 
 async function main() {

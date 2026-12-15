@@ -12,7 +12,7 @@ import { dailyShadowReport, recordDailyShadowMorningCheck } from "./daily-shadow
 import { migrate } from "./database.ts";
 import { recordDiscovery } from "./discovery.ts";
 import { editorialIntake, editorialWorkflow } from "./editorial.ts";
-import { planPreviewCatalogueRelease, releasePreviewCatalogue } from "./preview-catalogue-release.ts";
+import { planPreviewCatalogueRelease, releasePreviewCatalogue, selectPreviewReleaseVacancy } from "./preview-catalogue-release.ts";
 import { reconcileSnapshot } from "./reconcile.ts";
 import { selectActiveSnapshot, type SourceSnapshot } from "./snapshot.ts";
 import { readSelectedJobs } from "./storage.ts";
@@ -176,6 +176,9 @@ test("an approved preview job is staged, reconciled and served through the selec
     { caseId: discovery.caseId, proposalId: priorProposal.id, sourceRevision: afterMock.source_revision,
       evidenceRevision: afterMock.evidence_revision, recordRevision: afterMock.record_revision, policyVersion: "fixture",
       outcome: "include", reason: "supported-specialist-work", publicationReadiness: "requires-separate-approval" }]);
+  assert.deepEqual(await selectPreviewReleaseVacancy(publisher, syntheticDay, secondCycle, url),
+    { day: syntheticDay, cycleId: secondCycle, caseIds: [discovery.caseId] });
+  await assert.rejects(selectPreviewReleaseVacancy(publisher, syntheticDay, "a".repeat(64), url), /did not produce/);
   const reused = await planPreviewCatalogueRelease(publisher, reuseRequest, syntheticAt);
   assert.equal(reused.manifest.bindings[0].proposalId, priorProposal.id);
   assert.equal(reused.manifest.evaluationDigest, null);

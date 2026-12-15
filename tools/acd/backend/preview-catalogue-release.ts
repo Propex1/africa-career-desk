@@ -70,6 +70,23 @@ interface ReleaseCase {
 
 type Reader = Pick<Pool, "query">;
 
+export async function selectPreviewReleaseVacancy(storage: Reader, day: string, cycleId: string, target: string) {
+  const key = vacancyUrlKey(target);
+  if (!key || !isShadowCycle(cycleId) || cycleId === legacyShadowCycle) {
+    throw new Error("Supply the official vacancy and its pinned collection cycle");
+  }
+  const { rows } = await storage.query<{ case_id: string; source_url: string }>(`
+    SELECT i.case_id,r.payload#>>'{classificationInput,sourceUrl}' AS source_url
+    FROM acd.daily_shadow_items i
+    JOIN acd.daily_shadow_runs run USING (day,cycle_id)
+    JOIN acd.editorial_discovery_revisions r ON r.id=i.revision_id
+    WHERE i.day=$1 AND i.cycle_id=$2 AND run.state='complete' AND i.outcome='accepted'
+      AND i.policy_route->>'publicationReadiness'='requires-separate-approval'`, [day, cycleId]);
+  const matches = rows.filter(row => vacancyUrlKey(row.source_url) === key);
+  if (matches.length !== 1) throw new Error("The requested vacancy did not produce one current automated release candidate");
+  return { day, cycleId, caseIds: [matches[0].case_id] };
+}
+
 export async function planPreviewCatalogueRelease(storage: Reader, request: PreviewReleaseRequest, now = new Date()) {
   const { day, cycleId = legacyShadowCycle, expectedParent, sourceCommit, caseIds } = request;
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);

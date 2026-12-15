@@ -34,6 +34,9 @@ on:
       publication_digest:
         type: string
         description: Exact digest for a separately admitted protected catalogue release
+      publication_source_commit:
+        type: string
+        description: Source revision bound to the planned digest for an exact cycle release
       approval_digest:
         type: string
         description: Exact owner-approved manifest SHA-256 for editorial-evaluation
@@ -222,6 +225,8 @@ jobs:
         env:
           ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL }}
           ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST }}
+          ACD_OPS_PLAN_TARGET: ${{ inputs.prepare_vacancy_url }}
+          ACD_PREVIEW_CATALOGUE_RELEASE_SOURCE_COMMIT: ${{ inputs.publication_source_commit }}
           ACD_PREVIEW_PUBLICATION_APPROVAL_DIGEST: ${{ steps.request.outputs.publication_digest || inputs.publication_digest }}
         run: |
           case "$ACD_OPS_PHASE" in
