@@ -88,7 +88,15 @@ async function main() {
     }
     const researched = researchFile
       ? mergeHostedResearch(batch, JSON.parse(await readFile(researchFile, "utf8")), catalogue, new Date()) : undefined;
-    const verified = verify ? await verifyBatch(researched?.batch ?? batch, catalogue, broad) : undefined;
+    const priorMappedCases = broad && !local ? new Set((await storage.query<{ key: string }>(`
+      SELECT d.source_id || '/' || d.source_key AS key
+      FROM acd.editorial_discoveries d JOIN acd.editorial_state s ON s.id='discovery:'||d.id
+      WHERE s.decision_id IS NULL AND NOT s.conflicting AND NOT s.legal_required
+       AND EXISTS (SELECT 1 FROM acd.editorial_proposals p WHERE p.case_id=s.id
+        AND p.source_revision=s.source_revision AND p.evidence_revision=s.evidence_revision
+        AND p.envelope#>>'{proposal,scopeRecommendation}'='in-scope' AND p.envelope#>>'{proposal,result,kind}'='mapped')
+    `)).rows.map(row => row.key)) : undefined;
+    const verified = verify ? await verifyBatch(researched?.batch ?? batch, catalogue, broad, priorMappedCases) : undefined;
     if (!local && !broad && verified && !verified.batch.checks.some(check => check.sourceReviews?.length)) {
       console.log(JSON.stringify({ day: batch.day, applicationChecks: verified.summaries }));
       throw new Error("No official application verification succeeded. The hosted day remains open for retry.");
@@ -104,11 +112,12 @@ async function main() {
   }
 }
 
-async function verifyBatch(batch: ReturnType<typeof monitoredShadowBatch>, catalogue: Parameters<typeof monitoredShadowBatch>[1], broad: boolean) {
+async function verifyBatch(batch: ReturnType<typeof monitoredShadowBatch>, catalogue: Parameters<typeof monitoredShadowBatch>[1], broad: boolean,
+  priorMappedCases?: ReadonlySet<string>) {
   const executablePath = process.env.ACD_VERIFY_CHROMIUM;
   const browser = executablePath ? await openWorkableFormBrowser(executablePath) : undefined;
   try {
-    return await verifyMonitoredShadowBatch(batch, catalogue, { readWorkableForm: browser?.read,
+    return await verifyMonitoredShadowBatch(batch, catalogue, { readWorkableForm: browser?.read, priorMappedCases,
       ...(broad && { maxChecksPerSource: 4, maxChecks: 32 }) });
   } finally {
     await browser?.close();

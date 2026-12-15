@@ -11,6 +11,7 @@ import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
 import { greenhouseId, supportsOfficialApplication, verifyGreenhousePosting, verifyOfficialApplication } from "./official-application.ts";
 import type { ApplicationProof, WorkableFormReader } from "./official-application.ts";
 import { jsonHash } from "./revisions.ts";
+import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "./candidate-locations.ts";
 
 const dayInZurich = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" });
 const monitorIds = new Map([
@@ -78,7 +79,7 @@ export function monitoredShadowBatch(raw: string, catalogue: CatalogueRecord[], 
 /** Verify fresh monitor evidence, preserving collection outcomes and the sealed input. */
 export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monitoredShadowBatch>,
   catalogue: CatalogueRecord[], options: { request?: typeof fetch; readWorkableForm?: WorkableFormReader;
-    maxChecksPerSource?: number; maxChecks?: number } = {}) {
+    maxChecksPerSource?: number; maxChecks?: number; priorMappedCases?: ReadonlySet<string> } = {}) {
   const summaries: { sourceId: string; collection: SourceCheck["result"]["outcome"]; sampled: number; outcomes: Partial<Record<ApplicationProof["outcome"], number>>; reasons: string[] }[] = [];
   const checks: SourceCheck[] = [];
   let totalChecks = 0;
@@ -95,8 +96,14 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     const vacancies: SourceCheck["vacancies"][number][] = [];
     const reviews: NonNullable<SourceCheck["sourceReviews"]>[number][] = [];
     let sourceChecks = 0;
-    const candidates = options.maxChecksPerSource === undefined ? check.vacancies :
-      [...check.vacancies].sort((left, right) => left.vacancy.sourceKey.localeCompare(right.vacancy.sourceKey));
+    const known = new Set(check.result.observations.filter(row => row.existingOpportunityId).map(row => row.sourceVacancyKey));
+    const verificationOrder = ({ vacancy }: SourceCheck["vacancies"][number]) => {
+      if (known.has(vacancy.sourceKey)) return 3;
+      if (options.priorMappedCases?.has(`${check.sourceId}/${vacancy.sourceKey}`)) return 0;
+      return /\b(?:investment|capital markets|financ(?:e|ing)|credit|treasury|portfolio|equity|origination|funds?)\b/i.test(vacancy.title) ? 1 : 2;
+    };
+    const candidates = options.maxChecksPerSource === undefined ? check.vacancies : [...check.vacancies].sort((left, right) =>
+      verificationOrder(left) - verificationOrder(right) || left.vacancy.sourceKey.localeCompare(right.vacancy.sourceKey));
     for (const item of candidates) {
       if (sourceChecks >= (options.maxChecksPerSource ?? Infinity) || totalChecks >= (options.maxChecks ?? Infinity)) {
         vacancies.push(item);
@@ -109,13 +116,17 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
       const result = await verifyOfficialApplication(item.vacancy, options);
       outcomes[result.outcome] = (outcomes[result.outcome] ?? 0) + 1;
       reasons.add(result.reason);
-      const vacancy = result.outcome === "verified" && result.applyUrl
-        ? { ...item.vacancy, applyUrl: result.applyUrl }
+      const verified = result.outcome === "verified" && result.applyUrl;
+      const vacancy = verified
+        ? { ...item.vacancy, applyUrl: result.applyUrl, deadline: result.deadline ?? item.vacancy.deadline }
         : item.vacancy;
-      vacancies.push({ ...item, vacancy });
-      if (result.outcome === "verified" && result.applyUrl) reviews.push({
+      const country = verified && result.country
+        ? CANDIDATE_COUNTRIES.find(country => candidateCountryMatchKey(country) === candidateCountryMatchKey(result.country!)) : undefined;
+      vacancies.push({ ...item, vacancy, ...(country && { country }) });
+      if (verified) reviews.push({
         sourceVacancyKey: vacancy.sourceKey, contentHash: contentHash(vacancy), sourceUrl: vacancy.sourceUrl, checkedAt: result.at,
-        identity: "confirmed", availability: "active", verifiedApplyUrl: result.applyUrl,
+        identity: "confirmed", availability: "active", verifiedApplyUrl: verified,
+        ...(country && vacancy.location && { africa: { basis: "african-location", citation: { ref: "locationDisplay", quote: vacancy.location } } }),
       });
     }
     const source = sources.find(item => item.id === check.sourceId)!;
@@ -195,8 +206,8 @@ export async function recheckHostedVacancies(storage: Pool, day: string,
       sourceKey: binding.sourceVacancyKey, employerId: row.employer, sourceType: row.source_type,
       evidence: row.source_evidence, discoveredAt: row.discovered_at };
     const proof = await verifyOfficialApplication(vacancy, options);
-    // Existing application verifiers do not independently attest an explicit deadline.
-    const verified = proof.outcome === "verified" && proof.applyUrl === applyUrl && !row.deadline;
+    const deadlineMatches = (proof.deadline ?? null) === row.deadline;
+    const verified = proof.outcome === "verified" && proof.applyUrl === applyUrl && deadlineMatches;
     const outcome = verified ? "verified" : proof.outcome !== "verified" ? proof.outcome : row.deadline ? "unknown" : "conflicting";
     const reason = proof.outcome !== "verified" || verified ? proof.reason : row.deadline
       ? "The official check did not independently confirm the stored deadline" : "The exact official Apply destination changed";
@@ -204,7 +215,7 @@ export async function recheckHostedVacancies(storage: Pool, day: string,
       reason,
       checkKey: jsonHash([binding.caseId, binding.recordRevision, proof.at]),
       ...(verified && { verification: { sourceCheckedAt: proof.at, applyCheckedAt: proof.at, sourceUrl,
-        applyUrl: applyUrl!, requisitionId: binding.requisitionId, contentHash: contentHash(vacancy), deadline: null } }),
+        applyUrl: applyUrl!, requisitionId: binding.requisitionId, contentHash: contentHash(vacancy), deadline: row.deadline } }),
     }, registry);
     outcomes[saved.outcome] = (outcomes[saved.outcome] ?? 0) + 1;
   }

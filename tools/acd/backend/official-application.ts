@@ -1,5 +1,6 @@
 import { sources } from "../registry.ts";
 import type { CollectedVacancy } from "../types.ts";
+import { publicationDay } from "../../../src/lib/job-freshness.ts";
 
 export const greenhouseId = "acumen-greenhouse-pilot";
 const recruiteeId = "meridiam-recruitee";
@@ -14,7 +15,7 @@ const jazzHrHosts = new Map([
 ]);
 
 type Outcome = "verified" | "unknown" | "conflicting" | "failed";
-export type ApplicationProof = { outcome: Outcome; reason: string; at: string; applyUrl?: string };
+export type ApplicationProof = { outcome: Outcome; reason: string; at: string; applyUrl?: string; country?: string; deadline?: string };
 export type WorkableFormReader = (url: string, title: string) => Promise<"form" | "missing" | "identity-mismatch">;
 type VerifyOptions = { request?: typeof fetch; readWorkableForm?: WorkableFormReader };
 
@@ -85,7 +86,7 @@ export async function verifyGreenhousePosting(vacancy: CollectedVacancy, request
 }
 
 type JazzPosting = {
-  title?: unknown; url?: unknown; description?: unknown;
+  title?: unknown; url?: unknown; description?: unknown; validThrough?: unknown;
   jobLocation?: { address?: { addressLocality?: string; addressRegion?: string; addressCountry?: string | { name?: string } } }[];
 };
 
@@ -106,6 +107,18 @@ function jazzLocation(posting: JazzPosting): string {
     const country = address?.addressCountry;
     return [address?.addressLocality, address?.addressRegion, typeof country === "string" ? country : country?.name].filter(Boolean).join(", ");
   }).join("; ");
+}
+
+const unambiguousRoleCities = new Map([["Nairobi", "Kenya"], ["Kampala", "Uganda"], ["Accra", "Ghana"],
+  ["Dakar", "Senegal"], ["Kigali", "Rwanda"], ["Abidjan", "Côte d’Ivoire"], ["Maputo", "Mozambique"]]);
+
+function jazzCountry(posting: JazzPosting) {
+  const locations = [posting.jobLocation].flat().filter(Boolean);
+  if (locations.length !== 1) return undefined;
+  const address = locations[0]?.address;
+  const stated = typeof address?.addressCountry === "string" ? address.addressCountry : address?.addressCountry?.name;
+  if (stated && /^[A-Z]{2}$/.test(stated)) return new Intl.DisplayNames("en", { type: "region" }).of(stated);
+  return stated || unambiguousRoleCities.get(address?.addressLocality ?? "");
 }
 
 function visibleMarkup(html: string): string {
@@ -154,7 +167,16 @@ async function verifyJazzHr(vacancy: CollectedVacancy, host: string, request: ty
     if (!embeddedJazzForm(html, expected, id)) {
       return proof("unknown", "No embedded email and CV form for the exact JazzHR requisition");
     }
-    return proof("verified", "Exact JazzHR posting and its embedded candidate form matched", vacancy.applyUrl ?? expected);
+    const candidateDeadline = typeof posting.validThrough === "string" && Number.isFinite(Date.parse(posting.validThrough))
+      ? posting.validThrough.slice(0, 10) : undefined;
+    const deadline = publicationDay(candidateDeadline) !== null ? candidateDeadline : undefined;
+    if (vacancy.deadline && deadline !== vacancy.deadline) {
+      return proof("conflicting", "The official closing date differs from the retained vacancy");
+    }
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    if (deadline && deadline < today) return proof("unknown", "The exact posting has passed its official closing date");
+    return { ...proof("verified", "Exact JazzHR posting and its embedded candidate form matched", vacancy.applyUrl ?? expected),
+      country: vacancy.location ? jazzCountry(posting) : undefined, deadline };
   } catch {
     return proof("failed", "Exact JazzHR check was inaccessible or malformed");
   }

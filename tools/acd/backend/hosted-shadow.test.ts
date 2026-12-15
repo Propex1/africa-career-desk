@@ -116,6 +116,13 @@ test("JazzHR requires an exact registered JobPosting and same-requisition candid
   assert.equal((await verifyOfficialApplication(observation, { request: request(`/apply/${id}/submit`) })).applyUrl, sourceUrl);
   assert.equal((await verifyOfficialApplication(observation, { request: request("/apply/other/submit") })).outcome, "unknown");
   assert.equal((await verifyOfficialApplication(observation, { request: request(`/apply/${id}/submit`, { url: sourceUrl.replace(id, "another-id") }) })).outcome, "conflicting");
+  const liveMetadata = { jobLocation: { address: { addressLocality: "Nairobi" } }, validThrough: "2099-08-15" };
+  const proof = await verifyOfficialApplication({ ...observation, location: "Nairobi" },
+    { request: request(`/apply/${id}/submit`, liveMetadata) });
+  assert.equal(proof.country, "Kenya");
+  assert.equal(proof.deadline, "2099-08-15");
+  assert.equal((await verifyOfficialApplication({ ...observation, location: "Nairobi", deadline: "2099-08-14" },
+    { request: request(`/apply/${id}/submit`, liveMetadata) })).outcome, "conflicting");
 });
 
 test("Workable requires the independently matched Markdown and a rendered form", async () => {

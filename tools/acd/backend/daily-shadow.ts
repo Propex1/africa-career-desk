@@ -498,6 +498,8 @@ export function runDailyShadow<Request>(storage: Pool, input: {
         const recordRevision = state.record_revision;
         const sourceBound = (finding: { citation: { quote: string } } | undefined) =>
           finding?.citation.quote.trim() && sourceText.includes(finding.citation.quote);
+        const verifiedLocation = review?.africa?.basis === "african-location" && review.africa.citation.ref === "locationDisplay"
+          && review.africa.citation.quote === handoff.vacancy.location && Boolean(handoff.country);
         const excerpts = retainedDuties ? state.excerpts : Object.fromEntries(
           Object.entries(state.excerpts).filter(([ref]) => !ref.startsWith("duty:")),
         );
@@ -519,7 +521,7 @@ export function runDailyShadow<Request>(storage: Pool, input: {
             sourceUrl: review.sourceUrl, sourceRevision, recordRevision, checkedAt: review.checkedAt, authority,
             availability: review.availability, verifiedApplyUrl: review.verifiedApplyUrl,
           } : undefined,
-          africa: sourceBound(review?.africa) ? review?.africa : undefined,
+          africa: verifiedLocation || sourceBound(review?.africa) ? review?.africa : undefined,
           exclusion: sourceBound(review?.exclusion) ? review?.exclusion : undefined,
           storedProposal: state.envelope && state.proposal_id ? { id: state.proposal_id, envelope: state.envelope } : undefined,
         }, retainedDuties);

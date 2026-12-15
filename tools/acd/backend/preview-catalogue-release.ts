@@ -51,6 +51,7 @@ interface ReleaseCase {
   decision_at: Date | null;
   decision_actor: string | null;
   verified_editorial: boolean;
+  verified_reuse: boolean;
   proposal_id: string;
   matched_observation: boolean;
   source_review: ShadowSourceReview;
@@ -96,10 +97,12 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
   const { rows } = await storage.query<ReleaseCase>(`
     SELECT s.id,i.source_review,d.source_id,r.id AS revision_id,s.record_revision,s.evidence_revision,
       s.set_revision AS proposal_set,decision.id AS editorial_decision,decision.recorded_at AS decision_at,
-      decision.actor_id AS decision_actor,coalesce(decision.proposal_id,auto.id) proposal_id,
-      CASE WHEN decision.id IS NOT NULL THEN decision.result ELSE auto.envelope#>'{proposal,result}' END AS result,
+      decision.actor_id AS decision_actor,coalesce(decision.proposal_id,auto.id,reused.id) proposal_id,
+      CASE WHEN decision.id IS NOT NULL THEN decision.result
+        ELSE coalesce(auto.envelope,reused.envelope)#>'{proposal,result}' END AS result,
       CASE WHEN decision.id IS NOT NULL THEN decision.request->>'eligibility'
-        ELSE auto.envelope#>>'{proposal,scopeRecommendation}' END AS scope,s.input,
+        ELSE coalesce(auto.envelope,reused.envelope)#>>'{proposal,scopeRecommendation}' END AS scope,s.input,
+      reused.id IS NOT NULL AS verified_reuse,
       (decision.id IS NOT NULL AND decision.record_revision=s.record_revision AND decision.proposal_set_revision=s.set_revision
         AND decision.request->>'verifiedApplyUrl'=r.payload->>'applyUrl'
         AND decision.request->>'action' IN ('accept','correct')
@@ -129,6 +132,21 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
       AND auto.request_key='inference/1:'||scope.inference_key
       AND auto.actor_id='acd-preview-editorial-evaluation'
       AND auto.source_revision=s.source_revision AND auto.evidence_revision=s.evidence_revision
+    LEFT JOIN LATERAL (
+      SELECT p.id,p.envelope FROM acd.editorial_proposals p
+      WHERE $4::text IS NULL AND p.id=i.proposal_id AND p.case_id=i.case_id
+        AND p.actor_id='acd-preview-editorial-evaluation'
+        AND p.source_revision=s.source_revision AND p.evidence_revision=s.evidence_revision
+        AND i.outcome='accepted' AND i.proposal_set_revision=s.set_revision
+        AND i.policy_route->>'publicationReadiness'='requires-separate-approval'
+        AND i.policy_route->>'outcome'='include' AND i.policy_route->>'proposalId'=p.id::text
+        AND i.policy_route->>'sourceRevision'=s.source_revision AND i.policy_route->>'evidenceRevision'=s.evidence_revision
+        AND i.policy_route->>'recordRevision'=s.record_revision
+        AND NOT s.conflicting AND NOT s.legal_required
+        AND EXISTS (SELECT 1 FROM acd.preview_editorial_evaluation_scope admitted
+          WHERE admitted.case_id=p.case_id AND 'inference/1:'||admitted.inference_key=p.request_key
+            AND admitted.source_revision=p.source_revision AND admitted.evidence_revision=p.evidence_revision)
+    ) reused ON true
     WHERE i.day=$1 AND i.case_id=ANY($2::text[]) ORDER BY s.id`, [day, caseIds, JSON.stringify(evaluationCases), request.evaluation?.approvalDigest ?? null]);
   if (rows.length !== caseIds.length) throw new Error("A release case lacks a current observation");
 
@@ -140,7 +158,7 @@ export async function planPreviewCatalogueRelease(storage: Reader, request: Prev
     const source = sources.find(entry => entry.id === row.source_id && entry.employerId === row.employer);
     const receipt = refreshedSourceReview(row.source_review, morning.get(row.id));
     const editorial = row.verified_editorial && !!row.decision_at && validTime(now, row.decision_at.toISOString());
-    const automatic = row.editorial_decision === null && autoEligible.has(row.id);
+    const automatic = row.editorial_decision === null && (autoEligible.has(row.id) || row.verified_reuse);
     const classification = row.result?.kind === "mapped" && getApprovedCareerClassification({ ...row.result.classification,
       status: "approved", approvedBy: row.decision_actor ?? "acd-preview-release-approval",
       approvedAt: row.decision_at?.toISOString() ?? today,
