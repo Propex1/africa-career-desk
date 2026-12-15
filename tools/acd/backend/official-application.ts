@@ -91,8 +91,7 @@ export async function readDbsaPosting(url: string, expectedTitle?: string, reque
     });
     const country = field("Location - Country");
     const location = [...new Set([field("Location - Town / City"), field("Location - Province"), country].filter(Boolean))].join(", ");
-    const description = (fields.get("Job Description") ?? "") + "\n\n" + (fields.get("Key Responsibilities") ?? "")
-      + "\n\nQualifications:\n" + (fields.get("Expertise & Technical Competencies") ?? "");
+    const description = `About the role:\n${fields.get("Job Description") ?? ""}\n\nResponsibilities:\n${fields.get("Key Responsibilities") ?? ""}\n\nQualifications:\n${fields.get("Expertise & Technical Competencies") ?? ""}`;
     if (form.length !== 1 || !country || monitorText(fields.get("Job Description")).length < 80) {
       return { proof: proof("unknown", "DBSA did not expose the role-bound Apply control, country and substantive duties") };
     }

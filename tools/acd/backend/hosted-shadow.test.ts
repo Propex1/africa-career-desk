@@ -5,6 +5,7 @@ import type { CollectedVacancy } from "../types.ts";
 import { readDbsaPosting, verifyOfficialApplication } from "./official-application.ts";
 import { followUpOfficialVacancies, heldOfficialVacancies, monitoredShadowBatch, verifyGreenhousePosting,
   verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
+import { withSourceDuties } from "./source-duty-evidence.ts";
 
 const vacancy: CollectedVacancy = {
   sourceId: "acumen-greenhouse-pilot", employerId: "employer-083-acumen", sourceKey: "12345", requisitionId: "12345",
@@ -49,6 +50,8 @@ test("DBSA official follow-up binds the exact public Apply control and rejects e
   assert.equal(check.vacancies[0].vacancy.requisitionId, "DBS260910-1");
   assert.equal(check.sourceReviews[0].verifiedApplyUrl, url);
   assert.equal(check.result.outcome, "partial");
+  assert.deepEqual(withSourceDuties(check.vacancies[0].evidence, check.vacancies[0].vacancy.description).responsibilities,
+    ["Lead financial due diligence and negotiate project financing facilities."]);
   assert.equal((await readDbsaPosting(url, undefined, requestFor(content("2020/12/22")))).proof.availability, "expired");
   assert.equal((await readDbsaPosting(url, undefined, requestFor(content("2099/12/22", "./DBS260910-2")))).proof.outcome, "unknown");
 });

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { agentAAdapter } from "../backend/classification-integration.ts";
 import * as baseline from "./classification-pilot-v3.ts";
 import { calibrationReviewDecoder, CALIBRATION_REVIEW_PROMPT, autonomousReviewDecoder, liveAuditReviewDecoder } from "./classification-calibration-review.ts";
-import { buildHostedEditorialPlan } from "./hosted-evaluation-plan.mjs";
+import { buildHostedEditorialPlan, readHostedEditorialBatch } from "./hosted-evaluation-plan.mjs";
 import { executeHostedEditorialEvaluation } from "./execute-hosted-evaluation.mjs";
 import { runModelEvaluation } from "./model-evaluation-v1.mjs";
 
@@ -401,6 +401,32 @@ test("fresh manifests are separate and only compile later sealed observations", 
   assert.notEqual(operational.manifest.approvalDigest, fresh.manifest.approvalDigest);
   assert.equal(operational.config.maxAttemptsPerCase, 1);
   assert.throws(() => buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "regression"), /sealed operational export/);
+});
+
+test("a restricted publisher reconstructs only the completed operational approval on its original proposal set", async () => {
+  const batch = fixture();
+  batch.day = "2026-12-16";
+  batch.cases = batch.cases.slice(0, 1);
+  const [item] = batch.cases;
+  const original = buildHostedEditorialPlan(batch, autonomousReviewDecoder, "operations").manifest;
+  const selection = { day: batch.day, cycleId: hash("7"), sourceUrls: [item.input.sourceUrl], completedApproval: original.approvalDigest };
+  const scope = { case_id: item.input.opportunityId, revision_id: item.revisionId, record_revision: item.recordRevision,
+    source_revision: item.input.sourceRevision, evidence_revision: item.input.evidenceRevision,
+    proposal_set_revision: item.proposalSetRevision };
+  let completed = scope;
+  const storage = { query: async sql => {
+    if (sql.includes("preview_editorial_evaluation_scope")) return { rows: [completed] };
+    assert.doesNotMatch(sql, /acd.preview_editorial_capture_matches/);
+    return { rows: [{ case_id: item.input.opportunityId, observed_revision: item.observedRevisionId, current_revision: item.revisionId,
+      previous_revision: null, input_hash: batch.inputHash, state: "complete", capture_matches: true, packet: item.input,
+      record_revision: item.recordRevision, set_revision: hash("0"), payload: { applyUrl: item.verifiedApplyUrl },
+      source_review: { identity: "confirmed", availability: "active", contentHash: hash("8"),
+        sourceUrl: item.input.sourceUrl, verifiedApplyUrl: item.verifiedApplyUrl } }] };
+  } };
+  const read = await readHostedEditorialBatch(storage, "operations", selection);
+  assert.equal(buildHostedEditorialPlan(read, autonomousReviewDecoder, "operations").manifest.approvalDigest, original.approvalDigest);
+  completed = { ...scope, evidence_revision: hash("2") };
+  await assert.rejects(readHostedEditorialBatch(storage, "operations", selection), /no longer current/);
 });
 
 test("fresh profile omits a valid extraneous mapping without changing the original profiles", () => {

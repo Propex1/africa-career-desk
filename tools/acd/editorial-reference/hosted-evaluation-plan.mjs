@@ -54,9 +54,12 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline", sel
     : { day: baselineDay, cycle_id: "legacy" };
   if (!cycle) return null;
   const day = cycle.day;
+  // The publisher can only reconstruct an already-executed operational approval.
+  // Its scope row below binds the original packet and both revision checks.
+  const captureMatch = completedApproval ? "r.id=i.revision_id" : "acd.preview_editorial_capture_matches(r.id,i.revision_id,i.source_review)";
   const { rows } = await storage.query(`SELECT i.case_id,i.revision_id AS observed_revision,r.id AS current_revision,
     r.previous_revision,x.input_hash,x.state,i.source_review,s.record_revision,s.set_revision,r.payload,
-    acd.preview_editorial_capture_matches(r.id,i.revision_id,i.source_review) AS capture_matches,
+    ${captureMatch} AS capture_matches,
     jsonb_build_object('opportunityId',s.id,'sourceRevision',s.source_revision,'evidenceRevision',s.evidence_revision,
       'evidence',s.input->'evidence','title',s.input->'title','company',s.input->'company','sourceUrl',s.input->'sourceUrl',
       'boardSection',s.payload->'boardSection','investmentLegalReview',s.legal_required,
