@@ -26,6 +26,10 @@ on:
       prepare_vacancy_url:
         type: string
         description: Official vacancy URL for an optional protected release plan
+      recover_held:
+        type: boolean
+        description: Recheck relevant held vacancies from this sealed handoff
+        default: false
       editorial_cohort:
         type: choice
         description: Editorial cohort for a model preflight or approved evaluation
@@ -168,6 +172,7 @@ jobs:
           handoff="$RUNNER_TEMP/acd-private-handoff"
           if [[ -n "$ACD_OPS_PLAN_TARGET" ]]; then export ACD_OPS_PLAN_FILE="$handoff/plan-selection.json"; fi
           args=(monitor "$handoff/official.json" --verify-apply --early-relevance --broad)
+          if [[ "${{ inputs.recover_held }}" == true ]]; then args+=(--recover-held); fi
           if [[ -f "$handoff/research.json" ]]; then args+=("--research-handoff=$handoff/research.json"); fi
           node --import tsx tools/acd/backend/hosted-shadow-cli.ts "${args[@]}"
       - name: Prepare the selected vacancy for separate release approval

@@ -4,7 +4,8 @@ import { simulateAutonomousPublication } from "./autonomous-publication-simulati
 import { mergeHostedResearch, researchDiscoveryPlan } from "./hosted-research-handoff.ts";
 import { dailyShadowReport, isShadowCycle, type HostedShadowResumeInput } from "./daily-shadow.ts";
 import { applyHostedEvidenceRepairs, readHostedEvidenceObservations } from "./hosted-editorial-evidence.ts";
-import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedVacancies, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
+import { collectHostedGreenhouse, heldOfficialVacancies, monitoredShadowBatch,
+  recheckHostedVacancies, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 import { localPool } from "./local.ts";
 import { openWorkableFormBrowser } from "./workable-form-browser.ts";
 import { assertPreviewRunner, directPreviewPool } from "./hosted-preview-connection.ts";
@@ -28,12 +29,14 @@ async function main() {
   const broad = monitor && extraFlags.has("--broad");
   const verify = monitor && extraFlags.has("--verify-apply");
   const earlyRelevance = extraFlags.has("--early-relevance");
+  const recoveringHolds = extraFlags.has("--recover-held");
   const previewVerification = command === "verify-monitor";
   const unknownFlags = extraFlags.size !== extra.length || extra.some(flag => !monitor ||
-    !["--broad", "--verify-apply", "--early-relevance"].includes(flag) && (!researchFile || flag !== "--research-handoff=" + researchFile) ||
+    !["--broad", "--verify-apply", "--early-relevance", "--recover-held"].includes(flag) && (!researchFile || flag !== "--research-handoff=" + researchFile) ||
     previewVerification && flag === "--verify-apply");
   const local = command === "local-monitor";
-  if (unknownFlags || (earlyRelevance && !verify) || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan"].includes(command)
+  if (unknownFlags || (recoveringHolds && (command !== "monitor" || !broad || !verify || !!researchFile))
+    || (earlyRelevance && !verify) || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan"].includes(command)
     || (["preflight", "collect"].includes(command) ? Boolean(subject) : !subject)) {
     throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE [--broad] | {monitor|local-monitor} FILE [--verify-apply [--early-relevance] [--broad]] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE | simulate-publication FRESH_MANIFEST | research-plan IMMUTABLE_TASK");
   }
@@ -91,10 +94,11 @@ async function main() {
       SELECT opportunity_id AS id,coalesce(payload->>'sourceUrl','') AS "sourceUrl",
         coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
     const raw = command === "collect" ? undefined : await readFile(subject, "utf8");
-    const batch = raw === undefined ? await collectHostedGreenhouse(catalogue)
+    let batch = raw === undefined ? await collectHostedGreenhouse(catalogue)
       : monitoredShadowBatch(raw, catalogue, new Date(), { verifyApply: verify, broad });
-    const cycleId = process.env.ACD_OPS_CAPTURE_DIGEST ?? createHash("sha256").update(raw ?? JSON.stringify(batch)).digest("hex");
-    if (!isShadowCycle(cycleId) || cycleId === "legacy") throw new Error("Hosted intake requires a pinned capture digest");
+    const capture = process.env.ACD_OPS_CAPTURE_DIGEST ?? createHash("sha256").update(raw ?? JSON.stringify(batch)).digest("hex");
+    if (!isShadowCycle(capture) || capture === "legacy") throw new Error("Hosted intake requires a pinned capture digest");
+    const cycleId = recoveringHolds ? createHash("sha256").update(capture + "/held-application-recovery/1").digest("hex") : capture;
     const { rows: [existingRun] } = await storage.query<{state: string; resume_input: HostedShadowResumeInput | null}>(
       "SELECT state,resume_input FROM acd.daily_shadow_runs WHERE day=$1 AND cycle_id=$2", [batch.day, cycleId]);
     if (existingRun && existingRun.state !== "running") {
@@ -107,6 +111,17 @@ async function main() {
       if (state === "complete") await prepareTarget(storage, batch.day, cycleId);
       console.log(JSON.stringify({ day: batch.day, cycleId, state, resumed: true }));
       return;
+    }
+    if (recoveringHolds) {
+      const { rows } = await storage.query<{ key: string }>(`
+        SELECT d.source_id || '/' || d.source_key AS key
+        FROM acd.daily_shadow_runs run JOIN acd.daily_shadow_items item USING(day,cycle_id)
+        JOIN acd.editorial_discoveries d ON d.id=item.discovery_id
+        WHERE run.day=$1 AND run.cycle_id=$2 AND run.state='complete'
+          AND item.outcome='blocked' AND item.reason IN ('unverified-official-application','insufficient-source-evidence')
+          AND item.revision_id=d.current_revision`, [batch.day, capture]);
+      batch = heldOfficialVacancies(batch, cycleId, new Set(rows.map(row => row.key)));
+      if (!batch.checks.length) throw new Error("The sealed capture has no current held vacancies with a supported follow-up route");
     }
     const researched = researchFile
       ? mergeHostedResearch(batch, JSON.parse(await readFile(researchFile, "utf8")), catalogue, new Date()) : undefined;

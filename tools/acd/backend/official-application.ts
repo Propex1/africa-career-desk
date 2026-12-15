@@ -3,6 +3,7 @@ import type { CollectedVacancy } from "../types.ts";
 import { publicationDay } from "../../../src/lib/job-freshness.ts";
 
 export const greenhouseId = "acumen-greenhouse-pilot";
+const standardBankId = "standard-bank-smartrecruiters";
 const recruiteeId = "meridiam-recruitee";
 const workableTenants = new Map([
   ["afreximbank-workable-retained", "afreximbank"],
@@ -15,7 +16,8 @@ const jazzHrHosts = new Map([
 ]);
 
 type Outcome = "verified" | "unknown" | "conflicting" | "failed";
-export type ApplicationProof = { outcome: Outcome; reason: string; at: string; applyUrl?: string; country?: string; deadline?: string };
+export type ApplicationProof = { outcome: Outcome; reason: string; at: string; applyUrl?: string; country?: string; deadline?: string;
+  description?: string; location?: string; availability?: "closed" | "expired" };
 export type WorkableFormReader = (url: string, title: string) => Promise<"form" | "missing" | "identity-mismatch">;
 type VerifyOptions = { request?: typeof fetch; readWorkableForm?: WorkableFormReader };
 
@@ -49,6 +51,103 @@ function registered(vacancy: CollectedVacancy): boolean {
 
 async function readOfficial(request: typeof fetch, url: string, accept: string) {
   return request(url, { redirect: "error", headers: { accept }, signal: AbortSignal.timeout(8000) });
+}
+
+type SmartRecruitersDetail = {
+  id?: string; name?: string; active?: boolean; visibility?: string; uuid?: string; jobId?: string; jobAdId?: string;
+  refNumber?: string; postingUrl?: string; applyUrl?: string; unpublishOn?: string;
+  location?: { city?: string; region?: string; country?: string };
+  jobAd?: { sections?: { jobDescription?: { text?: string }; qualifications?: { text?: string } } };
+};
+type SmartRecruitersForm = {
+  publicationExternalId?: string; publicationUuid?: string; jobAdUuid?: string; internal?: boolean;
+  company?: { companyIdentifier?: string };
+  job?: { uuid?: string; refNumber?: string; title?: string; generalApplication?: boolean };
+  features?: { fileUpload?: boolean; disableOnTheWebApplyFormSection?: boolean };
+  fileUpload?: { acceptedFilesExtensions?: string };
+};
+
+async function verifySmartRecruiters(vacancy: CollectedVacancy, request: typeof fetch): Promise<ApplicationProof> {
+  const tenant = "StandardBankGroup";
+  const id = vacancy.requisitionId;
+  if (!id || !/^\d{10,22}$/.test(id)) return proof("unknown", "No exact SmartRecruiters requisition was retained");
+  const api = `https://api.smartrecruiters.com/v1/companies/${tenant}/postings/${id}`;
+  const site = "https://jobs.smartrecruiters.com";
+  const path = new RegExp(`^/${tenant}/${id}-[a-z0-9-]+$`, "i");
+  const urlFor = (value: string | undefined) => {
+    if (!value || !URL.canParse(value)) return undefined;
+    const url = new URL(value);
+    if (url.origin === site && !url.username && !url.password && !url.hash && path.test(url.pathname)) return url;
+  };
+  if (vacancy.sourceUrl !== api && !urlFor(vacancy.sourceUrl) || vacancy.applyUrl && !urlFor(vacancy.applyUrl)) {
+    return proof("conflicting", "SmartRecruiters source or Apply does not belong to the exact registered posting");
+  }
+  try {
+    const response = await readOfficial(request, api, "application/json");
+    if (!response.ok) return proof("failed", `Exact SmartRecruiters posting returned HTTP ${response.status}`);
+    const detail = await response.json() as SmartRecruitersDetail;
+    if (detail.id !== id || monitorText(detail.name) !== monitorText(vacancy.title)) {
+      return proof("conflicting", "The exact SmartRecruiters requisition or title changed");
+    }
+    if (detail.active === false) {
+      return { ...proof("unknown", "The exact requisition is no longer open"), availability: "closed" };
+    }
+    if (detail.active !== true || detail.visibility !== "PUBLIC") return proof("unknown", "The exact requisition is not a public opening");
+    const close = detail.unpublishOn;
+    const deadline = close && publicationDay(close.slice(0, 10)) !== null ? close.slice(0, 10) : undefined;
+    if (close && (!deadline || !Number.isFinite(Date.parse(close)))) return proof("unknown", "Invalid official closing time");
+    if (close && Date.parse(close) <= Date.now()) {
+      return { ...proof("unknown", "The exact requisition has passed its closing time"), availability: "expired" };
+    }
+    const posting = urlFor(detail.postingUrl), apply = urlFor(detail.applyUrl);
+    if (!posting || posting.search || !apply || apply.pathname !== posting.pathname || apply.search !== "?oga=true"
+      || (vacancy.sourceUrl !== api && vacancy.sourceUrl !== posting.href) || (vacancy.applyUrl && vacancy.applyUrl !== apply.href)
+      || (vacancy.deadline && vacancy.deadline !== deadline)) {
+      return proof("conflicting", "The public SmartRecruiters posting, Apply route or deadline changed");
+    }
+    const sections = detail.jobAd?.sections;
+    const duties = monitorText(sections?.jobDescription?.text);
+    if (!duties || !detail.location?.country || !/^[a-z]{2}$/i.test(detail.location.country)) {
+      return proof("unknown", "The official SmartRecruiters detail lacks duties or location");
+    }
+    const country = new Intl.DisplayNames("en", { type: "region" }).of(detail.location.country.toUpperCase());
+    const location = [detail.location.city, detail.location.region, country].filter(Boolean).join(", ");
+    if (!country || !location || !detail.uuid || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(detail.uuid)
+      || !detail.jobId || !detail.jobAdId || !detail.refNumber) {
+      return proof("unknown", "The official SmartRecruiters detail lacks corroborating identity fields");
+    }
+    const redirect = await request(apply.href, { redirect: "manual", headers: { accept: "text/html" }, signal: AbortSignal.timeout(8000) });
+    const next = redirect.headers.get("location");
+    await redirect.body?.cancel();
+    if (![301, 302, 303, 307, 308].includes(redirect.status) || !next || !URL.canParse(next, apply)) {
+      return proof("unknown", "No role-specific SmartRecruiters candidate form redirect was returned");
+    }
+    const form = new URL(next, apply);
+    if (form.origin !== site || form.username || form.password || form.hash
+      || form.pathname !== `/oneclick-ui/company/${tenant}/publication/${detail.uuid}`) {
+      return proof("conflicting", "The SmartRecruiters form redirect did not match the employer and posting");
+    }
+    const page = await readOfficial(request, form.href, "text/html");
+    if (!page.ok) return proof("failed", `Exact SmartRecruiters application returned HTTP ${page.status}`);
+    const contexts = [...(await page.text()).matchAll(/<script\b[^>]*>\s*window\.__OC_CONTEXT__\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/g)];
+    if (contexts.length !== 1) return proof("unknown", "No unique public SmartRecruiters application configuration was returned");
+    const context = JSON.parse(contexts[0][1]) as SmartRecruitersForm;
+    if (context.publicationExternalId !== id || context.publicationUuid !== detail.uuid || context.jobAdUuid !== detail.jobAdId
+      || context.company?.companyIdentifier !== tenant || context.job?.uuid !== detail.jobId
+      || context.job?.refNumber !== detail.refNumber || monitorText(context.job?.title) !== monitorText(vacancy.title)) {
+      return proof("conflicting", "The public SmartRecruiters form configuration did not match the exact vacancy");
+    }
+    if (context.internal !== false || context.job?.generalApplication !== false ||
+      context.features?.disableOnTheWebApplyFormSection !== false || context.features?.fileUpload !== true
+      || !context.fileUpload?.acceptedFilesExtensions?.split(",").includes(".pdf")) {
+      return proof("unknown", "The exact SmartRecruiters page did not confirm an enabled public application with CV upload");
+    }
+    const requirements = monitorText(sections?.qualifications?.text);
+    return { ...proof("verified", "Exact public SmartRecruiters posting and vacancy-bound application configuration matched", apply.href),
+      country, location, deadline, description: [`Responsibilities: ${duties}`, requirements && `Qualifications: ${requirements}`].filter(Boolean).join("\n\n") };
+  } catch {
+    return proof("failed", "Exact SmartRecruiters detail or application configuration was inaccessible or malformed");
+  }
 }
 
 /** Agent B's exact Acumen requisition and public form schema check, including the monitor's text representation. */
@@ -278,14 +377,15 @@ async function verifyRecruitee(vacancy: CollectedVacancy, request: typeof fetch)
 }
 
 export function supportsOfficialApplication(sourceId: string): boolean {
-  return sourceId === greenhouseId || sourceId === recruiteeId || jazzHrHosts.has(sourceId) || workableTenants.has(sourceId);
+  return sourceId === standardBankId || sourceId === greenhouseId || sourceId === recruiteeId || jazzHrHosts.has(sourceId) || workableTenants.has(sourceId);
 }
 
 export async function verifyOfficialApplication(vacancy: CollectedVacancy, options: VerifyOptions = {}): Promise<ApplicationProof> {
+  const request = options.request ?? fetch;
+  if (vacancy.sourceId === standardBankId && registered(vacancy)) return verifySmartRecruiters(vacancy, request);
   if (!registered(vacancy) || !vacancy.description?.trim() || vacancy.descriptionTruncated) {
     return proof("unknown", "A registered source and a full retained description are required for verification");
   }
-  const request = options.request ?? fetch;
   if (vacancy.sourceId === greenhouseId) return verifyGreenhousePosting(vacancy, request);
   if (vacancy.sourceId === recruiteeId) return verifyRecruitee(vacancy, request);
   const jazzHost = jazzHrHosts.get(vacancy.sourceId);

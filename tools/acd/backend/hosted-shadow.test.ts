@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { sources } from "../registry.ts";
 import type { CollectedVacancy } from "../types.ts";
 import { verifyOfficialApplication } from "./official-application.ts";
-import { monitoredShadowBatch, verifyGreenhousePosting, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
+import { heldOfficialVacancies, monitoredShadowBatch, verifyGreenhousePosting, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 
 const vacancy: CollectedVacancy = {
   sourceId: "acumen-greenhouse-pilot", employerId: "employer-083-acumen", sourceKey: "12345", requisitionId: "12345",
@@ -25,6 +25,56 @@ test("verification fetches only the exact registered detail and requires matchin
   assert.equal((await verifyGreenhousePosting(vacancy, requestFor({ questions: [] }))).outcome, "unknown");
   const rejectNetwork = (async () => { assert.fail("An unregistered URL must not be fetched"); }) as typeof fetch;
   assert.equal((await verifyGreenhousePosting({ ...vacancy, applyUrl: "https://localhost/" }, rejectNetwork)).outcome, "conflicting");
+});
+
+test("a held SmartRecruiters listing gains current duties only from its exact official posting and application configuration", async () => {
+  const source = sources.find(row => row.id === "standard-bank-smartrecruiters")!;
+  const id = "744000123456789";
+  const publication = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const posting = `https://jobs.smartrecruiters.com/StandardBankGroup/${id}-investment-associate`;
+  const apply = posting + "?oga=true";
+  const form = `https://jobs.smartrecruiters.com/oneclick-ui/company/StandardBankGroup/publication/${publication}`;
+  const at = new Date();
+  const checkedAt = at.toISOString();
+  const duty = "Structure and execute real estate finance transactions for institutional counterparties.";
+  const exact = { ...vacancy, sourceId: source.id, employerId: source.employerId,
+    sourceKey: "retained-vacancy", requisitionId: id, title: "Investment Associate",
+    description: undefined, applyUrl: undefined, location: "Cape Town, South Africa", sourceUrl: source.url + "/" + id };
+  const raw = JSON.stringify({ schemaVersion: 1, startedAt: checkedAt, completedAt: checkedAt,
+    sources: [{ sourceId: source.id, employerId: source.employerId, sourceUrl: source.url, checkedAt, status: "complete", count: 1 }],
+    candidates: [{ job: { ...exact, id: exact.sourceKey, detailUrl: exact.sourceUrl, lastSeen: checkedAt,
+      sightings: { [source.id]: { lastSeen: checkedAt, consecutiveAbsences: 0 } } } }],
+  });
+  const detail = { id, name: exact.title, active: true, visibility: "PUBLIC", uuid: publication, jobId: "job-identity",
+    jobAdId: "ad-identity", refNumber: "REQ-1", postingUrl: posting, applyUrl: apply,
+    location: { city: "Cape Town", country: "za" }, jobAd: { sections: { jobDescription: { text: `<p>${duty}</p>` } } } };
+  const config = { publicationExternalId: id, publicationUuid: publication, jobAdUuid: detail.jobAdId, internal: false,
+    company: { companyIdentifier: "StandardBankGroup" },
+    job: { uuid: detail.jobId, refNumber: detail.refNumber, title: exact.title, generalApplication: false },
+    features: { fileUpload: true, disableOnTheWebApplyFormSection: false }, fileUpload: { acceptedFilesExtensions: ".pdf,.docx" } };
+  const requestFor = (context: object = config, postingDetail: object = detail) => (async (url, options) => {
+    if (url === exact.sourceUrl) return Response.json(postingDetail);
+    if (url === apply) {
+      assert.equal(options?.redirect, "manual");
+      return new Response(null, { status: 302, headers: { location: form } });
+    }
+    assert.equal(url, form);
+    return new Response(`<script>window.__OC_CONTEXT__ = ${JSON.stringify(context)}</script>`);
+  }) as typeof fetch;
+  const batch = monitoredShadowBatch(raw, [], at, { broad: true, verifyApply: true });
+  const targeted = heldOfficialVacancies(batch, "a".repeat(64), new Set([`${source.id}/${exact.sourceKey}`]));
+  assert.notEqual(targeted.checks[0].vacancies[0].captureKey, batch.checks[0].vacancies[0].captureKey);
+  const verified = await verifyMonitoredShadowBatch(targeted, [], { request: requestFor() });
+  const item = verified.batch.checks[0];
+  assert.match(item.vacancies[0].vacancy.description ?? "", new RegExp(duty));
+  assert.equal(item.sourceReviews?.[0].verifiedApplyUrl, apply);
+  assert.equal(item.sourceReviews?.[0].verifiedCountry, "South Africa");
+  assert.equal(batch.checks[0].vacancies[0].vacancy.description, undefined);
+  assert.equal((await verifyOfficialApplication(exact, { request: requestFor({ ...config, publicationExternalId: "other" }) })).outcome, "conflicting");
+  assert.equal((await verifyOfficialApplication(exact, { request: requestFor(config, { ...detail, active: false }) })).availability, "closed");
+  const rejectNetwork = (async () => { assert.fail("Unregistered tenant must not be called"); }) as typeof fetch;
+  assert.equal((await verifyOfficialApplication({ ...exact, sourceUrl: "https://api.smartrecruiters.com/v1/companies/other/postings/" + id },
+    { request: rejectNetwork })).outcome, "conflicting");
 });
 
 test("fresh monitor intake preserves a failed source and keeps observed links unverified", () => {

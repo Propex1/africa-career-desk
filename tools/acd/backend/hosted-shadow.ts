@@ -31,6 +31,8 @@ const batchLimit = 3;
 const registry = { employers, sources };
 
 type CatalogueRecord = Pick<Opportunity, "id" | "applyUrl" | "sourceUrl">;
+const financeWork = /\b(?:investment|capital markets|financ(?:e|ing|ial)|credit|treasury|portfolio|equity|origination|funds?)\b/i;
+const otherFunctions = /\b(?:marketing|payroll|financial crime|software|devsecops|teller|facilities|insurance sales)\b/i;
 const observedText = (item: CollectedVacancy) => [item.title, item.location, item.description].filter(Boolean).join("\n\n");
 const contentHash = (item: CollectedVacancy) => createHash("sha256").update(observedText(item)).digest("hex");
 
@@ -88,7 +90,7 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     return vacancies.map(({ vacancy }) => {
       const key = `${sourceId}/${vacancy.sourceKey}`;
       const priority = known.has(vacancy.sourceKey) ? 3 : options.priorMappedCases?.has(key) ? 0
-        : /\b(?:investment|capital markets|financ(?:e|ing)|credit|treasury|portfolio|equity|origination|funds?)\b/i.test(vacancy.title) ? 1 : 2;
+        : financeWork.test(vacancy.title) && !otherFunctions.test(vacancy.title) ? 1 : 2;
       return { key, sourceId, priority };
     });
   }).sort((a, b) => a.priority - b.priority || a.key.localeCompare(b.key));
@@ -125,15 +127,17 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
       reasons.add(result.reason);
       const verified = result.outcome === "verified" && result.applyUrl;
       const vacancy = verified
-        ? { ...item.vacancy, applyUrl: result.applyUrl, deadline: result.deadline ?? item.vacancy.deadline }
+        ? { ...item.vacancy, applyUrl: result.applyUrl, deadline: result.deadline ?? item.vacancy.deadline,
+          ...(result.description && { description: result.description, descriptionTruncated: false }),
+          ...(result.location && { location: result.location }) }
         : item.vacancy;
       const country = verified && result.country
         ? CANDIDATE_COUNTRIES.find(country => candidateCountryMatchKey(country) === candidateCountryMatchKey(result.country!)) : undefined;
       // Keep verified geography with the source receipt so existing classification evidence stays attributable.
       vacancies.push({ ...item, vacancy });
-      if (verified) reviews.push({
+      if (verified || result.availability) reviews.push({
         sourceVacancyKey: vacancy.sourceKey, contentHash: contentHash(vacancy), sourceUrl: vacancy.sourceUrl, checkedAt: result.at,
-        identity: "confirmed", availability: "active", verifiedApplyUrl: verified,
+        identity: "confirmed", availability: result.availability ?? "active", verifiedApplyUrl: verified || null,
         ...(country && vacancy.location && { verifiedCountry: country,
           africa: { basis: "african-location", citation: { ref: "locationDisplay", quote: vacancy.location } } }),
       });
@@ -146,6 +150,25 @@ export async function verifyMonitoredShadowBatch(batch: ReturnType<typeof monito
     summaries.push({ sourceId: check.sourceId, collection: check.result.outcome, sampled: vacancies.length, outcomes, reasons: [...reasons] });
   }
   return { batch: { ...batch, checks }, summaries };
+}
+
+/** Recheck high-signal vacancies from a sealed capture without recollecting employer inventories. */
+export function heldOfficialVacancies(batch: ReturnType<typeof monitoredShadowBatch>, cycleId: string, retained: ReadonlySet<string>) {
+  const targets = batch.checks.filter(check => supportsOfficialApplication(check.sourceId)).flatMap(check =>
+    check.vacancies.filter(({ vacancy }) => financeWork.test(vacancy.title) && !otherFunctions.test(vacancy.title)
+      && retained.has(`${check.sourceId}/${vacancy.sourceKey}`))
+      .map(({ vacancy }) => ({ key: `${check.sourceId}/${vacancy.sourceKey}`,
+        priority: /\b(?:investment banking|structured trade|portfolio manager|investment manager|investment director)\b/i.test(vacancy.title) ? 0 : 1 })));
+  targets.sort((a, b) => a.priority - b.priority || a.key.localeCompare(b.key));
+  const selected = new Set(targets.slice(0, 32).map(item => item.key));
+  return { ...batch, checks: batch.checks.flatMap(check => {
+    const vacancies = check.vacancies.filter(({ vacancy }) => selected.has(`${check.sourceId}/${vacancy.sourceKey}`))
+      .map(item => ({ ...item, captureKey: jsonHash([item.captureKey, cycleId]) }));
+    if (!vacancies.length) return [];
+    return [{ ...check, vacancies, result: { ...check.result, outcome: "partial" as const,
+      issues: [...check.result.issues, "Targeted follow-up of previously held official vacancies."],
+      observations: check.result.observations.filter(row => selected.has(`${check.sourceId}/${row.sourceVacancyKey}`)) } }];
+  }) };
 }
 
 export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {
