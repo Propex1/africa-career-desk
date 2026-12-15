@@ -7,8 +7,9 @@ import { monitoringResult } from "../monitoring-result.ts";
 import { employers, sources } from "../registry.ts";
 import type { CollectedVacancy, Source } from "../types.ts";
 import { dailyShadowReport, recordDailyShadowMorningCheck, runDailyShadow, type ResearchRunReceipt, type SourceCheck } from "./daily-shadow.ts";
-import { loadShadowEditorialPolicy } from "./daily-shadow-policy.ts";
-import { greenhouseId, supportsOfficialApplication, verifyGreenhousePosting, verifyOfficialApplication } from "./official-application.ts";
+import { loadShadowEditorialPolicy, type ShadowSourceReview } from "./daily-shadow-policy.ts";
+import { dbsaSourceId, greenhouseId, readDbsaPosting, supportsOfficialApplication,
+  verifyGreenhousePosting, verifyOfficialApplication } from "./official-application.ts";
 import type { ApplicationProof, WorkableFormReader } from "./official-application.ts";
 import { jsonHash } from "./revisions.ts";
 import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "./candidate-locations.ts";
@@ -169,6 +170,38 @@ export function heldOfficialVacancies(batch: ReturnType<typeof monitoredShadowBa
       issues: [...check.result.issues, "Targeted follow-up of previously held official vacancies."],
       observations: check.result.observations.filter(row => selected.has(`${check.sourceId}/${row.sourceVacancyKey}`)) } }];
   }) };
+}
+
+/** Import named official details found during research without claiming an entire inventory check. */
+export async function followUpOfficialVacancies(urls: string[], catalogue: CatalogueRecord[], request: typeof fetch = fetch) {
+  if (!urls.length || urls.length > 15 || new Set(urls).size !== urls.length) {
+    throw new Error("Supply between one and 15 distinct official vacancy links");
+  }
+  const source = sources.find(entry => entry.id === dbsaSourceId)!;
+  const vacancies: CollectedVacancy[] = [];
+  const reviews: ShadowSourceReview[] = [];
+  const outcomes: Partial<Record<ApplicationProof["outcome"], number>> = {};
+  const reasons = new Set<string>();
+  for (const sourceUrl of urls) {
+    const { reference, title, proof } = await readDbsaPosting(sourceUrl, undefined, request);
+    outcomes[proof.outcome] = (outcomes[proof.outcome] ?? 0) + 1;
+    reasons.add(proof.reason);
+    if (proof.outcome !== "verified" || !reference || !title || !proof.applyUrl || !proof.location || !proof.country) continue;
+    const vacancy: CollectedVacancy = { sourceKey: jsonHash([source.employerId, `req:${reference}`]),
+      employerId: source.employerId, sourceId: source.id, title, requisitionId: reference, location: proof.location,
+      description: proof.description, deadline: proof.deadline, sourceUrl, applyUrl: proof.applyUrl, sourceType: "Official ATS",
+      evidence: `DBSA exact posting ${reference}: ${title}`, discoveredAt: proof.at };
+    vacancies.push(vacancy);
+    reviews.push({ sourceVacancyKey: vacancy.sourceKey, contentHash: contentHash(vacancy), sourceUrl,
+      checkedAt: proof.at, identity: "confirmed", availability: "active", verifiedApplyUrl: proof.applyUrl,
+      verifiedCountry: proof.country, africa: { basis: "african-location", citation: { ref: "locationDisplay", quote: proof.location } } });
+  }
+  const checkedAt = new Date().toISOString();
+  const runId = `official-detail-${jsonHash([checkedAt, urls])}`;
+  const result = monitoringResult(runId, source, checkedAt, { result: "partially_successful", vacancies,
+    failureReason: "Named official vacancy checks only. The full employer inventory was not rechecked." }, catalogue);
+  return { batch: { day: dayInZurich.format(new Date(checkedAt)), cycleId: jsonHash(runId),
+    checks: [{ ...handoff(source, checkedAt, runId, vacancies, result), sourceReviews: reviews }] }, outcomes, reasons: [...reasons] };
 }
 
 export async function collectHostedGreenhouse(catalogue: CatalogueRecord[]) {

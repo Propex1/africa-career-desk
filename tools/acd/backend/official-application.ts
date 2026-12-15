@@ -4,6 +4,8 @@ import { publicationDay } from "../../../src/lib/job-freshness.ts";
 
 export const greenhouseId = "acumen-greenhouse-pilot";
 const standardBankId = "standard-bank-smartrecruiters";
+export const dbsaSourceId = "dbsa-erecruit";
+const dbsaPosting = /^https:\/\/dbsa\.erecruit\.co\/candidateapp\/Jobs\/View\/(DBS\d{6}-\d+)$/;
 const recruiteeId = "meridiam-recruitee";
 const workableTenants = new Map([
   ["afreximbank-workable-retained", "afreximbank"],
@@ -51,6 +53,54 @@ function registered(vacancy: CollectedVacancy): boolean {
 
 async function readOfficial(request: typeof fetch, url: string, accept: string) {
   return request(url, { redirect: "error", headers: { accept }, signal: AbortSignal.timeout(8000) });
+}
+
+/** Read the exact DBSA vacancy and its public Apply entry without submitting the portal form. */
+export async function readDbsaPosting(url: string, expectedTitle?: string, request: typeof fetch = fetch, now = new Date()) {
+  const reference = dbsaPosting.exec(url)?.[1];
+  if (!reference) return { proof: proof("conflicting", "DBSA posting does not match its registered tenant and exact requisition") };
+  try {
+    const response = await readOfficial(request, url, "text/html");
+    if (!response.ok) return { proof: proof("failed", `Exact DBSA posting returned HTTP ${response.status}`) };
+    const markup = visibleMarkup(await response.text());
+    const fields = new Map<string, string>();
+    for (const [, label, value] of markup.matchAll(/<td\b[^>]*class=["']label["'][^>]*>([\s\S]*?)<\/td>\s*<td\b[^>]*class=["']value["'][^>]*>([\s\S]*?)<\/td>/gi)) {
+      const key = monitorText(label);
+      if (fields.has(key)) return { proof: proof("conflicting", "DBSA posting repeats a structured vacancy field") };
+      fields.set(key, value);
+    }
+    const field = (name: string) => monitorText(fields.get(name));
+    const title = field("Job Title");
+    if (!title || field("Reference Number") !== reference || (expectedTitle && monitorText(expectedTitle) !== title)) {
+      return { proof: proof("conflicting", "DBSA posting did not corroborate the exact reference and title") };
+    }
+    const deadline = field("Closing Date").replaceAll("/", "-");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(deadline) || publicationDay(deadline) === null) {
+      return { proof: proof("unknown", "The exact DBSA listing has no valid closing date") };
+    }
+    const localDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Johannesburg", year: "numeric",
+      month: "2-digit", day: "2-digit" }).format(now);
+    if (deadline < localDay) return { proof: { ...proof("unknown", "DBSA’s published closing date has passed"), availability: "expired" as const } };
+    const form = [...markup.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].filter(([, attributes, body]) => {
+      const action = /\baction=["']([^"']+)["']/i.exec(attributes)?.[1];
+      const submit = [...body.matchAll(/<input\b[^>]*>/gi)].some(([input]) =>
+        /\bname=["'][\w$]+\$btnConfirmDetails["']/i.test(input) && /\btype=["']submit["']/i.test(input)
+        && /\bvalue=["']Apply["']/i.test(input) && !/\sdisabled\b/i.test(input));
+      return Boolean(action && URL.canParse(action, url) && new URL(action, url).href === url
+        && /\bmethod=["']post["']/i.test(attributes) && submit);
+    });
+    const country = field("Location - Country");
+    const location = [...new Set([field("Location - Town / City"), field("Location - Province"), country].filter(Boolean))].join(", ");
+    const description = (fields.get("Job Description") ?? "") + "\n\n" + (fields.get("Key Responsibilities") ?? "")
+      + "\n\nQualifications:\n" + (fields.get("Expertise & Technical Competencies") ?? "");
+    if (form.length !== 1 || !country || monitorText(fields.get("Job Description")).length < 80) {
+      return { proof: proof("unknown", "DBSA did not expose the role-bound Apply control, country and substantive duties") };
+    }
+    return { reference, title, proof: { ...proof("verified", "Exact DBSA reference, open deadline and public role-bound Apply form matched", url),
+      country, location, deadline, description } };
+  } catch {
+    return { proof: proof("failed", "Exact DBSA posting was inaccessible or malformed") };
+  }
 }
 
 type SmartRecruitersDetail = {
@@ -377,11 +427,16 @@ async function verifyRecruitee(vacancy: CollectedVacancy, request: typeof fetch)
 }
 
 export function supportsOfficialApplication(sourceId: string): boolean {
-  return sourceId === standardBankId || sourceId === greenhouseId || sourceId === recruiteeId || jazzHrHosts.has(sourceId) || workableTenants.has(sourceId);
+  return sourceId === dbsaSourceId || sourceId === standardBankId || sourceId === greenhouseId
+    || sourceId === recruiteeId || jazzHrHosts.has(sourceId) || workableTenants.has(sourceId);
 }
 
 export async function verifyOfficialApplication(vacancy: CollectedVacancy, options: VerifyOptions = {}): Promise<ApplicationProof> {
   const request = options.request ?? fetch;
+  if (vacancy.sourceId === dbsaSourceId && registered(vacancy)) {
+    if (vacancy.applyUrl && vacancy.applyUrl !== vacancy.sourceUrl) return proof("conflicting", "DBSA Apply does not match its official posting");
+    return (await readDbsaPosting(vacancy.sourceUrl, vacancy.title, request)).proof;
+  }
   if (vacancy.sourceId === standardBankId && registered(vacancy)) return verifySmartRecruiters(vacancy, request);
   if (!registered(vacancy) || !vacancy.description?.trim() || vacancy.descriptionTruncated) {
     return proof("unknown", "A registered source and a full retained description are required for verification");

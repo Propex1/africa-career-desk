@@ -9,7 +9,7 @@ on:
       phase:
         type: choice
         description: Run one bounded shadow phase
-        options: [preflight, artifact-preflight, publisher-preflight, verified-cycle, combined-intake, evening, morning, editorial-preflight, editorial-evaluation, catalogue-release-plan, publish-preview]
+        options: [preflight, artifact-preflight, publisher-preflight, verified-cycle, combined-intake, official-detail-followup, evening, morning, editorial-preflight, editorial-evaluation, catalogue-release-plan, publish-preview]
         required: true
       day:
         type: string
@@ -181,9 +181,10 @@ jobs:
           ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL }}
         run: node --import tsx tools/acd/backend/preview-catalogue-release-cli.ts plan-cycle "$RUNNER_TEMP/acd-private-handoff/plan-selection.json"
       - name: Verify and persist the isolated phase
-        if: contains(fromJSON('["verified-cycle", "evening", "morning"]'), env.ACD_OPS_PHASE)
+        if: contains(fromJSON('["verified-cycle", "official-detail-followup", "evening", "morning"]'), env.ACD_OPS_PHASE)
         env:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
+          OFFICIAL_TARGETS: ${{ inputs.prepare_vacancy_url }}
         run: |
           set -euo pipefail
           test -n "$ACD_OPS_DIRECT_DATABASE_URL"
@@ -192,6 +193,7 @@ jobs:
               export ACD_LOCAL_PLAYWRIGHT="$RUNNER_TEMP/acd-playwright/node_modules/playwright"
               export ACD_VERIFY_CHROMIUM="$(command -v google-chrome)"
               node --import tsx tools/acd/backend/hosted-shadow-cli.ts monitor "$RUNNER_TEMP/acd-fresh-monitor-report.json" --verify-apply --early-relevance ;;
+            official-detail-followup) node --import tsx tools/acd/backend/hosted-shadow-cli.ts official-detail-followup "$OFFICIAL_TARGETS" ;;
             evening) node --import tsx tools/acd/backend/hosted-shadow-cli.ts evening "$ACD_OPS_DAY" ;;
             morning)
               npm install --prefix "$RUNNER_TEMP/acd-playwright" --ignore-scripts --no-audit --no-fund playwright@1.58.2
@@ -234,6 +236,7 @@ jobs:
           ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST: ${{ secrets.ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST }}
           ACD_OPS_PLAN_TARGET: ${{ inputs.prepare_vacancy_url }}
           ACD_PREVIEW_CATALOGUE_RELEASE_SOURCE_COMMIT: ${{ inputs.publication_source_commit }}
+          ACD_EDITORIAL_APPROVAL_DIGEST: ${{ inputs.approval_digest }}
           ACD_PREVIEW_PUBLICATION_APPROVAL_DIGEST: ${{ steps.request.outputs.publication_digest || inputs.publication_digest }}
         run: |
           case "$ACD_OPS_PHASE" in

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sources } from "../registry.ts";
 import type { CollectedVacancy } from "../types.ts";
-import { verifyOfficialApplication } from "./official-application.ts";
-import { heldOfficialVacancies, monitoredShadowBatch, verifyGreenhousePosting, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
+import { readDbsaPosting, verifyOfficialApplication } from "./official-application.ts";
+import { followUpOfficialVacancies, heldOfficialVacancies, monitoredShadowBatch, verifyGreenhousePosting,
+  verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 
 const vacancy: CollectedVacancy = {
   sourceId: "acumen-greenhouse-pilot", employerId: "employer-083-acumen", sourceKey: "12345", requisitionId: "12345",
@@ -25,6 +26,31 @@ test("verification fetches only the exact registered detail and requires matchin
   assert.equal((await verifyGreenhousePosting(vacancy, requestFor({ questions: [] }))).outcome, "unknown");
   const rejectNetwork = (async () => { assert.fail("An unregistered URL must not be fetched"); }) as typeof fetch;
   assert.equal((await verifyGreenhousePosting({ ...vacancy, applyUrl: "https://localhost/" }, rejectNetwork)).outcome, "conflicting");
+});
+
+test("DBSA official follow-up binds the exact public Apply control and rejects expired roles with a visible form", async () => {
+  const url = "https://dbsa.erecruit.co/candidateapp/Jobs/View/DBS260910-1";
+  const row = (key: string, value: string) => `<tr><td class="label">${key}</td><td class="value">${value}</td></tr>`;
+  const content = (date: string, action = "./DBS260910-1") =>
+    `<form method="post" action="${action}"><table>${row("Job Title", "Project Finance Officer")}${row("Reference Number", "DBS260910-1")}
+      ${row("Closing Date", date)}${row("Location - Town / City", "Midrand")}${row("Location - Country", "South Africa")}
+      ${row("Job Description", "Screen infrastructure investments and prepare financial models for the investment committee and lenders.")}
+      ${row("Key Responsibilities", "<p>Lead financial due diligence and negotiate project financing facilities.</p>")}</table>
+      <input name="form1$ncRequisition$btnConfirmDetails" value="Apply" type="submit" /></form>`;
+  const requestFor = (body: string) => (async (target, options) => {
+    assert.equal(target, url);
+    assert.equal(options?.redirect, "error");
+    assert.equal(options?.method, undefined);
+    return new Response(body);
+  }) as typeof fetch;
+  const verified = await followUpOfficialVacancies([url], [], requestFor(content("2099/12/22")));
+  assert.equal(verified.outcomes.verified, 1);
+  const check = verified.batch.checks[0];
+  assert.equal(check.vacancies[0].vacancy.requisitionId, "DBS260910-1");
+  assert.equal(check.sourceReviews[0].verifiedApplyUrl, url);
+  assert.equal(check.result.outcome, "partial");
+  assert.equal((await readDbsaPosting(url, undefined, requestFor(content("2020/12/22")))).proof.availability, "expired");
+  assert.equal((await readDbsaPosting(url, undefined, requestFor(content("2099/12/22", "./DBS260910-2")))).proof.outcome, "unknown");
 });
 
 test("a held SmartRecruiters listing gains current duties only from its exact official posting and application configuration", async () => {

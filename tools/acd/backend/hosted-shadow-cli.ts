@@ -4,7 +4,7 @@ import { simulateAutonomousPublication } from "./autonomous-publication-simulati
 import { mergeHostedResearch, researchDiscoveryPlan } from "./hosted-research-handoff.ts";
 import { dailyShadowReport, isShadowCycle, type HostedShadowResumeInput } from "./daily-shadow.ts";
 import { applyHostedEvidenceRepairs, readHostedEvidenceObservations } from "./hosted-editorial-evidence.ts";
-import { collectHostedGreenhouse, heldOfficialVacancies, monitoredShadowBatch,
+import { collectHostedGreenhouse, followUpOfficialVacancies, heldOfficialVacancies, monitoredShadowBatch,
   recheckHostedVacancies, runHostedShadow, verifyMonitoredShadowBatch } from "./hosted-shadow.ts";
 import { localPool } from "./local.ts";
 import { openWorkableFormBrowser } from "./workable-form-browser.ts";
@@ -36,7 +36,7 @@ async function main() {
     previewVerification && flag === "--verify-apply");
   const local = command === "local-monitor";
   if (unknownFlags || (recoveringHolds && (command !== "monitor" || !broad || !verify || !!researchFile))
-    || (earlyRelevance && !verify) || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan"].includes(command)
+    || (earlyRelevance && !verify) || (researchFile && (!broad || !verify || previewVerification)) || (broad && !verify && !previewVerification) || !["preflight", "collect", "monitor", "local-monitor", "verify-monitor", "evening", "morning", "editorial-evidence", "simulate-publication", "research-plan", "official-detail-followup"].includes(command)
     || (["preflight", "collect"].includes(command) ? Boolean(subject) : !subject)) {
     throw new Error("Usage: hosted-shadow-cli.ts preflight | collect | verify-monitor FILE [--broad] | {monitor|local-monitor} FILE [--verify-apply [--early-relevance] [--broad]] | evening DAY | morning DAY | editorial-evidence PRIVATE_FILE | simulate-publication FRESH_MANIFEST | research-plan IMMUTABLE_TASK");
   }
@@ -93,6 +93,18 @@ async function main() {
     const { rows: catalogue } = await storage.query<{ id: string; sourceUrl: string; applyUrl: string }>(`
       SELECT opportunity_id AS id,coalesce(payload->>'sourceUrl','') AS "sourceUrl",
         coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
+    if (command === "official-detail-followup") {
+      const followup = await followUpOfficialVacancies(subject.split("\n").map(url => url.trim()).filter(Boolean), catalogue);
+      const { batch, outcomes, reasons } = followup;
+      if (!outcomes.verified) {
+        console.log(JSON.stringify({ outcomes, reasons, recorded: 0 }));
+        return;
+      }
+      const { state, report } = await runHostedShadow(storage, batch, new Date(), { earlyRelevance: true });
+      console.log(JSON.stringify({ day: batch.day, cycleId: batch.cycleId, state, observed: report.observed,
+        routing: report.routing, blockers: report.blockers, outcomes, reasons, inference: report.inference }));
+      return;
+    }
     const raw = command === "collect" ? undefined : await readFile(subject, "utf8");
     let batch = raw === undefined ? await collectHostedGreenhouse(catalogue)
       : monitoredShadowBatch(raw, catalogue, new Date(), { verifyApply: verify, broad });

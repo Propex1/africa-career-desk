@@ -40,6 +40,8 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline", sel
   if (!evaluationCohorts.includes(cohort)) throw new Error("Unknown editorial evaluation cohort");
   const fresh = cohort === "fresh";
   const operations = cohort === "operations";
+  const completedApproval = operations ? selection?.completedApproval : undefined;
+  if (completedApproval && !matches(sha256, completedApproval)) throw new Error("Invalid completed operational approval");
   if (operations && (!/^\d{4}-\d{2}-\d{2}$/.test(selection?.day ?? "") ||
       !matches(sha256, selection.cycleId) || !Array.isArray(selection.sourceUrls) ||
       selection.sourceUrls.length < 1 || selection.sourceUrls.length > config.maxCases ||
@@ -79,18 +81,38 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline", sel
       AND ($4::boolean OR NOT EXISTS (SELECT 1 FROM acd.daily_shadow_items old
         WHERE (old.day<i.day OR (old.day=i.day AND old.cycle_id<>i.cycle_id))
           AND (old.case_id=i.case_id OR old.identity_keys && i.identity_keys)))
-      AND NOT EXISTS (SELECT 1 FROM acd.editorial_proposals p WHERE p.case_id=i.case_id
-        AND (NOT $4::boolean OR (p.source_revision=s.source_revision AND p.evidence_revision=s.evidence_revision)))
+      AND ($6::boolean OR NOT EXISTS (SELECT 1 FROM acd.editorial_proposals p WHERE p.case_id=i.case_id
+        AND (NOT $4::boolean OR (p.source_revision=s.source_revision AND p.evidence_revision=s.evidence_revision))))
     )) ORDER BY
       CASE WHEN $2::boolean THEN row_number() OVER (
         PARTITION BY r.payload#>>'{provenance,employerId}' ORDER BY i.case_id
-      ) END, i.case_id LIMIT 15`, [day, fresh || operations, cycle.cycle_id, operations, selection?.sourceUrls ?? []]);
+      ) END, i.case_id LIMIT 15`, [day, fresh || operations, cycle.cycle_id, operations, selection?.sourceUrls ?? [], Boolean(completedApproval)]);
   if ((fresh || operations) && rows.length === 0) return null;
   if ((operations && rows.length !== selection.sourceUrls.length) || (!fresh && !operations && rows.length !== 15) ||
       rows.some(row => row.state !== "complete" || row.input_hash !== rows[0].input_hash ||
       !row.capture_matches || row.case_id !== row.packet?.opportunityId ||
       (cohort === "baseline" && row.previous_revision !== row.observed_revision))) {
     throw new Error("Expected every current editorial packet to bind to the sealed observation");
+  }
+  if (completedApproval) {
+    // Only the restricted publisher uses this path. The provider runner still
+    // cannot read approval rows and continues to exclude current proposals.
+    const { rows: approved } = await storage.query(`SELECT a.*
+      FROM acd.preview_editorial_evaluation_scope a JOIN acd.editorial_proposals p
+        ON p.case_id=a.case_id AND p.actor_id='acd-preview-editorial-evaluation'
+        AND p.request_key='inference/1:'||a.inference_key
+        AND p.source_revision=a.source_revision AND p.evidence_revision=a.evidence_revision
+      WHERE a.approval_digest=$1 AND a.observation_day=$2 AND a.cycle_id=$3 AND a.input_hash=$4`,
+    [completedApproval, day, cycle.cycle_id, rows[0].input_hash]);
+    if (approved.length !== rows.length) throw new Error("The completed evaluation does not cover the exact release request");
+    for (const row of rows) {
+      const binding = approved.find(item => item.case_id === row.case_id);
+      if (!binding || binding.revision_id !== row.current_revision || binding.record_revision !== row.record_revision
+        || binding.source_revision !== row.packet.sourceRevision || binding.evidence_revision !== row.packet.evidenceRevision) {
+        throw new Error("The completed operational evaluation is no longer current");
+      }
+      row.set_revision = binding.proposal_set_revision;
+    }
   }
   const cases = rows.map(row => {
     const receipt = row.source_review;

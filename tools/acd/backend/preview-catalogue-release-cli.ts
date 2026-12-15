@@ -2,6 +2,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { planPreviewCatalogueRelease, releasePreviewCatalogue, selectPreviewReleaseVacancy,
   type PreviewReleaseRequest } from "./preview-catalogue-release.ts";
+import { autonomousReviewDecoder } from "../editorial-reference/classification-calibration-review.ts";
+import { buildHostedEditorialPlan, readHostedEditorialBatch } from "../editorial-reference/hosted-evaluation-plan.mjs";
+import type { SimulationManifest } from "./autonomous-publication-simulation.ts";
 
 async function main() {
   const [mode, privateDraftPath, ...extra] = process.argv.slice(2);
@@ -12,6 +15,7 @@ async function main() {
   const config = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_DATABASE_URL;
   const request = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_REQUEST;
   const target = process.env.ACD_OPS_PLAN_TARGET;
+  const completedApproval = process.env.ACD_EDITORIAL_APPROVAL_DIGEST;
   const sourceCommit = process.env.ACD_PREVIEW_CATALOGUE_RELEASE_SOURCE_COMMIT;
   const requestedCycle = ["plan", "apply"].includes(mode) && Boolean(target || sourceCommit);
   if (!config || (!request && !requestedCycle && (mode === "plan" || mode === "apply"))) {
@@ -51,9 +55,20 @@ async function main() {
     if (requestedCycle) {
       const day = process.env.ACD_OPS_DAY, cycleId = process.env.ACD_OPS_OBSERVATION_CYCLE;
       if (!day || !cycleId || !target || !sourceCommit) throw new Error("Supply the exact cycle, vacancy and planned source revision");
-      const selection = await selectPreviewReleaseVacancy(pool, day, cycleId, target);
       const { rows: [parent] } = await pool.query<{ snapshot_id: string }>("SELECT snapshot_id FROM acd.reconciled_selection");
-      input = { ...selection, expectedParent: parent?.snapshot_id, sourceCommit };
+      if (completedApproval) {
+        const sourceUrls = target.split("\n").map(url => url.trim()).filter(Boolean);
+        const batch = await readHostedEditorialBatch(pool, "operations", { day, cycleId, sourceUrls, completedApproval });
+        if (!batch) throw new Error("No current completed editorial evaluation found");
+        const { manifest } = buildHostedEditorialPlan(batch, autonomousReviewDecoder, "operations");
+        if (manifest.approvalDigest !== completedApproval) throw new Error("The completed editorial evaluation has a different digest");
+        const evaluation: SimulationManifest = { ...manifest, approvalDigest: completedApproval };
+        input = { day, cycleId, caseIds: evaluation.cases.map(item => item.id),
+          expectedParent: parent?.snapshot_id, sourceCommit, evaluation };
+      } else {
+        const selection = await selectPreviewReleaseVacancy(pool, day, cycleId, target);
+        input = { ...selection, expectedParent: parent?.snapshot_id, sourceCommit };
+      }
     } else {
       input = JSON.parse(request!) as PreviewReleaseRequest;
     }
