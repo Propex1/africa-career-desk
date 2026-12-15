@@ -25,9 +25,11 @@ async function main() {
       console.log(JSON.stringify({ geographyRevisions: await bindRegressionGeography(storage), inferenceRequests: 0 }));
       return;
     }
-    const profile = reportCohort === "fresh" ? autonomousReviewDecoder
+    const profile = ["fresh", "operations"].includes(reportCohort) ? autonomousReviewDecoder
       : reportCohort === "regression" ? liveAuditReviewDecoder : undefined;
-    const batch = await readHostedEditorialBatch(storage, reportCohort);
+    const selection = reportCohort === "operations" ? { day: process.env.ACD_OPS_DAY, cycleId: process.env.ACD_OPS_OBSERVATION_CYCLE,
+      sourceUrls: (process.env.ACD_OPS_PLAN_TARGET || "").split("\n").map(url => url.trim()).filter(Boolean) } : undefined;
+    const batch = await readHostedEditorialBatch(storage, reportCohort, selection);
     if (!batch) {
       console.log(JSON.stringify({ cohort: reportCohort, status: "awaiting-verified-fresh-observations", inferenceRequests: 0 }));
       if (command !== "preflight") process.exitCode = 1;

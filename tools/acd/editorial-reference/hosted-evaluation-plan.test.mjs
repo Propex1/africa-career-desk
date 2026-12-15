@@ -396,6 +396,10 @@ test("fresh manifests are separate and only compile later sealed observations", 
   assert.equal(fresh.manifest.cohort, "fresh");
   assert.equal(fresh.cases.length, 5);
   assert.equal(fresh.config.maxAttemptsPerCase, 1);
+  const operational = buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "operations");
+  assert.equal(operational.manifest.cohort, "operations");
+  assert.notEqual(operational.manifest.approvalDigest, fresh.manifest.approvalDigest);
+  assert.equal(operational.config.maxAttemptsPerCase, 1);
   assert.throws(() => buildHostedEditorialPlan(batch, liveAuditReviewDecoder, "regression"), /sealed operational export/);
 });
 

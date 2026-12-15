@@ -33,7 +33,7 @@ on:
       editorial_cohort:
         type: choice
         description: Editorial cohort for a model preflight or approved evaluation
-        options: [regression, fresh]
+        options: [regression, fresh, operations]
         default: regression
       publication_digest:
         type: string
@@ -211,6 +211,7 @@ jobs:
           ACD_OPS_DIRECT_DATABASE_URL: ${{ secrets.ACD_OPS_DIRECT_DATABASE_URL }}
           ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
           ACD_MODEL_EVAL_GATEWAY_KEY: ${{ secrets.ACD_MODEL_EVAL_GATEWAY_KEY }}
+          ACD_OPS_PLAN_TARGET: ${{ inputs.prepare_vacancy_url }}
         run: |
           node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs preflight
           if [[ "$ACD_OPS_PHASE" == editorial-bind-regression ]]; then
@@ -223,6 +224,7 @@ jobs:
           ACD_MODEL_EVAL_OPENAI_KEY: ${{ secrets.ACD_MODEL_EVAL_OPENAI_KEY }}
           ACD_EDITORIAL_APPROVAL_DIGEST: ${{ steps.request.outputs.digest || inputs.approval_digest }}
           ACD_EDITORIAL_MAX_NANO_USD: ${{ steps.request.outputs.nano_usd || inputs.max_spend_nano_usd }}
+          ACD_OPS_PLAN_TARGET: ${{ inputs.prepare_vacancy_url }}
         run: node --import tsx tools/acd/editorial-reference/hosted-editorial-cli.mjs execute
 
       - name: Prepare or activate the exact protected catalogue release

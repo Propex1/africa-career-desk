@@ -17,7 +17,7 @@ const config = Object.freeze(validateConfig({
 const sha256 = /^[a-f0-9]{64}$/;
 const sourceRevision = /^classification-v1:[a-f0-9]{64}$/;
 const baselineDay = "2026-12-13";
-export const evaluationCohorts = ["baseline", "regression", "fresh"];
+export const evaluationCohorts = ["baseline", "regression", "fresh", "operations"];
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const inputFields = ["opportunityId", "sourceRevision", "evidenceRevision", "evidence", "title",
   "company", "sourceUrl", "boardSection", "investmentLegalReview", "excerpts", "producerActorId"];
@@ -36,10 +36,18 @@ function officialHttps(value) {
   } catch { return false; }
 }
 
-export async function readHostedEditorialBatch(storage, cohort = "baseline") {
+export async function readHostedEditorialBatch(storage, cohort = "baseline", selection) {
   if (!evaluationCohorts.includes(cohort)) throw new Error("Unknown editorial evaluation cohort");
   const fresh = cohort === "fresh";
-  const cycle = fresh ? (await storage.query(`SELECT day::text AS day,cycle_id FROM acd.daily_shadow_runs
+  const operations = cohort === "operations";
+  if (operations && (!/^\d{4}-\d{2}-\d{2}$/.test(selection?.day ?? "") ||
+      !matches(sha256, selection.cycleId) || !Array.isArray(selection.sourceUrls) ||
+      selection.sourceUrls.length < 1 || selection.sourceUrls.length > config.maxCases ||
+      new Set(selection.sourceUrls).size !== selection.sourceUrls.length || !selection.sourceUrls.every(officialHttps))) {
+    throw new Error("Supply the exact operational cycle and official vacancies");
+  }
+  const cycle = operations ? { day: selection.day, cycle_id: selection.cycleId }
+    : fresh ? (await storage.query(`SELECT day::text AS day,cycle_id FROM acd.daily_shadow_runs
     WHERE state='complete' AND day>$1 ORDER BY day DESC,created_at DESC,cycle_id DESC LIMIT 1`, [baselineDay])).rows[0]
     : { day: baselineDay, cycle_id: "legacy" };
   if (!cycle) return null;
@@ -54,7 +62,12 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline") {
     FROM acd.daily_shadow_items i JOIN acd.daily_shadow_runs x ON x.day=i.day AND x.cycle_id=i.cycle_id
     JOIN acd.editorial_discoveries d ON d.id=i.discovery_id JOIN acd.editorial_state s ON s.id=i.case_id
     JOIN acd.editorial_discovery_revisions r ON r.id=d.current_revision
-    WHERE i.day=$1 AND i.cycle_id=$3 AND (NOT $2::boolean OR (
+    WHERE i.day=$1 AND i.cycle_id=$3 AND ($4::boolean=false OR (
+      i.outcome='review' AND NOT s.legal_required AND NOT s.conflicting AND s.decision_id IS NULL
+      AND i.revision_id=r.id AND r.payload->>'boardSection'='Jobs'
+      AND s.input->>'sourceUrl'=ANY($5::text[])
+      AND (i.source_review->>'checkedAt')::timestamptz BETWEEN now()-interval '24 hours' AND now()
+    )) AND (NOT $2::boolean OR (
       i.outcome<>'blocked' AND cardinality(i.identity_keys)>0
       AND i.source_review->>'identity'='confirmed' AND i.source_review->>'availability'='active'
       AND i.source_review->>'contentHash' ~ '^[a-f0-9]{64}$'
@@ -63,16 +76,18 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline") {
       AND (r.payload->>'deadlineDate' IS NULL OR (r.payload->>'deadlineDate')::date >=
         (now() AT TIME ZONE 'Europe/Zurich')::date)
       AND jsonb_array_length(s.input#>'{evidence,responsibilities}')>0
-      AND NOT EXISTS (SELECT 1 FROM acd.daily_shadow_items old
+      AND ($4::boolean OR NOT EXISTS (SELECT 1 FROM acd.daily_shadow_items old
         WHERE (old.day<i.day OR (old.day=i.day AND old.cycle_id<>i.cycle_id))
-          AND (old.case_id=i.case_id OR old.identity_keys && i.identity_keys))
-      AND NOT EXISTS (SELECT 1 FROM acd.editorial_proposals p WHERE p.case_id=i.case_id)
+          AND (old.case_id=i.case_id OR old.identity_keys && i.identity_keys)))
+      AND NOT EXISTS (SELECT 1 FROM acd.editorial_proposals p WHERE p.case_id=i.case_id
+        AND (NOT $4::boolean OR (p.source_revision=s.source_revision AND p.evidence_revision=s.evidence_revision)))
     )) ORDER BY
       CASE WHEN $2::boolean THEN row_number() OVER (
         PARTITION BY r.payload#>>'{provenance,employerId}' ORDER BY i.case_id
-      ) END, i.case_id LIMIT 15`, [day, fresh, cycle.cycle_id]);
-  if (fresh && rows.length === 0) return null;
-  if ((!fresh && rows.length !== 15) || rows.some(row => row.state !== "complete" || row.input_hash !== rows[0].input_hash ||
+      ) END, i.case_id LIMIT 15`, [day, fresh || operations, cycle.cycle_id, operations, selection?.sourceUrls ?? []]);
+  if ((fresh || operations) && rows.length === 0) return null;
+  if ((operations && rows.length !== selection.sourceUrls.length) || (!fresh && !operations && rows.length !== 15) ||
+      rows.some(row => row.state !== "complete" || row.input_hash !== rows[0].input_hash ||
       !row.capture_matches || row.case_id !== row.packet?.opportunityId ||
       (cohort === "baseline" && row.previous_revision !== row.observed_revision))) {
     throw new Error("Expected every current editorial packet to bind to the sealed observation");
@@ -94,7 +109,7 @@ export async function readHostedEditorialBatch(storage, cohort = "baseline") {
 
 /** Compile the fixed sealed-run export offline. No database, provider or filesystem access. */
 export function buildHostedEditorialPlan(batch, profile = calibrationReviewDecoder, cohort = "baseline") {
-  const fresh = cohort === "fresh";
+  const fresh = cohort === "fresh" || cohort === "operations";
   if (!evaluationCohorts.includes(cohort) || !exactFields(batch, ["day", "inputHash", "cases"]) ||
       !(fresh ? /^\d{4}-\d{2}-\d{2}$/.test(batch.day) && batch.day > baselineDay : batch.day === baselineDay) ||
       !matches(sha256, batch.inputHash) || !Array.isArray(batch.cases) ||

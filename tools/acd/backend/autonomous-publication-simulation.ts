@@ -49,12 +49,12 @@ const caseId = /^discovery:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 export function simulationScope(manifest: SimulationManifest) {
   const { approvalDigest, ...record } = manifest;
-  if (manifest.cohort !== "fresh" || publicationDay(manifest.day) === null || manifest.day <= "2026-12-13" ||
+  if (!["fresh", "operations"].includes(manifest.cohort) || publicationDay(manifest.day) === null || manifest.day <= "2026-12-13" ||
       !hash.test(manifest.inputHash) || !hash.test(approvalDigest) || digest(record) !== approvalDigest ||
       !Array.isArray(manifest.cases) || !manifest.cases.length || manifest.cases.length > 15 ||
       new Set(manifest.cases.map(item => item.id)).size !== manifest.cases.length ||
       manifest.cases.some(item => !caseId.test(item.id) || !hash.test(item.inferenceKey) || item.availability !== "active")) {
-    throw new Error("Supply the sealed, approval-bound fresh evaluation manifest");
+    throw new Error("Supply a sealed, approval-bound editorial evaluation manifest");
   }
   return record;
 }
@@ -87,7 +87,7 @@ export async function simulateAutonomousPublication(storage: Pick<Pool, "query">
       AND p.evidence_revision=s.evidence_revision AND p.actor_id='acd-preview-editorial-evaluation'
       AND p.request_key='inference/1:'||binding."inferenceKey"
     ORDER BY binding.id`, [day, inputHash, JSON.stringify(cases)]);
-  if (rows.length !== cases.length) throw new Error("Fresh manifest no longer matches the sealed discovery batch");
+  if (rows.length !== cases.length) throw new Error("The manifest no longer matches the sealed discovery batch");
   const bindingById = new Map(cases.map(item => [item.id, item]));
   const morning = await readCurrentMorningProofs(storage, day, cases.map(item => item.id), rows[0].cycle_id);
   const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Zurich", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
