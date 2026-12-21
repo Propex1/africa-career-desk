@@ -1,3 +1,4 @@
+import { APPROVED_CONTENT_2026_12_21 } from "@/data/approved-content-2026-12-21";
 import { APPROVED_CONTENT_2026_12_20, REVIEWED_ORDER_2026_12_20 } from "@/data/approved-content-2026-12-20";
 import { APPROVED_CONTENT_2026_12_18, REVIEWED_ORDER_2026_12_18 } from "@/data/approved-content-2026-12-18";
 import { APPROVED_CONTENT_2026_12_15, REVIEWED_ORDER_2026_12_15 } from "@/data/approved-content-2026-12-15";
@@ -4266,6 +4267,7 @@ const EXISTING_OPPORTUNITIES: Opportunity[] = [
 ];
 
 const OPPORTUNITY_RECORDS: Opportunity[] = [
+ ...APPROVED_CONTENT_2026_12_21,
  ...APPROVED_CONTENT_2026_12_20,
  ...APPROVED_CONTENT_2026_12_18,
  ...APPROVED_CONTENT_2026_12_15,
@@ -4912,7 +4914,8 @@ const SEPTEMBER_27_REFRESH_IDS = new Set([
   "ACD-0051",
 ]);
 // Unified, deterministic curation replaces permanent research-batch pinning.
-export const JOBS = REVIEWED_ORDER_2026_12_20.flatMap(slug => CHRONOLOGICAL_JOBS.filter(job => job.slug === slug));
+export const JOBS = [...APPROVED_CONTENT_2026_12_21.map(job => job.slug), ...REVIEWED_ORDER_2026_12_20]
+  .flatMap(slug => CHRONOLOGICAL_JOBS.filter(job => job.slug === slug));
 const OCTOBER_17_PROGRAMME_IDS = [...APPROVED_CONTENT_2026_12_11.filter(o => o.boardSection === "Programmes").map(o => o.id),...APPROVED_CONTENT_2026_12_09.filter(o => o.boardSection === "Programmes").map(o => o.id),...APPROVED_CONTENT_2026_10_28.filter(o => o.boardSection === "Programmes").map(o => o.id),...new Set([...APPROVED_CONTENT_2026_10_25.filter((o) => o.boardSection === "Programmes").map((o) => o.id),...PROGRAMME_PRIORITY_2026_10_22, ...APPROVED_CONTENT_2026_10_17.filter((o) => o.boardSection === "Programmes").map((o) => o.id)])];
 const ALL_PROGRAMMES = sortByFirstPublication(OPPORTUNITIES.filter((o) => o.boardSection === "Programmes" && o.publicationStatus === "live"));
 export const PROGRAMMES = [
