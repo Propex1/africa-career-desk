@@ -10,7 +10,7 @@ import type { NewsletterPromptContext } from "./newsletter-prompt";
 type EventProps = Record<string, unknown>;
 
 const enabled =
-  typeof window !== "undefined" && !!process.env.NEXT_PUBLIC_POSTHOG_KEY;
+  typeof window !== "undefined" && process.env.NEXT_PUBLIC_ACD_CATALOGUE_ONLY !== "1" && !!process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
 function capture(event: string, properties?: EventProps) {
   if (!enabled) return;

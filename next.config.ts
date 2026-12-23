@@ -3,7 +3,17 @@ import type { NextConfig } from "next";
 import { OPEN_APPLICATIONS_SECTION, OTHER_OPPORTUNITIES_PATH, PROGRAMMES_SECTION } from "./src/lib/provider-paths";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
 
+import { hostedCatalogue } from "./src/lib/catalogue-deployment";
+
+const catalogueOnly = hostedCatalogue(process.env);
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_ACD_CATALOGUE_ONLY: catalogueOnly ? "1" : "0" },
+  async headers() {
+    return catalogueOnly || (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_GIT_COMMIT_REF === "acd2/owner-review") ? [{ source: "/:path*", headers: [
+      { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+      { key: "Referrer-Policy", value: catalogueOnly ? "no-referrer" : "same-origin" },
+    ] }] : [];
+  },
   allowedDevOrigins: ["127.0.0.1"],
   trailingSlash: true,
   async redirects() {

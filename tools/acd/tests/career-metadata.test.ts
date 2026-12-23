@@ -215,6 +215,8 @@ test("current board proposals cover eligible Jobs without changing canonical pub
   const jobs = (publicModules().jobs as Opportunity[]).filter(job => visibleOnBoard(job, today));
   const projected = withCareerPreviewProposals(jobs);
   const exceptions = new Set([
+    "DRAFT-85cadd45028c", // AQAC commercial expansion, no capital mandate
+    "DRAFT-b569cba321c1", // DBSA programme operations and delivery governance
     "DRAFT-c5e4cf423769", // Payments product management
     "DRAFT-ab70fe1b5687", // Accelerator business readiness
     "DRAFT-8ef3f54f7385", // Natural-capital stakeholder engagement

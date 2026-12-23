@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { classifiedPreviewEnabled, jobForDiscovery, jobsForDiscovery } from "@/lib/preview-job-visibility";
+import { classifiedPreviewEnabled, resolvePreviewJob, jobForDiscovery, jobsForDiscovery } from "@/lib/preview-job-visibility";
 import Link from "next/link";
 import { connection } from "next/server";
 import { cache } from "react";
@@ -34,7 +34,7 @@ const selectedJobs = cache(async () => {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const job = classifiedPreviewEnabled() ? (await selectedJobs()).find(item => item.slug === slug) : jobForDiscovery(slug);
+  const job = classifiedPreviewEnabled() ? resolvePreviewJob(await selectedJobs(), slug) : jobForDiscovery(slug);
   if (!job) return { title: "Role not found | Africa Career Desk", robots: NO_INDEX_ROBOTS };
   if (classifiedPreviewEnabled() && job.id.startsWith("discovery:")) {
     return { title: `${job.title} at ${job.company} | Africa Career Desk`, robots: NO_INDEX_ROBOTS };
@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function JobDetailPage({ params }: Props) {
   const { slug } = await params;
   const jobs = await selectedJobs();
-  const job = classifiedPreviewEnabled() ? jobs.find(item => item.slug === slug) : jobForDiscovery(slug);
+  const job = classifiedPreviewEnabled() ? resolvePreviewJob(jobs, slug) : jobForDiscovery(slug);
   if (!job) notFound();
   const categoryPages = getEnabledJobCategoriesForJob(job);
   const countryPages = getEnabledJobCountriesForJob(job);

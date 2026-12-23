@@ -6,6 +6,7 @@ export default function DemoBanner() {
   return (
     <div className="w-full bg-[#FFF8E1] border-b border-[#F5E08A] px-5 py-[10px] text-center text-[13.5px] font-medium text-[#6B5800]">
       Preview mode: Opportunities are being reviewed before public launch.
+      {process.env.VERCEL_GIT_COMMIT_REF === "acd2/owner-review" && process.env.VERCEL_ENV === "preview" && <a className="ml-3 underline" href="/editorial/">Editorial workspace</a>}
     </div>
   );
 }

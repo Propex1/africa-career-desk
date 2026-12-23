@@ -30,6 +30,7 @@ export default function PreviewOperations({ data }: { data: Operations }) {
         <p className="mb-2 text-sm font-semibold text-acd-green">Protected shadow operations</p>
         <h1 className="font-serif text-4xl">Editorial workspace</h1>
       </div>
+      <Link className="font-semibold text-acd-green underline" href="/research-preview/">Research drafts</Link>
       <Link className="font-semibold text-acd-green underline" href="/editorial/employer-enquiries/">Employer enquiries</Link>
     </header>
     <div className="rounded-xl border border-acd-border bg-white p-5 text-sm">

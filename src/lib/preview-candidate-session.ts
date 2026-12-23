@@ -8,7 +8,7 @@ import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
 import { readSelectedJobs } from "../../tools/acd/backend/storage";
 import { resetGrantCookie, signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
-import { classifiedPreviewEnabled, previewSnapshotJobs } from "./preview-job-visibility";
+import { classifiedPreviewEnabled, integratedSnapshotJobs } from "./preview-job-visibility";
 
 type PreviewConfig = NonNullable<ReturnType<typeof previewPostgresConfig>>;
 
@@ -156,7 +156,7 @@ export async function previewJobsBoard(today: string) {
   const { candidate } = await previewRuntime(config);
   const { snapshotId, jobs } = await readSelectedJobs(candidate);
   if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
-  return previewSnapshotJobs(jobs, today);
+  return integratedSnapshotJobs(jobs, today);
 }
 
 export async function previewCandidateService() {
@@ -173,7 +173,7 @@ export async function previewCandidateService() {
         const candidate = postgresCandidateService(pool, {
           identityKey: preview.config.identityKey,
           resolveIdentity: async () => identity,
-          previewCareerOverlay: classifiedPreviewEnabled() ? previewSnapshotJobs : undefined,
+          previewCareerOverlay: classifiedPreviewEnabled() ? integratedSnapshotJobs : undefined,
         });
         const result = await candidateHttpAction(candidate, method, path, async () => requestObject(body));
         return Response.json(result, { headers: cache });

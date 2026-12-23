@@ -15,8 +15,8 @@ export default async function StartPage({ searchParams }: {
 }) {
   await connection();
   const { mode, token, emailChanged, next } = await searchParams;
-  // Only token-entry documents opened from email may opt in to external navigation.
-  const entryMode = await candidateEntryMode(mode === "verify" || mode === "reset");
+  // Allow direct top-level document links. API requests and mutations keep same-origin checks.
+  const entryMode = await candidateEntryMode(true);
   if (!entryMode) notFound();
   const multiAccountMode = entryMode === "multi-account";
   const flow = mode === "verify" && multiAccountMode ? "verify"

@@ -1,3 +1,4 @@
+import { integrationReviewEnabled } from "@/lib/integration-review";
 import type { Metadata } from "next";
 import "./fonts.css";
 import "./globals.css";
@@ -42,7 +43,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const ownerReview = isOwnerReviewDeployment(process.env);
-  const liveNewsletter = NEWSLETTER_ENABLED && !ownerReview && !localCandidateInterfaceEnabled();
+  const catalogueOnly = process.env.NEXT_PUBLIC_ACD_CATALOGUE_ONLY === "1";
+  const liveNewsletter = !catalogueOnly && !integrationReviewEnabled(process.env) && NEWSLETTER_ENABLED && !ownerReview && !localCandidateInterfaceEnabled();
   const preview = previewRuntimeConfig();
   const ownerEmailPreview = Boolean(preview?.ownerMail || preview?.multiMail);
   const simulatedNewsletter = ownerReview && ownerEmailPreview;
@@ -56,7 +58,17 @@ export default function RootLayout({
         <link rel="preload" href="/fonts/acd/26d4368bf94c0ec4-s.p.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen flex flex-col">
-        <DemoBanner />
+        {catalogueOnly ? (
+          <div className="bg-[#143b3a] px-4 py-2 text-center text-[13px] text-white">
+            <span className="font-semibold">ACD2 preview</span>
+            <span className="mx-2">·</span>Read-only catalogue
+            <a className="ml-4 inline-block underline underline-offset-2" href="/research-preview/">Review research drafts</a>
+            <a className="ml-4 inline-block underline underline-offset-2" target="_blank" rel="noopener noreferrer"
+              href="https://africa-career-desk-git-acd2-owner-review-propex.vercel.app/account/start/">
+              Open separate profile preview ↗
+            </a>
+          </div>
+        ) : <DemoBanner />}
         <ReleaseFeatures value={features}>
           <NewsletterRehearsalProvider enabled={features.candidate && !newsletter && !ownerEmailPreview}>
             <PublicChrome>

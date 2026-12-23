@@ -51,3 +51,31 @@ export function previewSnapshotJobs(jobs: readonly Opportunity[], day = localCal
     }];
   });
 }
+
+// A reviewed ACD1 listing may still lack a complete taxonomy or location.
+// Keep it accessible in the protected board without inventing matching criteria.
+export function integratedSnapshotJobs(jobs: readonly Opportunity[], day: string): Opportunity[] {
+  const classified = new Map(previewSnapshotJobs(jobs,day).map(job => [job.id,job]));
+  const baseline = new Map(withCareerPreviewProposals(JOBS).map(job => [job.id,job]));
+  return jobs.flatMap(job => {
+    const existing = classified.get(job.id);
+    if (existing) return [existing];
+    const original = baseline.get(job.id);
+    if (!original || !visibleOnBoard(original,day) || !visibleOnBoard(job,day) ||
+      job.boardSection !== "Jobs" || job.slug !== original.slug || job.sourceUrl !== original.sourceUrl ||
+      job.applyUrl !== original.applyUrl || job.company !== original.company || job.title !== original.title ||
+      job.roleType !== original.roleType ||
+      JSON.stringify(classificationEvidence(job)) !== JSON.stringify(classificationEvidence(original))) return [];
+    return [withPreviewJobMetadata({...job,careerClassification:original.careerClassification})];
+  });
+}
+
+export function resolvePreviewJob(jobs: readonly Opportunity[], slug: string) {
+  const exact = jobs.find(job => job.slug === slug);
+  if (exact) return exact;
+  const original = JOBS.find(job => job.slug === slug);
+  if (!original?.sourceUrl) return undefined;
+  const candidates = jobs.filter(job => job.id.startsWith("discovery:") && job.sourceUrl === original.sourceUrl &&
+    job.title === original.title && job.company === original.company);
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
