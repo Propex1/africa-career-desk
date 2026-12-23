@@ -45,3 +45,12 @@ Reconcile the current selected preview snapshot separately from the source branc
 The dedicated acd2/catalogue-review branch is intended for Vercel-protected previews only. The original acd2/work-integration-preview remains excluded from automatic builds. Verify project protection before creating a preview. Only the exact repository and preview branch activate the read-only board. Keep production and the separate account preview unchanged. Never copy account secrets or private research files into this deployment.
 
 Review the existing catalogue using the new career filters. The profile link opens the existing account preview in another tab with its own selected catalogue. Bookmarks and preferences are not shared with this read-only board. Check the banner, job count, a known job URL, an employer link, robots policy and account entry separately. No private drafts, mail activation or snapshot selection are part of this deployment.
+
+## Research and editorial handoff
+
+The separate /research-preview/ page shows a dated review of public vacancy facts. It never feeds the candidate board, saved jobs, search index or alerts. Keep Vercel preview protection enabled. An absent or inconsistent payload returns 404.
+
+1. Research runs catalogue-rehearsal against the private stock and matching evidence for the same day. Resolve identity, duplicate, revision and deadline holds upstream. A reachable page alone does not establish an open role.
+2. Editorial checks the employer URL, application path, location uncertainty, taxonomy pair and short English summary for every draft. Keep a private JSON map of exact detail URLs to these summaries.
+3. Run `node --import tsx tools/acd/backend/research-review.ts REHEARSAL SUMMARIES OUTPUT` using private paths outside the checkout. Inspect the projection before deployment. Only public posting facts and counts belong here. Store the small JSON as encrypted ACD_CATALOGUE_REVIEW_BATCH_V1 scoped exclusively to preview on acd2/catalogue-review. Redeploy the preview to refresh. For larger or scheduled batches use a dedicated read-only store.
+4. QA verifies anonymous access is blocked, checks totals, mobile filters and employer links, and compares the board to the unchanged baseline. A draft still requires full editorial copy, renewed availability checks and owner approval. Never treat a review as permission to publish or send alerts.

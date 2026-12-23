@@ -1,0 +1,19 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readBatch } from "../../../src/lib/research-review.ts";
+
+const draft = { company:"Asset manager", title:"Analyst", location:"Africa", summary:"Assess funds",
+  url:"https://example.org/job/1", area:"Private Markets", sub:"Private Equity & Growth", method:"form", deadline:"" };
+const batch = { day:"2026-12-23", existing:1, pending:2, held:1, total:5, drafts:[draft] };
+test("review accounts for all candidates and permits an unknown deadline", () => {
+  assert.deepEqual(readBatch(JSON.stringify(batch)),batch);
+  assert.equal(readBatch(JSON.stringify({...batch,total:6})),null);
+  assert.equal(readBatch(),null);
+});
+test("review rejects conflicting or unsafe evidence", () => {
+  for (const change of [{sub:"Unknown"}, {deadline:"2026-12-22"}, {deadline:"2026-02-30"},
+    {url:"javascript:alert(1)"}, {url:"https://example.org/job?token=test"}, {summary:""}]) {
+    assert.equal(readBatch(JSON.stringify({...batch,drafts:[{...draft,...change}]})),null);
+  }
+  assert.equal(readBatch(JSON.stringify({...batch,total:6,drafts:[draft,{...draft,url:draft.url+"/"}]})),null);
+});

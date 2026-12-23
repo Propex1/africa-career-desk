@@ -62,6 +62,7 @@ export default function RootLayout({
           <div className="bg-[#143b3a] px-4 py-2 text-center text-[13px] text-white">
             <span className="font-semibold">ACD2 preview</span>
             <span className="mx-2">·</span>Read-only catalogue
+            <a className="ml-4 inline-block underline underline-offset-2" href="/research-preview/">Review research drafts</a>
             <a className="ml-4 inline-block underline underline-offset-2" target="_blank" rel="noopener noreferrer"
               href="https://africa-career-desk-git-acd2-owner-review-propex.vercel.app/account/start/">
               Open separate profile preview ↗
