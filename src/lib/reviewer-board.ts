@@ -67,7 +67,16 @@ export function reviewerBoard(base: Opportunity[], raw:string, day:string) {
   const additions: Opportunity[]=[];
   for (const d of batch.drafts) {
     const id=identity(d,d.location);
-    if ((d.deadline && d.deadline<day) || known.has(key(d.url)) || known.has(id)) continue;
+    if ((d.deadline && d.deadline < day) || known.has(id)) continue;
+    if (known.has(key(d.url))) {
+      // A shared careers page can advertise distinct roles. Require an explicit
+      // reviewer match to the sole existing listing and an email application.
+      if (!d.sharedListingWith || d.method !== "instructions") continue;
+      const matches = base.filter(j => key(j.sourceUrl) === key(d.url) || key(j.applyUrl) === key(d.url));
+      if (matches.length !== 1 || matches[0].id !== d.sharedListingWith ||
+          matches[0].company !== d.company || key(matches[0].sourceUrl) !== key(d.url) ||
+          identity(matches[0], "") === identity(d, "")) continue;
+    }
     const job=project(d,batch.day);
     if (!job) continue;
     known.add(key(d.url)); known.add(id);

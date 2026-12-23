@@ -1,6 +1,8 @@
 import { CAREER_AREAS } from "../data/career-taxonomy.ts";
 
 export type Draft = {
+  // Explicitly reconciled existing role on a multi-vacancy employer page.
+  sharedListingWith?: string;
   company: string; title: string; location: string; summary: string; url: string;
   area: string; sub: string; deadline: string; method: "form" | "instructions" | "entry";
 };

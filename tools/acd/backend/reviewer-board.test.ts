@@ -31,3 +31,16 @@ test("reject invalid, incomplete, expired and future review entries", () => {
   }
   for (const date of ["2026-12-22", "2026-12-24"]) assert.deepEqual(reviewerBoard([], raw(), date), []);
 });
+
+test("a shared employer page needs an explicit match to a different existing role", () => {
+  const [sample] = reviewerBoard([], raw(), day);
+  const base = [{ ...sample, id: "existing", slug: "existing" }];
+  const second = { ...draft, method: "instructions", title: "Director", sharedListingWith: "existing" };
+  const project = (changes: object) =>
+    reviewerBoard(base, JSON.stringify({ ...JSON.parse(raw()), drafts: [{ ...second, ...changes }] }), day);
+  assert.equal(project({}).length, 2);
+  for (const changes of [{ sharedListingWith: "other" }, { company: "Other" }, { method: "entry" },
+    { title: " ANALYST ", location: "Elsewhere" }]) {
+    assert.deepEqual(project(changes), base);
+  }
+});
