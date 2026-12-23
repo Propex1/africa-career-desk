@@ -8,6 +8,7 @@ import { isPreviewCandidateRequest, previewCandidateAuth } from "../../tools/acd
 import { previewPostgresConfig } from "../../tools/acd/backend/preview-postgres-config";
 import { readSelectedJobs } from "../../tools/acd/backend/storage";
 import { resetGrantCookie, signupProofCookie } from "../../tools/acd/backend/preview-multi-account";
+import { reviewerBoard } from "./reviewer-board";
 import { classifiedPreviewEnabled, integratedSnapshotJobs } from "./preview-job-visibility";
 
 type PreviewConfig = NonNullable<ReturnType<typeof previewPostgresConfig>>;
@@ -156,7 +157,15 @@ export async function previewJobsBoard(today: string) {
   const { candidate } = await previewRuntime(config);
   const { snapshotId, jobs } = await readSelectedJobs(candidate);
   if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
-  return integratedSnapshotJobs(jobs, today);
+  const base = integratedSnapshotJobs(jobs, today);
+  if (!classifiedPreviewEnabled()) return base;
+  // Never pass this session-specific list to the matching or alert services.
+  const review = await previewReviewerRequest("GET", async (subject, pool) => {
+    const { rows } = await pool.query("SELECT acd.preview_research_batch($1) AS batch", [subject]);
+    const reviewDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date());
+    return reviewerBoard(base, JSON.stringify(rows[0]?.batch), reviewDay);
+  }, true).catch(() => null);
+  return review?.state === "reviewer" ? review.data : base;
 }
 
 export async function previewCandidateService() {

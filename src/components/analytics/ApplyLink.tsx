@@ -24,7 +24,7 @@ export default function ApplyLink({
       target="_blank"
       rel="noopener noreferrer"
       className={className}
-      onClick={() => trackApplyClicked(job)}
+      onClick={() => { if (!job.id.startsWith("review:")) trackApplyClicked(job); }}
     >
       {children}
     </a>

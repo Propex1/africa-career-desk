@@ -354,7 +354,9 @@ export default function JobsBoard({
   initialToday,
 }: JobsBoardProps) {
   const bookmarks = useBoardBookmarks();
-  const [allSelected, setAllSelected] = useState(false);
+  const reviewCount = jobs.filter(j => j.id.startsWith("review:")).length;
+  const [draftsOnly, setDraftsOnly] = useState(false);
+  const [allSelected, setAllSelected] = useState(reviewCount > 0);
   const forYouTab = useRef<HTMLButtonElement>(null);
   const allJobsTab = useRef<HTMLButtonElement>(null);
   const personalViews = bookmarks.access === "candidate";
@@ -370,8 +372,8 @@ export default function JobsBoard({
   const restoredScrollRef = useRef(false);
 
   const activeJobs = useMemo(
-    () => jobs.filter((job) => visibleOnBoard(job, today)),
-    [jobs, today]
+    () => jobs.filter((job) => visibleOnBoard(job, today) && (!draftsOnly || job.id.startsWith("review:"))),
+    [jobs, today, draftsOnly]
   );
 
   useEffect(() => {
@@ -387,6 +389,7 @@ export default function JobsBoard({
       setFilters(parsed.filters);
       setSort(parsed.sort);
       const params = new URLSearchParams(window.location.search);
+      if (reviewCount && params.get("view") === "drafts") setDraftsOnly(true);
       if (params.getAll("career").includes("unclassified") && !parsed.filters.career?.length) setAllSelected(true);
       setAddedDays([7,14].includes(Number(params.get("added"))) ? Number(params.get("added")) : 0);
       setLimit(Math.min(jobs.length || 25, Math.max(25, Number(params.get("shown")) || 25)));
@@ -394,11 +397,12 @@ export default function JobsBoard({
       setUrlStateReady(true);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [careerPreview, countries, experienceBuckets, languages, regions, roleTypes, jobs.length]);
+  }, [careerPreview, countries, experienceBuckets, languages, regions, roleTypes, jobs.length, reviewCount]);
 
   useEffect(() => {
     if (!urlStateReady) return;
     const params = serializeJobBoardState({ search, filters, sort });
+    if (draftsOnly) params.set("view", "drafts");
     if (addedDays) params.set("added", String(addedDays));
     if (limit > 25) params.set("shown", String(limit));
     const queryString = params.toString();
@@ -407,7 +411,7 @@ export default function JobsBoard({
     if (nextUrl !== currentUrl) {
       window.history.replaceState(window.history.state, "", nextUrl);
     }
-  }, [filters, search, sort, addedDays, limit, urlStateReady]);
+  }, [filters, search, sort, addedDays, limit, urlStateReady, draftsOnly]);
 
   const toggle = useCallback(
     (key: JobBoardFilterKey, value: string) => {
@@ -542,13 +546,14 @@ export default function JobsBoard({
     clearFilter(key);
   };
 
-  const bookmarkFor = (job: Opportunity) => bookmarks.access ? {
+  const bookmarkFor = (job: Opportunity) => bookmarks.access && !job.id.startsWith("review:") ? {
     saved: bookmarks.states?.[job.id]?.saved ?? false,
     disabled: (personalViews && !bookmarks.states) || bookmarks.waiting !== null || Boolean(bookmarks.states?.[job.id]?.archived),
     toggle: () => { void bookmarks.toggle(job); },
   } : undefined;
 
   function selectView(all: boolean) {
+    if (!all) setDraftsOnly(false);
     setAllSelected(all);
     (all ? allJobsTab : forYouTab).current?.focus();
   }
@@ -561,6 +566,16 @@ export default function JobsBoard({
         <p className="jobs-description">Private equity, investment banking, infrastructure, development finance, corporate strategy &amp; more.</p>
       </div>
 
+      {reviewCount > 0 && !showingMatches && <aside className="my-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
+        <span><strong>Reviewer preview</strong> · {reviewCount} unpublished drafts · Excluded from alerts</span>
+        <div className="flex items-center gap-4">
+          <button type="button" aria-pressed={draftsOnly} className="cursor-pointer font-semibold underline underline-offset-4"
+            onClick={() => { clearAll(); setDraftsOnly(!draftsOnly); }}>
+            {draftsOnly ? "Show full board" : "Show drafts only"}
+          </button>
+          <Link href="/research-preview/" className="underline underline-offset-4">Research review</Link>
+        </div>
+      </aside>}
       {personalViews && <div className="jobs-view-tabs" role="tablist" aria-label="Jobs views" onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
@@ -572,7 +587,7 @@ export default function JobsBoard({
         </button>
         <button type="button" role="tab" ref={allJobsTab} id="jobs-all-tab" aria-controls="jobs-all"
           aria-selected={!showingMatches} tabIndex={showingMatches ? -1 : 0} onClick={() => selectView(true)}>
-          All Jobs <span>{activeJobs.length}</span>
+          {draftsOnly ? "Research drafts" : "All Jobs"} <span>{activeJobs.length}</span>
         </button>
       </div>}
 
@@ -661,7 +676,9 @@ export default function JobsBoard({
           <p role="status" aria-live="polite" aria-atomic="true" className="m-0 text-[16px] font-semibold text-acd-navy flex items-center gap-[9px]">
             {anyFilter
               ? `${filtered.length} matching ${filtered.length === 1 ? "role" : "roles"}`
-              : `${activeJobs.length} live roles`}
+              : reviewCount && !showingMatches
+                ? `${activeJobs.length} ${draftsOnly ? "unpublished drafts" : "roles including drafts"}`
+                : `${activeJobs.length} live roles`}
             <span className="w-[7px] h-[7px] rounded-full bg-acd-green inline-block" />
           </p>
           {anyFilter && (

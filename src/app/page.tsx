@@ -60,7 +60,7 @@ export default async function JobsPage() {
         jobs={baseline ? reviewBaseline(jobs, today) : jobs}
         careerPreview={careerPreview || baseline}
         regions={JOB_REGIONS}
-        countries={JOB_COUNTRIES}
+        countries={careerPreview ? [...new Set([...JOB_COUNTRIES, ...jobs.flatMap(j => j.country ? [j.country] : [])])].sort() : JOB_COUNTRIES}
         roleTypes={JOB_ROLE_TYPES}
         experienceBuckets={JOB_EXPERIENCE_BUCKETS}
         languages={JOB_LANGUAGES}

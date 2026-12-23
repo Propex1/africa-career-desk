@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const job = classifiedPreviewEnabled() ? resolvePreviewJob(await selectedJobs(), slug) : jobForDiscovery(slug);
   if (!job) return { title: "Role not found | Africa Career Desk", robots: NO_INDEX_ROBOTS };
-  if (classifiedPreviewEnabled() && job.id.startsWith("discovery:")) {
+  if (classifiedPreviewEnabled() && (job.id.startsWith("discovery:") || job.id.startsWith("review:"))) {
     return { title: `${job.title} at ${job.company} | Africa Career Desk`, robots: NO_INDEX_ROBOTS };
   }
   return jobPageMetadata(job);
@@ -47,9 +47,10 @@ export default async function JobDetailPage({ params }: Props) {
   const jobs = await selectedJobs();
   const job = classifiedPreviewEnabled() ? resolvePreviewJob(jobs, slug) : jobForDiscovery(slug);
   if (!job) notFound();
+  const draft = job.id.startsWith("review:");
   const categoryPages = getEnabledJobCategoriesForJob(job);
   const countryPages = getEnabledJobCountriesForJob(job);
-  const relatedJobs = getRelatedJobs(job, jobs, 4);
+  const relatedJobs = getRelatedJobs(job, jobs.filter(j => !j.id.startsWith("review:")), 4);
   const needsVerification = job.lifecycleStatus === "needs_verification";
 
   const metaItems = [
@@ -61,8 +62,11 @@ export default async function JobDetailPage({ params }: Props) {
 
   return (
     <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-9 pb-[72px]">
-      <JobDetailTracker job={job} />
-      {!(classifiedPreviewEnabled() && job.id.startsWith("discovery:")) && <JobPostingJsonLd job={job} />}
+      {draft ? <aside className="mb-5 flex flex-wrap justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
+        <strong>Reviewer preview · Unpublished draft</strong>
+        <Link className="underline" href="/?view=drafts">All research drafts</Link>
+      </aside> : <JobDetailTracker job={job} />}
+      {!draft && !(classifiedPreviewEnabled() && job.id.startsWith("discovery:")) && <JobPostingJsonLd job={job} />}
 
       <BackButton jobSlug={job.slug} />
 
@@ -303,7 +307,7 @@ export default async function JobDetailPage({ params }: Props) {
                 <path d="M7 17L17 7M9 7h8v8" />
               </svg>
             </ApplyLink>
-            {candidateInterfaceEnabled() && <SaveOpportunity key={job.id} id={job.id} slug={job.slug} title={job.title} />}
+            {!draft && candidateInterfaceEnabled() && <SaveOpportunity key={job.id} id={job.id} slug={job.slug} title={job.title} />}
 
             <p className="mt-[15px] text-[12.5px] text-acd-dimest text-center leading-snug">
               {job.applyUrl.startsWith("mailto:")
