@@ -3,8 +3,8 @@
  * public flag, so either environment can be disabled without a code change.
  */
 export const NEWSLETTER_ENABLED =
-  process.env.NODE_ENV === "development" ||
-  process.env.NEXT_PUBLIC_NEWSLETTER_ENABLED === "true";
+  process.env.NEXT_PUBLIC_ACD_CATALOGUE_ONLY !== "1" &&
+  (process.env.NODE_ENV === "development" || process.env.NEXT_PUBLIC_NEWSLETTER_ENABLED === "true");
 
 /**
  * The engagement-triggered prompt is enabled whenever the newsletter is

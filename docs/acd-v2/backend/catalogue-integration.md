@@ -39,3 +39,9 @@ The output is a private review file. It is created exclusively with mode 0600. A
 ## Next gates
 
 Reconcile the current selected preview snapshot separately from the source branch. Confirm identity aliases before migrating bookmarks. Test the publication path, location uncertainty, replay and notification deduplication on a separate non-delivering staging environment. Do not treat a generic Africa label as permission to send country-specific mail. Preserve the last known good release for rollback. Obtain owner sign-off before changing production or sending alerts.
+
+## Hosted catalogue review
+
+The dedicated acd2/catalogue-review branch is intended for Vercel-protected previews only. The original acd2/work-integration-preview remains excluded from automatic builds. Verify project protection before creating a preview. Only the exact repository and preview branch activate the read-only board. Keep production and the separate account preview unchanged. Never copy account secrets or private research files into this deployment.
+
+Review the existing catalogue using the new career filters. The profile link opens the existing account preview in another tab with its own selected catalogue. Bookmarks and preferences are not shared with this read-only board. Check the banner, job count, a known job URL, an employer link, robots policy and account entry separately. No private drafts, mail activation or snapshot selection are part of this deployment.

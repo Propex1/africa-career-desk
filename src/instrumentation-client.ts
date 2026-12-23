@@ -6,7 +6,7 @@ import posthog from "posthog-js";
 const key = process.env.NEXT_PUBLIC_POSTHOG_KEY;
 const host = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://eu.i.posthog.com";
 
-if (key) {
+if (key && process.env.NEXT_PUBLIC_ACD_CATALOGUE_ONLY !== "1") {
   posthog.init(key, {
     api_host: host,
     // Capture page views on first load and on client-side route changes.

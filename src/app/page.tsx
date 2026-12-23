@@ -37,9 +37,10 @@ export const metadata: Metadata = {
 };
 
 export default async function JobsPage() {
-  const baseline = integrationReviewEnabled(process.env);
+  const local = integrationReviewEnabled(process.env);
+  const baseline = local || process.env.NEXT_PUBLIC_ACD_CATALOGUE_ONLY === "1";
   const careerPreview = classifiedPreviewEnabled();
-  if (careerPreview) await connection();
+  if (careerPreview || baseline) await connection();
   const today = careerPreview ? new Date().toISOString().slice(0, 10) : localCalendarDay();
   const jobs = careerPreview ? await previewJobsBoard(today).catch(() => null) : jobsForDiscovery();
 
@@ -51,7 +52,7 @@ export default async function JobsPage() {
 
   return (
     <>
-      {baseline && <p role="status" className="mx-auto p-3 text-center">Local catalogue review · ACD1 listings with proposed ACD2 classifications · No publishing</p>}
+      {local && <p role="status" className="mx-auto p-3 text-center">Local catalogue review · ACD1 listings with proposed ACD2 classifications · No publishing</p>}
       <SectionViewTracker section="Jobs" />
       <JobsBoard
         explore={<ExploreOpportunities />}
