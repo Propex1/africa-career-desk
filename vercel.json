@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "acd2/integration": false,
+      "acd2/work-*": false
+    }
+  }
+}

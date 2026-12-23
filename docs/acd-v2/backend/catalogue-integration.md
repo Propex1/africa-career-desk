@@ -1,0 +1,41 @@
+# ACD2 catalogue integration, 23 December 2026
+
+This review branch joins the existing candidate interface and backend to the current public catalogue. Production, the owner preview, candidate accounts and publication settings are independent of this branch. The existing Vercel rule excludes acd2/work-* branches from automatic deployment. Do not use this branch as the production target.
+
+## Reconciliation
+
+The December 21 catalogue supplies the current ordering, maintenance, removals, programme membership and original URLs. The two regional CrossBoundary MBA records use the same identifiers as the older preview programmes and their later public job records are retained once. No deletion is inferred from a missing collector observation.
+
+The review overlay supplies proposed classifications tied to unchanged evidence. The public records are unchanged. General commercial expansion and programme administration remain unclassified. The local baseline shows eligible ACD1 listings even where a career classification, supported experience value or country is missing. The hosted preview still enforces its existing rules. Neither the catalogue check nor the research queue grants approval.
+
+## Local verification
+
+Use Node 24, a clean checkout and the lockfile. Run the following from the website repository with no production environment variables. Bind the development server to loopback only.
+
+```sh
+npm ci
+npm run acd:content:check
+npm run acd:test
+npm run build
+ACD_LOCAL_CATALOGUE_REVIEW=1 npm run dev -- --hostname 127.0.0.1
+```
+
+For the backend tests use an empty disposable loopback PostgreSQL database named acd_phase1. Set ACD_PHASE1_DATABASE_URL only for those tests. Never point this suite at a shared database.
+
+```sh
+node --import tsx --test --test-concurrency=1 tools/acd/backend/*.test.ts
+```
+
+## Private research rehearsal
+
+Keep both SQLite inputs and the new output file outside this repository. No mailbox, account or provider configuration is needed. Pass the actual audit day in Zurich. The historical example only replays that day.
+
+```sh
+node --import tsx tools/acd/backend/catalogue-rehearsal.ts "$STOCK" "$AUDIT" "$NEW_PRIVATE_OUTPUT" 2026-12-23
+```
+
+The output is a private review file. It is created exclusively with mode 0600. A missing or changed revision, date, title, source, policy, decision, hold or taxonomy mismatch requires another check. Review identities across both catalogues, including saved references, before any import. Keep originals and alternate links separately. The draft queue requires fresh source and application evidence, location review, content review and approval. No writes to PostgreSQL, release selection, alert dispatch or scheduling occur in this command.
+
+## Next gates
+
+Reconcile the current selected preview snapshot separately from the source branch. Confirm identity aliases before migrating bookmarks. Test the publication path, location uncertainty, replay and notification deduplication on a separate non-delivering staging environment. Do not treat a generic Africa label as permission to send country-specific mail. Preserve the last known good release for rollback. Obtain owner sign-off before changing production or sending alerts.

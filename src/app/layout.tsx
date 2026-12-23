@@ -1,13 +1,21 @@
+import { integrationReviewEnabled } from "@/lib/integration-review";
 import type { Metadata } from "next";
 import "./fonts.css";
 import "./globals.css";
 import "./mobile-density.css";
 import "./jobs-preview.css";
+import PublicChrome from "./account/onboarding/PublicChrome";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import DemoBanner from "@/components/DemoBanner";
 import NewsletterPromptProvider from "@/components/NewsletterPromptProvider";
+import { NewsletterRehearsalProvider } from "@/components/NewsletterRehearsal";
+import { ReleaseFeatures } from "@/components/ReleaseFeatures";
+import { candidateInterfaceEnabled, localCandidateInterfaceEnabled } from "@/lib/candidate-session";
+import { previewRuntimeConfig } from "@/lib/preview-candidate-session";
+import { NEWSLETTER_AUTO_PROMPT_ENABLED, NEWSLETTER_ENABLED } from "@/lib/features";
 import { ACD_SITE_URL } from "@/lib/seo";
+import { isOwnerReviewDeployment } from "../../tools/acd/backend/preview-postgres-config";
 
 export const metadata: Metadata = {
   metadataBase: new URL(ACD_SITE_URL),
@@ -34,6 +42,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const ownerReview = isOwnerReviewDeployment(process.env);
+  const liveNewsletter = !integrationReviewEnabled(process.env) && NEWSLETTER_ENABLED && !ownerReview && !localCandidateInterfaceEnabled();
+  const preview = previewRuntimeConfig();
+  const ownerEmailPreview = Boolean(preview?.ownerMail || preview?.multiMail);
+  const simulatedNewsletter = ownerReview && ownerEmailPreview;
+  const newsletter = liveNewsletter || simulatedNewsletter;
+  const features = { candidate: candidateInterfaceEnabled(), newsletter };
   return (
     <html lang="en">
       <head>
@@ -43,10 +58,18 @@ export default function RootLayout({
       </head>
       <body className="min-h-screen flex flex-col">
         <DemoBanner />
-        <Header />
-        <NewsletterPromptProvider />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <ReleaseFeatures value={features}>
+          <NewsletterRehearsalProvider enabled={features.candidate && !newsletter && !ownerEmailPreview}>
+            <PublicChrome>
+              <Header />
+              {newsletter && <NewsletterPromptProvider simulated={simulatedNewsletter}
+                automatic={simulatedNewsletter || NEWSLETTER_AUTO_PROMPT_ENABLED}
+                accountsAvailable={features.candidate} />}
+            </PublicChrome>
+            <main className="flex-1">{children}</main>
+            <PublicChrome><Footer newsletter={newsletter} ownerEmailPreview={ownerEmailPreview} /></PublicChrome>
+          </NewsletterRehearsalProvider>
+        </ReleaseFeatures>
       </body>
     </html>
   );

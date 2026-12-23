@@ -1,0 +1,27 @@
+{
+  "reportSha256": "1460bcd018d731325344385a097cab28c1090d6529921382e96aaa5f6dd17509",
+  "day": "2026-12-02",
+  "expectedNewIdentities": 13,
+  "sources": [
+    {
+      "upstreamSourceId": "afreximbank-workable",
+      "registeredSourceId": "afreximbank-workable-retained",
+      "expectedListings": 13,
+      "investmentLegalRequisitions": [
+        "A4BCBCEDF3",
+        "218ABD154D",
+        "83BFB539F9",
+        "842E67041E",
+        "F9D38D9A2B",
+        "9419FD618E",
+        "656824C839"
+      ]
+    },
+    {
+      "upstreamSourceId": "findev-workable",
+      "registeredSourceId": "findev-workable",
+      "expectedListings": 10,
+      "investmentLegalRequisitions": []
+    }
+  ]
+}

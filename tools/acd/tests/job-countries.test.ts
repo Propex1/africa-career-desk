@@ -146,12 +146,12 @@ test("country sitemap entries persist at zero inventory without guessed modifica
   assert.ok(entries.every((entry) => entry.lastModified === undefined));
 });
 
-test("country route wires live JOBS to shared cards, allowlist-only routes and no list JobPosting", () => {
+test("country route wires discoverable jobs to shared cards, allowlist-only routes and no list JobPosting", () => {
   const source = readFileSync("src/app/jobs/country/[slug]/page.tsx", "utf8");
   assert.match(source, /dynamicParams = false/);
   assert.match(source, /generateStaticParams[\s\S]*ENABLED_JOB_COUNTRY_PAGES/);
   assert.match(source, /if \(!country\) notFound\(\)/);
-  assert.match(source, /filterJobsForCountry\(JOBS, country\)/);
+  assert.match(source, /filterJobsForCountry\(jobsForDiscovery\(\), country\)/);
   assert.match(source, /jobs.length/); assert.match(source, /<JobCard/);
   assert.match(source, /No live opportunities/); assert.match(source, /Browse All Jobs/);
   assert.doesNotMatch(source, /JobPosting|application\/ld\+json/);

@@ -4,14 +4,21 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { addedWithin, localCalendarDay, visibleOnBoard } from "@/lib/job-freshness";
+import Link from "next/link";
+import CareerAreaFilter from "./CareerAreaFilter";
+import FilterOption from "./JobFilterOption";
+import { CAREER_AREAS, CAREER_FILTER_OPTIONS, careerFilterLabel, toggleCareerSelection } from "@/data/career-taxonomy";
+import { addedWithin, localCalendarDay, newestJobs, publicationDay, visibleOnBoard } from "@/lib/job-freshness";
+import { CANDIDATE_COUNTRIES, candidateCountryMatchKey } from "../../tools/acd/backend/candidate-locations";
 import type { Opportunity } from "@/types";
 import BeehiivNewsletterSection from "./BeehiivNewsletterSection";
 import CompactJobCard from "./CompactJobCard";
+import { BoardBookmarkPrompt, useBoardBookmarks } from "@/app/account/BoardBookmarks";
 import { trackFilterUsed, trackSearchUsed } from "@/lib/analytics";
 import {
   filterJobsForBoard,
@@ -26,6 +33,7 @@ import {
   EMPTY_JOB_BOARD_FILTERS,
   parseJobBoardState,
   serializeJobBoardState,
+  type JobBoardSort,
 } from "@/lib/job-board-state";
 
 interface FilterDropdownProps {
@@ -53,6 +61,7 @@ function FilterDropdown({
 }: FilterDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuId = useId();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -79,14 +88,17 @@ function FilterDropdown({
     <div
       ref={ref}
       className={`relative w-full sm:min-w-0 lg:flex-1 lg:min-w-[160px] ${className ?? ""}`}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsOpen(false);
+      }}
     >
       <button
         type="button"
-        aria-haspopup="listbox"
+        aria-controls={menuId}
         aria-expanded={isOpen}
-        aria-label={label}
+        aria-label={`${label}: ${selected.length ? selected.join(", ") : allLabel}`}
         onClick={() => setIsOpen((value) => !value)}
-        className={`w-full flex items-center justify-between gap-[10px] bg-white border-[1.5px] ${
+        className={`jobs-filter-trigger w-full flex items-center justify-between gap-[10px] bg-white border-[1.5px] ${
           hasSelection
             ? "border-acd-border-hover text-acd-green"
             : "border-acd-border-light text-acd-navy"
@@ -115,9 +127,10 @@ function FilterDropdown({
 
       {isOpen && (
         <div
-          role="listbox"
-          aria-multiselectable="true"
-          className="absolute top-[calc(100%+8px)] left-0 right-0 bg-white border border-acd-border-dropdown rounded-[14px] shadow-[0_14px_34px_-16px_rgba(20,43,63,0.22)] p-[7px] z-50 max-h-[300px] overflow-auto"
+          id={menuId}
+          role="group"
+          aria-label={`${label} filters`}
+          className="jobs-filter-menu absolute top-[calc(100%+8px)] left-0 right-0 bg-white border border-acd-border-dropdown rounded-[14px] shadow-[0_14px_34px_-16px_rgba(20,43,63,0.22)] p-[7px] z-50 max-h-[300px] overflow-auto"
           style={{ minWidth: "100%" }}
         >
           <FilterOption
@@ -133,6 +146,7 @@ function FilterDropdown({
               count={counts.options[option] ?? 0}
               selected={selected.includes(option)}
               onToggle={() => onToggle(option)}
+              disabled={(counts.options[option] ?? 0) === 0 && !selected.includes(option)}
             />
           ))}
         </div>
@@ -141,62 +155,6 @@ function FilterDropdown({
   );
 }
 
-function FilterOption({
-  label,
-  count,
-  selected,
-  onToggle,
-}: {
-  label: string;
-  count: number;
-  selected: boolean;
-  onToggle: () => void;
-}) {
-  const disabled = count === 0 && !selected;
-
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      disabled={disabled}
-      onClick={onToggle}
-      className={`w-full flex items-center gap-[11px] text-left bg-transparent border-0 rounded-[8px] px-[11px] py-2 text-[13.5px] font-sans transition-colors ${
-        disabled
-          ? "cursor-not-allowed text-acd-dimmer opacity-55"
-          : selected
-            ? "cursor-pointer text-acd-green font-semibold hover:bg-[#F0F4F0]"
-            : "cursor-pointer text-acd-green-body font-medium hover:bg-[#F0F4F0]"
-      }`}
-    >
-      <span
-        className={`w-[18px] h-[18px] rounded-[5px] border-[1.6px] flex items-center justify-center shrink-0 transition-colors ${
-          selected
-            ? "border-acd-green bg-acd-green"
-            : "border-[#CBD3CE] bg-white"
-        }`}
-      >
-        <svg
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="white"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{ opacity: selected ? 1 : 0 }}
-        >
-          <path d="M20 6L9 17l-5-5" />
-        </svg>
-      </span>
-      <span className="min-w-0 flex-1">{label}</span>
-      <span className="shrink-0 rounded-full bg-acd-tag-muted-bg px-2 py-0.5 text-[11px] tabular-nums text-acd-tag-muted-text">
-        {count}
-      </span>
-    </button>
-  );
-}
 
 function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
@@ -206,7 +164,7 @@ function ActiveChip({ label, onRemove }: { label: string; onRemove: () => void }
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${label}`}
-        className="w-[18px] h-[18px] flex items-center justify-center border-0 bg-acd-chip-remove rounded-full cursor-pointer text-acd-chip-text p-0 hover:bg-acd-border-hover transition-colors"
+        className="jobs-chip-remove w-8 h-8 flex items-center justify-center border-0 bg-acd-chip-remove rounded-full cursor-pointer text-acd-chip-text p-0 hover:bg-acd-border-hover transition-colors"
       >
         <svg
           width="11"
@@ -239,13 +197,6 @@ const CountryIcon = (
   </svg>
 );
 
-const RoleIcon = (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16522A" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="7" width="18" height="13" rx="2" />
-    <path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2" />
-  </svg>
-);
-
 const ExpIcon = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16522A" strokeWidth="2" strokeLinecap="round">
     <path d="M5 20V11M12 20V4M19 20v-6" />
@@ -263,11 +214,13 @@ const FILTER_LABELS: Record<JobBoardFilterKey, string> = {
   region: "region",
   country: "country",
   roleType: "role type",
+  career: "career area",
   experience: "experience",
   language: "language",
 };
 
 interface JobsBoardProps {
+  careerPreview?: boolean;
   explore: React.ReactNode;
   jobs: Opportunity[];
   regions: string[];
@@ -278,7 +231,119 @@ interface JobsBoardProps {
   initialToday: string;
 }
 
+function sortJobs(jobs: Opportunity[], sort: JobBoardSort) {
+  if (sort === "recent") return newestJobs(jobs);
+  if (sort === "deadline") {
+    return [...jobs].sort((left, right) =>
+      (publicationDay(left.deadlineDate) ?? Infinity) - (publicationDay(right.deadlineDate) ?? Infinity));
+  }
+  return jobs;
+}
+
+function JobsSearch({ search, onChange, personal = false }: {
+  search: string;
+  onChange: (value: string) => void;
+  personal?: boolean;
+}) {
+  return <div className="jobs-search relative">
+    <span aria-hidden="true" className="absolute left-6 top-1/2 -translate-y-1/2 text-acd-green flex">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M21 21l-4.3-4.3" />
+      </svg>
+    </span>
+    <input
+      type="search"
+      value={search}
+      aria-label={personal ? "Search within your matches" : "Search jobs, companies or keywords"}
+      onChange={event => onChange(event.target.value)}
+      placeholder={personal ? "Search within your matches" : "Search job title, company or keyword"}
+      className="w-full border-[1.5px] border-acd-border-light bg-white rounded-[16px] py-[21px] pl-[60px] pr-6 text-[17px] text-acd-navy font-sans outline-none shadow-[0_1px_2px_rgba(20,43,63,0.04)] focus:border-acd-border-hover transition-colors"
+    />
+  </div>;
+}
+
+function JobsSort({ sort, onChange }: { sort: JobBoardSort; onChange: (sort: JobBoardSort) => void }) {
+  return <label className="flex items-center gap-2 text-sm text-acd-muted">
+    Sort by
+    <select
+      className="min-h-11 rounded-[10px] border border-acd-control bg-white px-3 text-acd-navy"
+      value={sort}
+      onChange={event => onChange(event.target.value as JobBoardSort)}
+    >
+      <option value="curated">Curated</option>
+      <option value="recent">Most recent</option>
+      <option value="deadline">Deadline</option>
+    </select>
+  </label>;
+}
+
+function ForYouResults({ feed, today, bookmark, showAll, careerPreview, experienceBuckets }: {
+  feed: NonNullable<ReturnType<typeof useBoardBookmarks>["matches"]>;
+  today: string;
+  bookmark: (job: Opportunity) => React.ComponentProps<typeof CompactJobCard>["bookmark"];
+  showAll: () => void;
+  careerPreview: boolean;
+  experienceBuckets: readonly string[];
+}) {
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<JobBoardSort>("curated");
+  const [limit, setLimit] = useState(25);
+  const { careerInterests, countries, experience } = feed.preferences;
+  const areas = CAREER_AREAS.filter(area => careerInterests.includes(area.id) ||
+    area.subcategories.some(type => careerInterests.includes(type.id)));
+  const countryKeys = new Set(countries.map(candidateCountryMatchKey));
+  const summary = [
+    CAREER_AREAS.every(area => careerInterests.includes(area.id)) ? "All career areas"
+      : `${areas.length} career ${areas.length === 1 ? "area" : "areas"}`,
+    CANDIDATE_COUNTRIES.every(country => countryKeys.has(candidateCountryMatchKey(country))) ? "All African markets"
+      : `${countryKeys.size} ${countryKeys.size === 1 ? "country" : "countries"}`,
+    experienceBuckets.every(level => experience.includes(level)) ? "All experience levels"
+      : experience.length <= 3 ? experience.join(" · ") : `${experience.length} experience levels`,
+  ].filter(Boolean);
+  const edit = "/account/profile/?tab=preferences";
+  const matches = sortJobs(filterJobsForBoard(feed.jobs, EMPTY_JOB_BOARD_FILTERS, search, careerPreview), sort);
+  const searching = Boolean(search.trim());
+
+  return <>
+    <JobsSearch search={search} onChange={value => { setSearch(value); setLimit(25); }} personal />
+    <div className="jobs-match-summary">
+      <div>
+        <h2>Your preferences</h2>
+        <ul aria-label="Selected preferences">
+          {summary.map(value => <li key={value}>{value}</li>)}
+        </ul>
+      </div>
+      <Link href={edit} className="jobs-match-action">Edit preferences</Link>
+    </div>
+    <div className="jobs-resultsbar">
+      <p role="status" className="font-semibold">
+        {matches.length} {matches.length === 1 ? "role matches" : "roles match"} {searching ? "your search" : "your preferences"}
+      </p>
+      <JobsSort sort={sort} onChange={value => { setSort(value); setLimit(25); }} />
+    </div>
+    {matches.length ? <>
+      <div className="jobs-list">
+        {matches.slice(0, limit).map(job => <CompactJobCard key={job.id} job={job} today={today} careerPreview={careerPreview} bookmark={bookmark(job)} />)}
+      </div>
+      <div className="jobs-pagination">
+        <p aria-live="polite">Showing {Math.min(limit, matches.length)} of {matches.length} roles</p>
+        {limit < matches.length && <button type="button" onClick={() => setLimit(current => current + 25)}>Show more jobs</button>}
+      </div>
+    </> : <div className="jobs-match-empty">
+      <h2>{searching ? "No roles match this search" : "No new opportunities match your preferences right now"}</h2>
+      <p>{searching ? "Try a different search within your matches." : "Broaden your preferences or explore every live role without changing them."}</p>
+      <div>
+        {searching ? <button type="button" className="jobs-match-action primary" onClick={() => setSearch("")}>Clear search</button>
+          : <Link href={edit} className="jobs-match-action primary">Edit preferences</Link>}
+        <button type="button" className="jobs-match-action" onClick={showAll}>Explore all jobs</button>
+      </div>
+    </div>}
+  </>;
+}
+
 export default function JobsBoard({
+  careerPreview = false,
   explore,
   jobs,
   regions,
@@ -288,10 +353,17 @@ export default function JobsBoard({
   languages,
   initialToday,
 }: JobsBoardProps) {
+  const bookmarks = useBoardBookmarks();
+  const [allSelected, setAllSelected] = useState(false);
+  const forYouTab = useRef<HTMLButtonElement>(null);
+  const allJobsTab = useRef<HTMLButtonElement>(null);
+  const personalViews = bookmarks.access === "candidate";
+  const showingMatches = personalViews && !allSelected;
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY_JOB_BOARD_FILTERS);
   const [today, setToday] = useState(initialToday);
   const [addedDays, setAddedDays] = useState(0);
+  const [sort, setSort] = useState<JobBoardSort>("curated");
   const [limit, setLimit] = useState(25);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [urlStateReady, setUrlStateReady] = useState(false);
@@ -303,25 +375,30 @@ export default function JobsBoard({
   );
 
   useEffect(() => {
-    const parsed = parseJobBoardState(new URLSearchParams(window.location.search), {
-      regions,
-      countries,
-      roleTypes,
-      experienceBuckets,
-      languages,
+    const frame = window.requestAnimationFrame(() => {
+      const parsed = parseJobBoardState(new URLSearchParams(window.location.search), {
+        regions,
+        countries,
+        roleTypes,
+        experienceBuckets,
+        languages,
+      });
+      setSearch(parsed.search);
+      setFilters(parsed.filters);
+      setSort(parsed.sort);
+      const params = new URLSearchParams(window.location.search);
+      if (params.getAll("career").includes("unclassified") && !parsed.filters.career?.length) setAllSelected(true);
+      setAddedDays([7,14].includes(Number(params.get("added"))) ? Number(params.get("added")) : 0);
+      setLimit(Math.min(jobs.length || 25, Math.max(25, Number(params.get("shown")) || 25)));
+      if (!careerPreview) setToday(localCalendarDay());
+      setUrlStateReady(true);
     });
-    setSearch(parsed.search);
-    setFilters(parsed.filters);
-    const params = new URLSearchParams(window.location.search);
-    setAddedDays([7,14].includes(Number(params.get("added"))) ? Number(params.get("added")) : 0);
-    setLimit(Math.min(jobs.length || 25, Math.max(25, Number(params.get("shown")) || 25)));
-    setToday(localCalendarDay());
-    setUrlStateReady(true);
-  }, [countries, experienceBuckets, languages, regions, roleTypes]);
+    return () => window.cancelAnimationFrame(frame);
+  }, [careerPreview, countries, experienceBuckets, languages, regions, roleTypes, jobs.length]);
 
   useEffect(() => {
     if (!urlStateReady) return;
-    const params = serializeJobBoardState({ search, filters, sort: "curated" });
+    const params = serializeJobBoardState({ search, filters, sort });
     if (addedDays) params.set("added", String(addedDays));
     if (limit > 25) params.set("shown", String(limit));
     const queryString = params.toString();
@@ -330,18 +407,19 @@ export default function JobsBoard({
     if (nextUrl !== currentUrl) {
       window.history.replaceState(window.history.state, "", nextUrl);
     }
-  }, [filters, search, addedDays, limit, urlStateReady]);
+  }, [filters, search, sort, addedDays, limit, urlStateReady]);
 
   const toggle = useCallback(
     (key: JobBoardFilterKey, value: string) => {
       setLimit(25);
       setFilters((previous) => {
-        const selected = previous[key];
+        const selected = previous[key] ?? [];
         return {
           ...previous,
-          [key]: selected.includes(value)
+          [key]: key === "career" ? toggleCareerSelection(selected, value) : selected.includes(value)
             ? selected.filter((item) => item !== value)
             : [...selected, value],
+          ...(key === "career" ? { roleType: [] } : {}),
         };
       });
       trackFilterUsed(key, value, "Jobs");
@@ -365,12 +443,14 @@ export default function JobsBoard({
     setLimit(25);
     setFilters((previous) => ({
       ...previous,
-      [key]: previous[key].filter((item) => item !== value),
+      [key]: (previous[key] ?? []).filter((item) => item !== value),
     }));
   }, []);
 
   const dateJobs = useMemo(() => activeJobs.filter(job => addedWithin(job, addedDays, today)), [activeJobs, addedDays, today]);
-  const filtered = useMemo(() => filterJobsForBoard(dateJobs, filters, search), [dateJobs, filters, search]);
+  const filtered = useMemo(() => filterJobsForBoard(dateJobs, filters, search, careerPreview), [dateJobs, filters, search, careerPreview]);
+
+  const sorted = useMemo(() => sortJobs(filtered, sort), [filtered, sort]);
 
   useEffect(() => {
     if (!urlStateReady || restoredScrollRef.current) return;
@@ -401,59 +481,56 @@ export default function JobsBoard({
 
   const filterCounts = useMemo(
     () => ({
-      region: getJobFilterCounts(dateJobs, filters, search, "region", regions),
+      region: getJobFilterCounts(dateJobs, filters, search, "region", regions, careerPreview),
       country: getJobFilterCounts(
         dateJobs,
         filters,
         search,
         "country",
-        countries
+        countries,
+        careerPreview
       ),
-      roleType: getJobFilterCounts(
-        dateJobs,
-        filters,
-        search,
-        "roleType",
-        roleTypes
-      ),
+      career: getJobFilterCounts(dateJobs, filters, search, "career", CAREER_FILTER_OPTIONS.filter(id => id !== "unclassified"), careerPreview),
       experience: getJobFilterCounts(
         dateJobs,
         filters,
         search,
         "experience",
-        experienceBuckets
+        experienceBuckets,
+        careerPreview
       ),
       language: getJobFilterCounts(
         dateJobs,
         filters,
         search,
         "language",
-        languages
+        languages,
+        careerPreview
       ),
     }),
     [
       dateJobs,
+      careerPreview,
       countries,
       experienceBuckets,
       filters,
       languages,
       regions,
-      roleTypes,
       search,
     ]
   );
 
   const recoverySuggestions = useMemo(
-    () => getJobBoardRecoverySuggestions(dateJobs, filters, search),
-    [dateJobs, filters, search]
+    () => getJobBoardRecoverySuggestions(dateJobs, filters, search, careerPreview),
+    [dateJobs, filters, search, careerPreview]
   );
 
   const query = search.trim().toLowerCase();
   const anyFilter =
-    Object.values(filters).some((values) => values.length > 0) || query.length > 0 || addedDays > 0;
+    Object.values(filters).some((values) => (values?.length ?? 0) > 0) || query.length > 0 || addedDays > 0;
   const chips: { key: JobBoardFilterKey; value: string }[] = [];
   (Object.keys(filters) as JobBoardFilterKey[]).forEach((key) => {
-    filters[key].forEach((value) => chips.push({ key, value }));
+    (filters[key] ?? []).forEach((value) => chips.push({ key, value }));
   });
 
   const applyRecoverySuggestion = (key: JobBoardFilterKey | "search") => {
@@ -465,6 +542,17 @@ export default function JobsBoard({
     clearFilter(key);
   };
 
+  const bookmarkFor = (job: Opportunity) => bookmarks.access ? {
+    saved: bookmarks.states?.[job.id]?.saved ?? false,
+    disabled: (personalViews && !bookmarks.states) || bookmarks.waiting !== null || Boolean(bookmarks.states?.[job.id]?.archived),
+    toggle: () => { void bookmarks.toggle(job); },
+  } : undefined;
+
+  function selectView(all: boolean) {
+    setAllSelected(all);
+    (all ? allJobsTab : forYouTab).current?.focus();
+  }
+
   return (
     <section className="jobs-page">
       <div className="jobs-hero">
@@ -473,24 +561,38 @@ export default function JobsBoard({
         <p className="jobs-description">Private equity, investment banking, infrastructure, development finance, corporate strategy &amp; more.</p>
       </div>
 
-      <div className="jobs-search relative">
-        <span className="absolute left-6 top-1/2 -translate-y-1/2 text-acd-green flex">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="7" />
-            <path d="M21 21l-4.3-4.3" />
-          </svg>
-        </span>
-        <input
-          type="search"
-          value={search}
-          aria-label="Search jobs, companies or keywords"
-          onChange={(event) => {setLimit(25);setSearch(event.target.value)}}
-          placeholder="Search job title, company or keyword"
-          className="w-full border-[1.5px] border-acd-border-light bg-white rounded-[16px] py-[21px] pl-[60px] pr-6 text-[17px] text-acd-navy font-sans outline-none shadow-[0_1px_2px_rgba(20,43,63,0.04)] focus:border-acd-border-hover transition-colors"
-        />
-      </div>
+      {personalViews && <div className="jobs-view-tabs" role="tablist" aria-label="Jobs views" onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        selectView(event.key === "End" || (event.key !== "Home" && showingMatches));
+      }}>
+        <button type="button" role="tab" ref={forYouTab} id="jobs-for-you-tab" aria-controls="jobs-for-you"
+          aria-selected={showingMatches} tabIndex={showingMatches ? 0 : -1} onClick={() => selectView(false)}>
+          For You {bookmarks.matches && <span>{bookmarks.matches.jobs.length}</span>}
+        </button>
+        <button type="button" role="tab" ref={allJobsTab} id="jobs-all-tab" aria-controls="jobs-all"
+          aria-selected={!showingMatches} tabIndex={showingMatches ? -1 : 0} onClick={() => selectView(true)}>
+          All Jobs <span>{activeJobs.length}</span>
+        </button>
+      </div>}
 
-      <button className="jobs-filter-toggle" aria-expanded={filtersOpen} aria-controls="jobs-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>Filters {chips.length + (addedDays ? 1 : 0) > 0 && <span>({chips.length + (addedDays ? 1 : 0)})</span>}</button>
+      {bookmarks.selected && <BoardBookmarkPrompt role={bookmarks.selected}
+        setupNext={bookmarks.setupNext} onClose={bookmarks.dismiss} />}
+      <p role="status" className={bookmarks.notice ? "mb-3 text-sm font-medium text-acd-green" : "sr-only"}>{bookmarks.notice}</p>
+
+      {personalViews && <div role="tabpanel" id="jobs-for-you" aria-labelledby="jobs-for-you-tab" hidden={!showingMatches}>
+        {showingMatches && (bookmarks.matches ? <ForYouResults feed={bookmarks.matches} today={today} experienceBuckets={experienceBuckets}
+          bookmark={bookmarkFor} careerPreview={careerPreview} showAll={() => selectView(true)} />
+          : bookmarks.matches === null ? <p role="alert" className="jobs-match-empty">Your matches are temporarily unavailable. <button type="button" className="jobs-match-action" onClick={() => selectView(true)}>Explore all jobs</button></p>
+            : <p role="status">Loading your matches…</p>)}
+      </div>}
+
+      <div id={personalViews ? "jobs-all" : undefined} role={personalViews ? "tabpanel" : undefined}
+        aria-labelledby={personalViews ? "jobs-all-tab" : undefined} hidden={showingMatches}>
+      {!showingMatches && <>
+      <JobsSearch search={search} onChange={value => { setLimit(25); setSearch(value); }} />
+
+      <button type="button" className="jobs-filter-toggle" aria-expanded={filtersOpen} aria-controls="jobs-filters" onClick={()=>setFiltersOpen(!filtersOpen)}>Filters {chips.length + (addedDays ? 1 : 0) > 0 && <span>({chips.length + (addedDays ? 1 : 0)})</span>}</button>
       <div id="jobs-filters" className={`jobs-filters ${filtersOpen ? "is-open" : ""}`}>
         <FilterDropdown
           label="Region"
@@ -512,15 +614,11 @@ export default function JobsBoard({
           onToggle={(value) => toggle("country", value)}
           onClear={() => clearFilter("country")}
         />
-        <FilterDropdown
-          label="Role Type"
-          icon={RoleIcon}
-          options={roleTypes}
-          allLabel="All role types"
-          selected={filters.roleType}
-          counts={filterCounts.roleType}
-          onToggle={(value) => toggle("roleType", value)}
-          onClear={() => clearFilter("roleType")}
+        <CareerAreaFilter
+          selected={filters.career ?? []}
+          counts={filterCounts.career}
+          onToggle={(value) => toggle("career", value)}
+          onClear={() => { clearFilter("career"); clearFilter("roleType"); }}
         />
         <FilterDropdown
           label="Experience"
@@ -545,12 +643,13 @@ export default function JobsBoard({
         <select className="jobs-added" aria-label="Date added" value={addedDays} onChange={e=>{setLimit(25);setAddedDays(Number(e.target.value))}}><option value={0}>Any time</option><option value={7}>Last 7 days</option><option value={14}>Last 14 days</option></select>
       </div>
 
+
       {chips.length > 0 && (
         <div className="mt-[14px] flex flex-wrap gap-2 items-center">
           {chips.map(({ key, value }) => (
             <ActiveChip
               key={`${key}:${value}`}
-              label={value}
+              label={key === "career" ? careerFilterLabel(value) : value}
               onRemove={() => removeChip(key, value)}
             />
           ))}
@@ -559,7 +658,7 @@ export default function JobsBoard({
 
       <div className="jobs-resultsbar">
         <div className="flex items-center gap-[14px]">
-          <p className="m-0 text-[16px] font-semibold text-acd-navy flex items-center gap-[9px]">
+          <p role="status" aria-live="polite" aria-atomic="true" className="m-0 text-[16px] font-semibold text-acd-navy flex items-center gap-[9px]">
             {anyFilter
               ? `${filtered.length} matching ${filtered.length === 1 ? "role" : "roles"}`
               : `${activeJobs.length} live roles`}
@@ -569,20 +668,23 @@ export default function JobsBoard({
             <button
               type="button"
               onClick={clearAll}
-              className="bg-transparent border-0 cursor-pointer font-sans text-[14px] text-acd-dim underline underline-offset-[3px] p-0 hover:text-acd-green transition-colors"
+              className="jobs-clear bg-transparent border-0 cursor-pointer font-sans text-[14px] text-acd-dim underline underline-offset-[3px] p-0 hover:text-acd-green transition-colors"
             >
               Clear all
             </button>
           )}
         </div>
-        {addedDays > 0 && <ActiveChip label={`Last ${addedDays} days`} onRemove={()=>{setLimit(25);setAddedDays(0)}}/>}
+        <div className="flex flex-wrap items-center gap-3">
+          {addedDays > 0 && <ActiveChip label={`Last ${addedDays} days`} onRemove={() => { setLimit(25); setAddedDays(0); }} />}
+          <JobsSort sort={sort} onChange={value => { setSort(value); setLimit(25); }} />
+        </div>
       </div>
 
       <div className="jobs-list">
         {filtered.length > 0 ? (
-          filtered.slice(0,limit).map((job, index) => (
+          sorted.slice(0,limit).map((job, index) => (
             <Fragment key={job.id}>
-              <CompactJobCard job={job} today={today} />
+              <CompactJobCard job={job} today={today} careerPreview={careerPreview} bookmark={bookmarkFor(job)} />
               {index === 7 && <BeehiivNewsletterSection />}
             </Fragment>
           ))
@@ -621,6 +723,8 @@ export default function JobsBoard({
       </div>
 
       {filtered.length > 0 && <div className="jobs-pagination"><p aria-live="polite">Showing {Math.min(limit,filtered.length)} of {filtered.length} roles</p>{limit < filtered.length && <button onClick={()=>setLimit(current=>current+25)}>Show more jobs</button>}</div>}
+      </>}
+      </div>
       <div className="jobs-explore">{explore}</div>
 
       <p className="mt-[30px] text-center text-[14px] text-acd-dimmer flex items-center justify-center gap-[9px]">

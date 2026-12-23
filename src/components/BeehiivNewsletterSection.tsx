@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef } from "react";
 import { trackNewsletterCtaClicked } from "@/lib/analytics";
-import { NEWSLETTER_ENABLED } from "@/lib/features";
+import { useContext } from "react";
+import { ReleaseFeatures } from "./ReleaseFeatures";
 import {
   NEWSLETTER_PROMPT_OPEN_EVENT,
   NEWSLETTER_PROMPT_PREPARE_EVENT,
@@ -10,15 +11,16 @@ import {
 } from "@/lib/newsletter-prompt";
 
 type BeehiivNewsletterSectionProps = {
-  variant?: "banner" | "trigger";
+  variant?: "banner" | "trigger" | "footer";
 };
 
 export default function BeehiivNewsletterSection({
   variant = "banner",
 }: BeehiivNewsletterSectionProps) {
+  const { newsletter } = useContext(ReleaseFeatures);
   const sectionRef = useRef<HTMLElement>(null);
   const titleId = useId();
-  const placement = variant === "banner" ? "banner" : "about_trigger";
+  const placement = variant === "banner" ? "banner" : variant === "footer" ? "footer" : "about_trigger";
 
   const prepareNewsletter = () => {
     window.dispatchEvent(new Event(NEWSLETTER_PROMPT_PREPARE_EVENT));
@@ -57,7 +59,7 @@ export default function BeehiivNewsletterSection({
     return () => observer.disconnect();
   }, [variant]);
 
-  if (!NEWSLETTER_ENABLED) return null;
+  if (!newsletter) return null;
 
   return (
     <section
@@ -105,9 +107,11 @@ export default function BeehiivNewsletterSection({
           onMouseEnter={prepareNewsletter}
           onFocus={prepareNewsletter}
           onPointerDown={prepareNewsletter}
-          className="inline-flex min-h-[46px] items-center justify-center rounded-[11px] border border-acd-border-green bg-white px-6 text-[15px] font-semibold text-acd-green transition-colors hover:border-acd-green focus:outline-none focus:ring-2 focus:ring-acd-green focus:ring-offset-2"
+          className={variant === "footer"
+            ? "inline-flex min-h-11 items-center justify-center rounded-[10px] bg-acd-green px-4 text-sm font-semibold text-white hover:bg-acd-green-dark"
+            : "inline-flex min-h-[46px] items-center justify-center rounded-[11px] border border-acd-border-green bg-white px-6 text-[15px] font-semibold text-acd-green transition-colors hover:border-acd-green focus:outline-none focus:ring-2 focus:ring-acd-green focus:ring-offset-2"}
         >
-          Get Weekly Job Alerts
+          {variant === "footer" ? "Subscribe" : "Get Weekly Job Alerts"}
         </button>
       )}
     </section>

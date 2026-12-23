@@ -1,563 +1,324 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { watchCandidateSession } from "@/app/account/watch-candidate-session";
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
-import {
-  trackNewsletterPromptDismissed,
-  trackNewsletterPromptViewed,
-  trackNewsletterSignupSubmitted,
-  type NewsletterDismissMethod,
+  trackAccountInvitation, trackNewsletterPromptDismissed, trackNewsletterPromptViewed,
+  trackNewsletterSignupSubmitted, type NewsletterDismissMethod,
 } from "@/lib/analytics";
 import {
-  NEWSLETTER_AUTO_PROMPT_ENABLED,
-  NEWSLETTER_ENABLED,
-} from "@/lib/features";
-import {
-  NEWSLETTER_AUTO_PROMPT_DELAY_MS,
-  NEWSLETTER_AUTO_PROMPT_MIN_PAGE_AGE_MS,
-  NEWSLETTER_PROMPT_DISMISSED_AT_KEY,
-  NEWSLETTER_PROMPT_OPEN_EVENT,
-  NEWSLETTER_PROMPT_PREPARE_EVENT,
-  NEWSLETTER_PROMPT_SHOWN_SESSION_KEY,
-  NEWSLETTER_SUBSCRIBED_KEY,
-  hasReachedNewsletterScrollThreshold,
-  shouldShowAutomaticNewsletterPrompt,
-  type NewsletterPromptContext,
-  type NewsletterPromptTrigger,
+  CANDIDATE_SIGNUP_PATH, NEWSLETTER_AUTO_PROMPT_DELAY_MS, NEWSLETTER_AUTO_PROMPT_MIN_PAGE_AGE_MS,
+  NEWSLETTER_PROMPT_OPEN_EVENT, NEWSLETTER_PROMPT_PREPARE_EVENT, allowsAutomaticInvitation,
+  automaticInvitation, hasReachedNewsletterScrollThreshold, invitationStorage, isInvitationDue,
+  markNewsletterRegistration, type Invitation, type NewsletterPromptContext, type NewsletterPromptTrigger,
 } from "@/lib/newsletter-prompt";
+import BeehiivPromptForm from "./BeehiivPromptForm";
+import "./newsletter-prompt.css";
 
-const BEEHIIV_FORM_ID = "b98884b7-cae6-4cf4-ba4d-b6ede81fec89";
-const BEEHIIV_ORIGIN = "https://subscribe-forms.beehiiv.com";
-const BEEHIIV_FORM_URL = `${BEEHIIV_ORIGIN}/v3/forms/${BEEHIIV_FORM_ID}`;
-const EMBED_LOAD_TIMEOUT_MS = 12_000;
-const MOBILE_MEDIA_QUERY = "(max-width: 639px)";
-const RECENT_INTERACTION_GRACE_MS = 3_500;
-const AUTO_PROMPT_RETRY_MS = 4_000;
+const interactionGrace = 3_500;
+const returningPreviewHash = "#newsletter-preview-returning";
+const cta = "inline-flex min-h-11 items-center justify-center rounded-[10px] bg-acd-green px-5 text-sm font-semibold text-white hover:bg-acd-green-dark focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-acd-green";
+const secondary = "min-h-11 rounded-[10px] px-4 text-sm font-semibold text-acd-muted hover:bg-acd-green-pale hover:text-acd-green focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-acd-green";
 
-type EmbedStatus = "loading" | "ready" | "error";
+type Prompt = { invitation: Invitation | "receipt"; context: NewsletterPromptContext; afterSubmission?: boolean };
+type Session = "guest" | "registered" | "unavailable";
 
-function getLocalStorage(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-function getSessionStorage(): Storage | null {
-  try {
-    return window.sessionStorage;
-  } catch {
-    return null;
-  }
-}
-
-function readStorage(storage: Storage | null, key: string): string | null {
-  if (!storage) return null;
-  try {
-    return storage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeStorage(storage: Storage | null, key: string, value: string) {
-  if (!storage) return;
-  try {
-    storage.setItem(key, value);
-  } catch {
-    // Storage may be unavailable in strict privacy modes. The in-memory guard
-    // still prevents repetition during the current component lifetime.
-  }
-}
-
-function removeStorage(storage: Storage | null, key: string) {
-  if (!storage) return;
-  try {
-    storage.removeItem(key);
-  } catch {
-    // See writeStorage.
-  }
-}
-
-function isTextEntryActive(): boolean {
-  const activeElement = document.activeElement;
-  if (!(activeElement instanceof HTMLElement)) return false;
-
-  return (
-    activeElement.matches("input, textarea, select") ||
-    activeElement.isContentEditable
+function hasActiveInteraction(ownDialog: HTMLDialogElement | null) {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLElement && (focused.isContentEditable || focused.matches("textarea, select, input:not([type=checkbox], [type=radio], [type=button], [type=submit])"))) return true;
+  if (document.querySelector('[aria-expanded="true"], [role="listbox"]')) return true;
+  return Array.from(document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"]')).some(dialog =>
+    dialog !== ownDialog && !dialog.closest('[hidden], [aria-hidden="true"]') &&
+    dialog.getClientRects().length > 0 && getComputedStyle(dialog).visibility !== "hidden",
   );
 }
 
-function isAnotherInteractiveSurfaceOpen(
-  newsletterDialog: HTMLElement | null
-): boolean {
-  if (document.querySelector('[aria-expanded="true"], [role="listbox"]')) {
-    return true;
+function RehearsalForm({ onSubmitted }: { onSubmitted: () => void }) {
+  const inputId = useId();
+  const [error, setError] = useState(false);
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const email = String(new FormData(event.currentTarget).get("email") ?? "").trim();
+    if (!/^[^\s@]+@(?:[a-z0-9-]+\.)+invalid$/i.test(email)) {
+      setError(true);
+      event.currentTarget.querySelector<HTMLInputElement>("input")?.focus();
+      return;
+    }
+    onSubmitted();
   }
-
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '[role="dialog"][aria-modal="true"]'
-    )
-  ).some(
-    (dialog) =>
-      dialog !== newsletterDialog &&
-      dialog.closest('[aria-hidden="true"]') === null
-  );
+  return <form noValidate onSubmit={submit} className="mx-auto max-w-[450px]">
+    <label htmlFor={inputId} className="sr-only">Newsletter email address</label>
+    <div className="flex flex-wrap gap-2">
+      <input id={inputId} type="email" name="email" autoComplete="off" required placeholder="you@example.invalid"
+        className="min-h-11 min-w-0 flex-[1_1_185px] rounded-[10px] border border-acd-control px-3"
+        aria-invalid={error} aria-describedby={error ? inputId + "-error" : undefined} onChange={() => setError(false)} />
+      <button type="submit" className={cta + " grow sm:grow-0"}>Subscribe</button>
+    </div>
+    {error && <p id={inputId + "-error"} role="alert" className="mt-2 text-sm text-acd-caution">Enter a test email address ending in .invalid.</p>}
+    <p className="mt-2 text-center text-xs text-acd-muted">Preview only. No email will be sent.</p>
+  </form>;
 }
 
-function isNewsletterPromptContext(
-  value: unknown
-): value is NewsletterPromptContext {
-  if (!value || typeof value !== "object") return false;
+type Props = { simulated: boolean; automatic: boolean; accountsAvailable: boolean };
 
-  const candidate = value as Partial<NewsletterPromptContext>;
-  return (
-    (candidate.placement === "banner" ||
-      candidate.placement === "about_trigger" ||
-      candidate.placement === "header") &&
-    candidate.trigger === "manual"
-  );
+export default function NewsletterPromptProvider(props: Props) {
+  const pathname = usePathname();
+  return <NewsletterPrompt key={pathname} pathname={pathname} {...props} />;
 }
 
-
-export default function NewsletterPromptProvider() {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const focusReturnRef = useRef<HTMLElement | null>(null);
-  const successHandledRef = useRef(false);
-  const autoPromptOpenedRef = useRef(false);
-  const openContextRef = useRef<NewsletterPromptContext>({
-    placement: "automatic_popup",
-    trigger: "timer",
-  });
-  const descriptionId = useId();
+function NewsletterPrompt({ pathname, simulated, automatic, accountsAvailable }: Props & { pathname: string }) {
+  const store = useMemo(() => invitationStorage(simulated), [simulated]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const active = useRef<Prompt | null>(null);
+  const formContext = useRef<NewsletterPromptContext | null>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const seen = useRef(false);
+  const startedAt = useRef(0);
   const titleId = useId();
-  const [isOpen, setIsOpen] = useState(false);
-  const [shouldPrepare, setShouldPrepare] = useState(false);
-  const [loadKey, setLoadKey] = useState(0);
-  const [status, setStatus] = useState<EmbedStatus>("loading");
-  const [showSuccessToast, setShowSuccessToast] = useState(false);
+  const descriptionId = useId();
+  const [session, setSession] = useState<Session>("unavailable");
+  const [prepared, setPrepared] = useState(false);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const guest = !accountsAvailable || session === "guest";
+  const canInviteToAccount = accountsAvailable && guest;
 
-  const prepareNewsletter = useCallback(() => {
-    if (status === "error") setLoadKey((current) => current + 1);
-    setShouldPrepare(true);
-  }, [status]);
+  const changePrompt = useCallback((next: Prompt | null) => {
+    active.current = next;
+    setPrompt(next);
+  }, []);
 
-  const openNewsletter = useCallback(
-    (
-      context: NewsletterPromptContext,
-      focusReturnTarget: HTMLElement | null = null
-    ) => {
-      if (isOpen) return;
+  const open = useCallback((invitation: Invitation, context: NewsletterPromptContext) => {
+    if (active.current) return;
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (invitation === "newsletter") {
+      formContext.current = context;
+      setPrepared(true);
+      if (!simulated) trackNewsletterPromptViewed(context);
+    } else if (!simulated) trackAccountInvitation("viewed", context);
+    seen.current = true;
+    store.markSeen(Date.now());
+    changePrompt({ invitation, context });
+  }, [changePrompt, simulated, store]);
 
-      successHandledRef.current = false;
-      openContextRef.current = context;
-      focusReturnRef.current =
-        context.trigger === "manual" ? focusReturnTarget : null;
-      prepareNewsletter();
-      writeStorage(
-        getSessionStorage(),
-        NEWSLETTER_PROMPT_SHOWN_SESSION_KEY,
-        "true"
-      );
-      setIsOpen(true);
-      trackNewsletterPromptViewed(context);
-    },
-    [isOpen, prepareNewsletter]
-  );
+  const close = useCallback((method: NewsletterDismissMethod) => {
+    const current = active.current;
+    if (!current) return;
+    if (current.invitation !== "receipt") {
+      store.dismiss(current.invitation, Date.now());
+      if (!simulated) {
+        if (current.invitation === "newsletter") trackNewsletterPromptDismissed(current.context, method);
+        else trackAccountInvitation("dismissed", current.context, { method, afterSubmission: current.afterSubmission });
+      }
+    }
+    changePrompt(null);
+  }, [changePrompt, simulated, store]);
 
-  const closeNewsletter = useCallback(
-    (dismissMethod: NewsletterDismissMethod) => {
-      if (!isOpen) return;
+  const submitted = useCallback(() => {
+    const context = formContext.current;
+    if (!context) return;
+    formContext.current = null;
+    const now = Date.now();
+    store.submitted(now);
+    setPrepared(false);
+    if (!simulated) trackNewsletterSignupSubmitted(context);
+    if (active.current?.invitation !== "newsletter") return;
+    const invite = canInviteToAccount && !store.accountKnown() && isInvitationDue(now, store.dismissals("account"));
+    if (invite && !simulated) trackAccountInvitation("viewed", context, { afterSubmission: true });
+    changePrompt({ invitation: invite ? "account" : "receipt", context, afterSubmission: true });
+  }, [canInviteToAccount, changePrompt, simulated, store]);
 
-      writeStorage(
-        getLocalStorage(),
-        NEWSLETTER_PROMPT_DISMISSED_AT_KEY,
-        new Date().toISOString()
-      );
-      trackNewsletterPromptDismissed(
-        openContextRef.current,
-        dismissMethod
-      );
-      setIsOpen(false);
-    },
-    [isOpen]
-  );
+  const createAccount = () => {
+    const current = active.current;
+    if (!current || current.invitation !== "account") return;
+    markNewsletterRegistration(simulated);
+    if (!simulated) trackAccountInvitation("clicked", current.context, { afterSubmission: current.afterSubmission });
+    changePrompt(null);
+  };
 
   useEffect(() => {
-    if (!NEWSLETTER_ENABLED) return;
+    if (!accountsAvailable) return;
+    return watchCandidateSession(async signal => {
+      try {
+        const reply = await fetch("/account/session/", { signal, cache: "no-store" });
+        if (!reply.ok) return;
+        const { state } = await reply.json();
+        if (signal.aborted) return;
+        if (state === "candidate" || state === "setup") {
+          store.rememberAccount();
+          setSession("registered");
+          if (active.current?.invitation === "account" ||
+              (active.current?.invitation === "newsletter" && active.current.context.trigger !== "manual")) changePrompt(null);
+        } else if (state === "guest") setSession("guest");
+      } catch {
+        // No automatic offer while the account session is unavailable.
+      }
+    }, () => setSession("unavailable"));
+  }, [accountsAvailable, changePrompt, store]);
 
-    const handlePrepare = () => prepareNewsletter();
-    const handleOpen = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      if (!isNewsletterPromptContext(detail)) return;
-
-      const activeElement =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      openNewsletter(detail, activeElement);
-    };
-
-    window.addEventListener(
-      NEWSLETTER_PROMPT_PREPARE_EVENT,
-      handlePrepare
-    );
-    window.addEventListener(NEWSLETTER_PROMPT_OPEN_EVENT, handleOpen);
-
+  useEffect(() => {
+    function prepare() { setPrepared(true); }
+    function manual(event: Event) {
+      const detail = (event as CustomEvent<NewsletterPromptContext>).detail;
+      if (detail?.trigger === "manual" && ["banner", "about_trigger", "footer", "header"].includes(detail.placement)) {
+        open("newsletter", detail);
+      }
+    }
+    window.addEventListener(NEWSLETTER_PROMPT_PREPARE_EVENT, prepare);
+    window.addEventListener(NEWSLETTER_PROMPT_OPEN_EVENT, manual);
     return () => {
-      window.removeEventListener(
-        NEWSLETTER_PROMPT_PREPARE_EVENT,
-        handlePrepare
-      );
-      window.removeEventListener(NEWSLETTER_PROMPT_OPEN_EVENT, handleOpen);
+      window.removeEventListener(NEWSLETTER_PROMPT_PREPARE_EVENT, prepare);
+      window.removeEventListener(NEWSLETTER_PROMPT_OPEN_EVENT, manual);
     };
-  }, [openNewsletter, prepareNewsletter]);
+  }, [open]);
 
   useEffect(() => {
-    if (!showSuccessToast) return;
+    store.renewSession(Date.now());
+  }, [store]);
 
-    const timer = window.setTimeout(
-      () => setShowSuccessToast(false),
-      5_000
-    );
-    return () => window.clearTimeout(timer);
-  }, [showSuccessToast]);
-
-  // Wait for meaningful engagement and never interrupt active interaction.
   useEffect(() => {
-    if (!NEWSLETTER_AUTO_PROMPT_ENABLED || isOpen) return;
+    // A protected, intentional review of the returning-subscriber screen.
+    if (!simulated || !canInviteToAccount || store.accountKnown() || !allowsAutomaticInvitation(pathname)) return;
+    const url = new URL(window.location.href);
+    if (url.hash !== returningPreviewHash) return;
+    const frame = window.requestAnimationFrame(() => {
+      url.hash = "";
+      window.history.replaceState(window.history.state, "", url);
+      open("account", { placement: "automatic_popup", trigger: "manual" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [canInviteToAccount, open, pathname, simulated, store]);
 
-    const localStorage = getLocalStorage();
-    const sessionStorage = getSessionStorage();
-
-    const isEligible = () =>
-      shouldShowAutomaticNewsletterPrompt({
-        dismissedAt: readStorage(
-          localStorage,
-          NEWSLETTER_PROMPT_DISMISSED_AT_KEY
-        ),
-        subscribed:
-          readStorage(localStorage, NEWSLETTER_SUBSCRIBED_KEY) === "true",
-        shownThisSession:
-          readStorage(
-            sessionStorage,
-            NEWSLETTER_PROMPT_SHOWN_SESSION_KEY
-          ) === "true",
-      });
-
-    if (!isEligible()) return;
-
-    const mountedAt = Date.now();
-    let lastInteractionAt = mountedAt;
-    let retryTimer: number | undefined;
-    let pendingTrigger:
-      | Exclude<NewsletterPromptTrigger, "manual">
-      | null = null;
-
-    const clearRetry = () => {
-      if (retryTimer === undefined) return;
-      window.clearTimeout(retryTimer);
-      retryTimer = undefined;
-    };
-
-    const scheduleRetry = (
-      trigger: Exclude<NewsletterPromptTrigger, "manual">,
-      delay = AUTO_PROMPT_RETRY_MS
-    ) => {
-      pendingTrigger = trigger;
-      clearRetry();
-      retryTimer = window.setTimeout(
-        () => attemptOpen(trigger),
-        Math.max(delay, 250)
-      );
-    };
-
-    const attemptOpen = (
-      trigger: Exclude<NewsletterPromptTrigger, "manual">
-    ) => {
-      if (
-        autoPromptOpenedRef.current ||
-        isOpen ||
-        !isEligible()
-      ) {
-        pendingTrigger = null;
-        clearRetry();
+  useEffect(() => {
+    startedAt.current ||= Date.now();
+    if (!automatic || !guest || !allowsAutomaticInvitation(pathname)) return;
+    let retry: number | undefined;
+    let cancelled = false;
+    let lastInteractionAt = startedAt.current;
+    let lastRenew = 0;
+    const select = (now: number) => automaticInvitation({
+      now, knownAccount: store.accountKnown(), sessionSeen: seen.current || store.sessionSeen(now),
+      newsletter: store.recognition(now), newsletterDismissals: store.dismissals("newsletter"),
+      accountDismissals: store.dismissals("account"), accountsAvailable,
+    });
+    const age = () => Date.now() - startedAt.current;
+    type AutomaticTrigger = Exclude<NewsletterPromptTrigger, "manual">;
+    function schedule(trigger: AutomaticTrigger, delay: number) {
+      window.clearTimeout(retry);
+      retry = window.setTimeout(() => attempt(trigger), Math.max(delay, 250));
+    }
+    function mayOpen() {
+      return document.visibilityState === "visible" && !hasActiveInteraction(dialog.current)
+        && Date.now() - lastInteractionAt >= interactionGrace;
+    }
+    function attempt(trigger: AutomaticTrigger) {
+      if (cancelled || active.current || !select(Date.now())) return;
+      if (age() < NEWSLETTER_AUTO_PROMPT_MIN_PAGE_AGE_MS) {
+        schedule(trigger, NEWSLETTER_AUTO_PROMPT_MIN_PAGE_AGE_MS - age());
         return;
       }
-
-      const now = Date.now();
-      const pageAge = now - mountedAt;
-
-      if (pageAge < NEWSLETTER_AUTO_PROMPT_MIN_PAGE_AGE_MS) {
-        scheduleRetry(
-          trigger,
-          NEWSLETTER_AUTO_PROMPT_MIN_PAGE_AGE_MS - pageAge
-        );
+      if (!mayOpen()) {
+        schedule(trigger, interactionGrace);
         return;
       }
-
-      if (
-        document.visibilityState !== "visible" ||
-        isTextEntryActive() ||
-        isAnotherInteractiveSurfaceOpen(dialogRef.current) ||
-        now - lastInteractionAt < RECENT_INTERACTION_GRACE_MS
-      ) {
-        scheduleRetry(trigger);
-        return;
-      }
-
-      autoPromptOpenedRef.current = true;
-      pendingTrigger = null;
-      clearRetry();
-      openNewsletter({
-        placement: "automatic_popup",
-        trigger,
-      });
-    };
-
-    const handleScroll = () => {
+      const claim = () => {
+        if (cancelled || active.current || !mayOpen()) return;
+        const next = select(Date.now());
+        if (next) open(next, { placement: "automatic_popup", trigger });
+      };
+      // Serialize openings across tabs where supported. The shared timestamp
+      // remains the fallback and the cross-tab browsing-session guard.
+      if (navigator.locks) void navigator.locks.request("acd-newsletter-prompt", claim).catch(claim);
+      else claim();
+    }
+    function interaction() {
       lastInteractionAt = Date.now();
-      if (
-        !hasReachedNewsletterScrollThreshold({
-          scrollY: window.scrollY,
-          viewportHeight: window.innerHeight,
-          documentHeight: document.documentElement.scrollHeight,
-        })
-      ) {
-        return;
+      if (lastInteractionAt - lastRenew >= 60_000) {
+        lastRenew = lastInteractionAt;
+        store.renewSession(lastRenew);
       }
-
-      // Debounce until the visitor has stopped actively scrolling.
-      scheduleRetry("scroll");
-    };
-
-    const markInteraction = () => {
-      lastInteractionAt = Date.now();
-    };
-
-    const retryAfterInteraction = () => {
-      if (!pendingTrigger) return;
-      scheduleRetry(pendingTrigger, 1_000);
-    };
-
-    const retryWhenVisible = () => {
-      if (
-        document.visibilityState === "visible" &&
-        pendingTrigger
-      ) {
-        scheduleRetry(pendingTrigger, 1_000);
-      }
-    };
-
-    const timer = window.setTimeout(
-      () => attemptOpen("timer"),
-      NEWSLETTER_AUTO_PROMPT_DELAY_MS
-    );
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    window.addEventListener("pointerdown", markInteraction, true);
-    window.addEventListener("keydown", markInteraction, true);
-    document.addEventListener("focusout", retryAfterInteraction);
-    document.addEventListener("visibilitychange", retryWhenVisible);
-
+    }
+    function scroll() {
+      interaction();
+      if (hasReachedNewsletterScrollThreshold({
+        scrollY: window.scrollY, viewportHeight: window.innerHeight, documentHeight: document.documentElement.scrollHeight,
+      })) schedule("scroll", interactionGrace);
+    }
+    const timer = window.setTimeout(() => attempt("timer"), Math.max(250, NEWSLETTER_AUTO_PROMPT_DELAY_MS - age()));
+    window.addEventListener("scroll", scroll, { passive: true });
+    window.addEventListener("pointerdown", interaction, true);
+    window.addEventListener("keydown", interaction, true);
+    window.addEventListener("input", interaction, true);
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
-      clearRetry();
-      window.removeEventListener("scroll", handleScroll);
-      window.removeEventListener("pointerdown", markInteraction, true);
-      window.removeEventListener("keydown", markInteraction, true);
-      document.removeEventListener("focusout", retryAfterInteraction);
-      document.removeEventListener("visibilitychange", retryWhenVisible);
+      window.clearTimeout(retry);
+      window.removeEventListener("scroll", scroll);
+      window.removeEventListener("pointerdown", interaction, true);
+      window.removeEventListener("keydown", interaction, true);
+      window.removeEventListener("input", interaction, true);
     };
-  }, [isOpen, openNewsletter]);
+  }, [accountsAvailable, automatic, guest, open, pathname, store]);
 
-  // ACD owns popup timing. Load the real form directly so the separate Beehiiv
-  // loader cannot suppress it based on its own subscriber cookies or triggers.
+  const isOpen = prompt !== null;
   useEffect(() => {
-    if (!shouldPrepare || !hostRef.current) return;
-    const host = hostRef.current;
-    setStatus("loading");
-    const iframe = document.createElement("iframe");
-    iframe.title = "Africa Career Desk newsletter signup form";
-    iframe.style.cssText = "display:block;width:100%;height:200px;border:0;";
-    // Keep the frame visible, including slow loads and HUMAN verification pages.
-    const timeout = window.setTimeout(() => setStatus("error"), EMBED_LOAD_TIMEOUT_MS);
-    const ready = () => { window.clearTimeout(timeout); setStatus("ready"); };
-    const send = (type: string) => iframe.contentWindow?.postMessage({ type, payload: { handlesRedirect: false } }, BEEHIIV_ORIGIN);
-    const onLoad = () => send("beehiiv:parent-loaded");
-    const onError = () => { window.clearTimeout(timeout); setStatus("error"); };
-    const resize = () => send("beehiiv:resize");
-    const handleMessage = (event: MessageEvent) => {
-      if (event.origin !== BEEHIIV_ORIGIN || event.source !== iframe.contentWindow || !event.data || typeof event.data !== "object") return;
-      const { type, payload } = event.data;
-      if (type === "beehiiv:child-loaded") { ready(); send("beehiiv:parent-loaded"); }
-      if (type === "beehiiv:styles" || type === "beehiiv:challenge") {
-        ready();
-        const height = Number.parseFloat(String(payload?.height ?? ""));
-        if (Number.isFinite(height) && height > 0) iframe.style.height = Math.min(2000, Math.max(type === "beehiiv:challenge" ? 400 : 120, height)) + "px";
-      }
-      if (type === "beehiiv:challenge-resolved") resize();
-      if (type === "beehiiv:submitted" || type === "beehiiv:success-toast") {
-        if (successHandledRef.current) return;
-        successHandledRef.current = true;
-        writeStorage(getLocalStorage(), NEWSLETTER_SUBSCRIBED_KEY, "true");
-        removeStorage(getLocalStorage(), NEWSLETTER_PROMPT_DISMISSED_AT_KEY);
-        trackNewsletterSignupSubmitted(openContextRef.current);
-        focusReturnRef.current = null;
-        setIsOpen(false);
-        setShouldPrepare(false);
-        setShowSuccessToast(true);
-      }
-    };
-    iframe.addEventListener("load", onLoad);
-    iframe.addEventListener("error", onError);
-    window.addEventListener("message", handleMessage);
-    window.addEventListener("resize", resize);
-    iframe.src = `${BEEHIIV_FORM_URL}?layout=slim`;
-    host.appendChild(iframe);
-    return () => {
-      window.clearTimeout(timeout);
-      iframe.removeEventListener("load", onLoad);
-      iframe.removeEventListener("error", onError);
-      window.removeEventListener("message", handleMessage);
-      window.removeEventListener("resize", resize);
-      iframe.remove();
-    };
-  }, [loadKey, shouldPrepare]);
-
-  // Accessible modal behavior: scroll lock, Escape, focus trap, and focus
-  // restoration for manually opened dialogs.
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const dialog = dialogRef.current;
-    const focusReturnTarget = focusReturnRef.current;
-    if (!dialog) return;
-
-    const previousOverflow = document.body.style.overflow;
+    const element = dialog.current;
+    if (!isOpen || !element) return;
+    element.showModal();
+    const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeNewsletter("escape");
-        return;
-      }
-
-      if (event.key !== "Tab") return;
-      const focusable = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], iframe, input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      );
-      if (!focusable.length) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", handleKeyDown);
-      focusReturnTarget?.focus();
-      focusReturnRef.current = null;
+      element.close();
+      document.body.style.overflow = overflow;
+      returnFocus.current?.focus();
+      returnFocus.current = null;
     };
-  }, [closeNewsletter, isOpen]);
+  }, [isOpen]);
 
-  if (!NEWSLETTER_ENABLED) return null;
+  const stage = prompt?.invitation;
+  useEffect(() => {
+    if (stage) heading.current?.focus();
+  }, [stage]);
 
-  return (
-    <>
-      {shouldPrepare && (
-        <div
-          className={`fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 md:p-8 ${
-            isOpen
-              ? "bg-acd-navy/45"
-              : "invisible pointer-events-none"
-          }`}
-          aria-hidden={!isOpen}
-          onMouseDown={(event) => {
-            if (isOpen && event.target === event.currentTarget) {
-              closeNewsletter("backdrop");
-            }
-          }}
-        >
-          <div
-            ref={dialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            aria-describedby={descriptionId}
-            className="relative max-h-[78dvh] w-full max-w-[660px] overflow-y-auto rounded-t-[24px] border border-acd-border-light bg-white p-3 pb-4 shadow-[0_24px_70px_rgba(20,43,63,0.28)] sm:max-h-[calc(100vh-2rem)] sm:rounded-[20px] sm:p-5 md:max-h-[calc(100vh-4rem)]"
-          >
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-acd-border sm:hidden"
-            />
-            <h2 id={titleId} className="mx-auto mb-3 mt-8 max-w-[520px] px-3 text-center font-serif text-[26px] leading-tight text-acd-navy sm:text-[30px]">
-              Africa-focused career opportunities, straight to your inbox
-            </h2>
+  const account = stage === "account";
+  const receipt = stage === "receipt";
+  const newsletter = !account && !receipt;
 
-
-            <p id={descriptionId} className="mx-auto mb-5 max-w-[480px] px-3 text-center text-[15px] text-acd-muted">
-              Get curated roles, deadline alerts and practical career intelligence.
-            </p>
-
-            {status === "loading" && <p role="status" className="m-0 py-2 text-center text-[13px] text-acd-muted">Loading secure signup…</p>}
-            {status === "error" && (
-              <div role="status" className="mb-3 rounded-lg bg-acd-green-pale p-4 text-center text-[14px] text-acd-muted">
-                <p className="m-0">Having trouble loading the form? Open the secure signup page or retry here.</p>
-                <div className="mt-3 flex flex-wrap justify-center gap-4">
-                  <a className="font-semibold underline" href={BEEHIIV_FORM_URL} target="_blank" rel="noopener noreferrer">Open signup form directly</a>
-                  <button type="button" className="underline" onClick={() => { setStatus("loading"); setLoadKey(current => current + 1); }}>Retry signup</button>
-                </div>
-              </div>
-            )}
-            <div ref={hostRef} className="w-full" />
-
-            <div className="mt-0.5 flex justify-center sm:mt-1">
-              <button
-                type="button"
-                ref={closeButtonRef}
-                onClick={() => closeNewsletter("not_now")}
-                className="min-h-10 rounded-[10px] px-5 text-[14px] font-medium text-acd-muted transition-colors hover:bg-acd-green-pale hover:text-acd-green focus:outline-none focus:ring-2 focus:ring-acd-green sm:min-h-11"
-              >
-                Not now
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {showSuccessToast && (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-          className="fixed bottom-5 right-5 z-[60] max-w-[calc(100vw-2.5rem)] rounded-[14px] border border-acd-border-green bg-white px-5 py-4 text-[15px] font-medium text-acd-green-body shadow-[0_18px_40px_rgba(20,43,63,0.18)]"
-        >
-          Check your inbox to confirm your subscription.
-        </div>
-      )}
-    </>
-  );
+  return <dialog ref={dialog} className="newsletter-invitation" aria-labelledby={titleId} aria-describedby={descriptionId}
+    onCancel={event => { event.preventDefault(); close("escape"); }}
+    onPointerDown={event => { if (event.target === event.currentTarget) close("backdrop"); }}>
+    <section key={stage ?? "newsletter"} className="newsletter-invitation-content relative px-5 pb-5 pt-6 sm:px-8 sm:pb-7 sm:pt-8">
+      <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-acd-border sm:hidden" />
+      <button type="button" aria-label="Close" onClick={() => close("close_button")}
+        className="absolute right-2 top-2 grid min-h-11 min-w-11 place-items-center rounded-[10px] text-acd-muted hover:bg-acd-green-pale focus-visible:outline-2 focus-visible:outline-acd-green">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+      {account && prompt?.afterSubmission && <div role="status" className="mb-5 mr-7 rounded-[10px] bg-acd-green-pale px-3 py-2.5 text-sm text-acd-green-body">
+        <strong>Check your inbox to confirm your newsletter subscription.</strong>
+        {simulated && <span className="block">Preview simulation. No email was sent.</span>}
+      </div>}
+      <h2 ref={heading} id={titleId} tabIndex={-1} className="mx-auto mb-3 max-w-[520px] px-5 text-center font-serif text-[26px] leading-tight text-acd-navy outline-none sm:text-[30px]">
+        {account ? "Make Africa Career Desk yours." : receipt ? "Check your inbox" : "Africa-focused career opportunities, straight to your inbox"}
+      </h2>
+      <p id={descriptionId} className="mx-auto mb-5 max-w-[480px] text-center text-[15px] text-acd-muted">
+        {account ? "Create a free account to personalise your job search."
+          : receipt ? simulated ? "This is a simulated newsletter request. No email was sent." : "Confirm your newsletter subscription using the link in your email."
+          : "Get curated roles, deadline alerts and practical career intelligence."}
+      </p>
+      {simulated && stage === "newsletter" && <RehearsalForm onSubmitted={submitted} />}
+      {!simulated && newsletter && prepared && <BeehiivPromptForm onSubmitted={submitted} />}
+      {account && <ul className="mx-auto mb-5 grid w-fit gap-2 text-sm text-acd-navy sm:text-[15px]">
+        {["Discover opportunities matching your preferences.", "Save and track jobs.", "Receive tailored job alerts."].map(benefit =>
+          <li key={benefit} className="flex items-baseline gap-2.5"><span aria-hidden="true" className="font-semibold text-acd-green">✓</span>{benefit}</li>)}
+      </ul>}
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        {account && <Link href={CANDIDATE_SIGNUP_PATH} onClick={createAccount} className={cta}>Create my free account</Link>}
+        <button type="button" onClick={() => close("not_now")} className={secondary}>
+          {account ? "Maybe later" : receipt ? "Close" : "Not now"}
+        </button>
+      </div>
+    </section>
+  </dialog>;
 }

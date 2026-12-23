@@ -1,0 +1,40 @@
+{
+  "day": "2026-12-02",
+  "catalogueSha256": "fde8cc5f033f090197974ed2c96c3c1f5c639e6d795c98009103c44f6cad51c7",
+  "checks": [
+    {
+      "sourceId": "registry-employer-440-fedgroup-financial-holdings-ats",
+      "boardUrl": "https://applybe.com/fedgroup/search/results/all/1",
+      "checkedAt": "2026-12-01T23:03:45Z",
+      "result": "partially_successful",
+      "listed": 5,
+      "boardTotal": 5,
+      "detailAttempts": 1,
+      "note": "The employer-linked Applybe board showed page 1 of 1. Three other cards explicitly name partner Matriarch. One Fedgroup detail and its role-specific Apply form were inspected. The other four details were outside this bounded check.",
+      "postings": [
+        {
+          "key": "7212792",
+          "url": "https://applybe.com/fedgroup/search/vacancy/all/1/7212792/senior%20associate%20(private%20lending)%20sandton%20south%20africa.html",
+          "title": "Senior Associate (Private Lending)",
+          "location": "Sandton, South Africa",
+          "country": "South Africa",
+          "requisitionId": "Fed55",
+          "publishedAt": "2026-11-27",
+          "deadline": "2026-12-04",
+          "duties": [
+            "Source private lending transactions and lead credit approval, negotiation, due diligence and closing.",
+            "Review credit packs, valuations and financial models and defend recommendations to the investment or credit committee.",
+            "Monitor loan book performance, covenant breaches, renewals and restructurings and supervise the analysts supporting the portfolio."
+          ],
+          "context": "Fedgroup Alternative Asset Management names its Private Lending team. Duties are summaries of the official detail. The listing and detail both display 04 Dec 2026 10:00 with no timezone. The posting describes transaction execution and underwriting, with Legal among the collaborating teams.",
+          "investmentLegalReview": false,
+          "application": {
+            "check": "role-specific-form",
+            "url": "https://applybe.com/fedgroup/search/apply/all/1/7212792/senior%20associate%20(private%20lending)%20sandton%20south%20africa.html",
+            "note": "The public ATS form showed Senior Associate (Private Lending) and reference Fed55. The URL preserved key 7212792. No account creation, file upload or submission was performed."
+          }
+        }
+      ]
+    }
+  ]
+}

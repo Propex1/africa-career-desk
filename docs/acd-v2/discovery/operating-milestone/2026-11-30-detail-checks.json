@@ -1,0 +1,99 @@
+{
+  "reportSha256": "dddd7d90b57891b9bb4c2872079b8cc0d8140e16142e8a215276515dde571706",
+  "day": "2026-11-30",
+  "sources": [
+    {
+      "upstreamSourceId": "crossboundary-jazzhr",
+      "registeredSourceId": "crossboundary-jazzhr",
+      "details": [
+        {
+          "sourceKey": "370ee06f0d428d326ae70523e1783377f4f400f1f4d395e3ab9c765ebd17cf15",
+          "postingUrl": "https://crossboundary.applytojob.com/apply/H5AR9vjMfA/Analyst-Senegal",
+          "checkedAt": "2026-11-30T22:32:55Z",
+          "application": "available",
+          "responsibilities": [
+            "Support transaction advisory work including financial modelling, valuation, and investment analysis"
+          ],
+          "note": "Role-specific JazzHR page displayed the embedded application form. No public deadline corroborated on this detail page.",
+          "location": "Senegal",
+          "country": "Senegal",
+          "applicationUrl": "https://crossboundary.applytojob.com/apply/H5AR9vjMfA/Analyst-Senegal"
+        },
+        {
+          "sourceKey": "3b594587406bd7ad118a93178eba10ff8f9af3d64537f96f885bf9e052210464",
+          "postingUrl": "https://crossboundary.applytojob.com/apply/XwOeUO2FLt/Associate-The-Gambia",
+          "checkedAt": "2026-11-30T22:32:55Z",
+          "application": "available",
+          "responsibilities": [
+            "Identifying and evaluating investment opportunities"
+          ],
+          "note": "Role-specific JazzHR page displayed the embedded application form. No public deadline corroborated on this detail page.",
+          "location": "The Gambia",
+          "country": "The Gambia",
+          "applicationUrl": "https://crossboundary.applytojob.com/apply/XwOeUO2FLt/Associate-The-Gambia"
+        }
+      ]
+    },
+    {
+      "upstreamSourceId": "acumen-greenhouse",
+      "registeredSourceId": "acumen-greenhouse-pilot",
+      "details": [
+        {
+          "sourceKey": "c425f1e0ee2893229265e58eb7d948fa323a454437a9d507daaf30309cfefd1d",
+          "postingUrl": "https://job-boards.greenhouse.io/acumen/jobs/8960167002",
+          "checkedAt": "2026-11-30T22:32:55Z",
+          "application": "available",
+          "responsibilities": [
+            "Support the assessment of enterprise investment readiness"
+          ],
+          "note": "The official Greenhouse detail displayed its own application form. Catalogue exact URL match is retained.",
+          "country": "Kenya",
+          "applicationUrl": "https://job-boards.greenhouse.io/acumen/jobs/8960167002"
+        }
+      ]
+    },
+    {
+      "upstreamSourceId": "ebrd-successfactors",
+      "registeredSourceId": "ebrd-successfactors",
+      "details": [
+        {
+          "sourceKey": "4f373a2fb0d5ed1d39ee750c14599be5f74d4ce6b82c7ffe3093887407145abf",
+          "postingUrl": "https://jobs.ebrd.com/job/London-Analyst-Sustainable-Infrastructure-Middle-East-&-Africa/1459601433",
+          "checkedAt": "2026-11-30T22:32:55Z",
+          "application": "unknown",
+          "responsibilities": [
+            "analyse and evaluate potential risks related to the proposed project"
+          ],
+          "note": "Official detail was readable and supplied the deadline. The role-specific Apply link redirected to the generic EBRD jobs homepage during the public check.",
+          "location": "London",
+          "country": "United Kingdom",
+          "deadline": "2026-12-07",
+          "publishedAt": "2026-11-23",
+          "applicationUrl": "https://jobs.ebrd.com/talentcommunity/apply/1459601433/?locale=en_GB",
+          "detailExcerpt": "analyse and evaluate potential risks related to the proposed project"
+        },
+        {
+          "sourceKey": "d75f9ee5e5fca1045c14a5fa5571451789be8b51d2a296b81ebee5e14f5056d3",
+          "postingUrl": "https://jobs.ebrd.com/job/London-Analyst%2C-Fund-Investments/1461506033",
+          "checkedAt": "2026-11-30T22:32:55Z",
+          "application": "unknown",
+          "responsibilities": [
+            "participating in comprehensive due diligence, including financial, market, integrity and EBRD policy compliance"
+          ],
+          "note": "Official detail was readable and supplied the deadline. The role-specific Apply link redirected to the generic EBRD jobs homepage. Africa mandate requires editorial assessment.",
+          "location": "London",
+          "country": "United Kingdom",
+          "deadline": "2026-12-11",
+          "publishedAt": "2026-11-27",
+          "applicationUrl": "https://jobs.ebrd.com/talentcommunity/apply/1461506033/?locale=en_GB",
+          "detailExcerpt": "participating in comprehensive due diligence, including financial, market, integrity and EBRD policy compliance"
+        }
+      ]
+    },
+    {
+      "upstreamSourceId": "partech-workable",
+      "registeredSourceId": "partech-workable",
+      "details": []
+    }
+  ]
+}

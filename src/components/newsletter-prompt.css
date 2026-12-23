@@ -1,0 +1,25 @@
+@reference "../app/globals.css";
+
+.newsletter-invitation {
+  @apply fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[660px] overflow-y-auto rounded-[20px] border border-acd-border-light bg-white text-acd-navy;
+  box-shadow: 0 24px 70px rgb(20 43 63 / 28%);
+}
+
+.newsletter-invitation::backdrop { background: rgb(20 43 63 / 45%); }
+
+@media (max-width: 639px) {
+  .newsletter-invitation {
+    @apply inset-auto bottom-0 m-0 max-h-[88dvh] w-full max-w-none rounded-t-[24px] rounded-b-none;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .newsletter-invitation[open] .newsletter-invitation-content {
+    animation: newsletter-step-in 160ms ease-out both;
+  }
+}
+@keyframes newsletter-step-in {
+  from { opacity: .4; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}

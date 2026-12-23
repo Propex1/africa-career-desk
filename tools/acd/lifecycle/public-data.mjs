@@ -20,6 +20,7 @@ export function publicModules(root = process.cwd(), lifecycleState) {
     vm.runInThisContext('(function(require,module,exports){' + code + '\n})', { filename: file })(req,loadedModule,loadedModule.exports);
     return loadedModule.exports;
   }
-  return { records: load(path.join(root,'src/data/opportunities.ts')).OPPORTUNITIES,
+  const { OPPORTUNITIES, JOBS } = load(path.join(root, 'src/data/opportunities.ts'));
+  return { records: OPPORTUNITIES, jobs: JOBS,
     snapshot: load(path.join(root,'src/lib/production-freshness.ts')).productionFreshness };
 }

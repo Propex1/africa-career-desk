@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import JobCard from "@/components/JobCard";
-import { JOBS } from "@/data/opportunities";
+import { jobsForDiscovery } from "@/lib/preview-job-visibility";
 import { ENABLED_JOB_CATEGORY_PAGES } from "@/data/job-categories";
 import { filterJobsForCategory, getEnabledJobCategory, jobCategoryMetadata } from "@/lib/job-categories";
 import { NO_INDEX_ROBOTS } from "@/lib/seo";
@@ -29,7 +29,7 @@ export default async function JobCategoryPage({ params }: Props) {
   const category = getEnabledJobCategory(slug);
   if (!category) notFound();
 
-  const jobs = filterJobsForCategory(JOBS, category);
+  const jobs = filterJobsForCategory(jobsForDiscovery(), category);
 
   return (
     <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-10 md:py-14">

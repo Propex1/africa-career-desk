@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { Opportunity } from "../../../src/types/index.ts";
 import robots from "../../../src/app/robots.ts";
+import { openApplicationCopy, openApplicationType } from "../../../src/lib/open-application-detail.ts";
 import {
   ACD_SITE_URL,
   buildSitemap,
@@ -54,13 +55,12 @@ test("sitemap contains only core routes and supplied live jobs without fabricate
   const sitemap = buildSitemap([job]);
   const urls = sitemap.map((entry) => entry.url);
 
-  assert.deepEqual(urls.slice(0, 4), [
+  assert.deepEqual(urls.slice(0, 3), [
     `${ACD_SITE_URL}/`,
-    `${ACD_SITE_URL}/programmes/`,
-    `${ACD_SITE_URL}/open-applications/`,
+    `${ACD_SITE_URL}/other-opportunities/`,
     `${ACD_SITE_URL}/about/`,
   ]);
-  assert.deepEqual(urls.slice(4), [`${ACD_SITE_URL}/jobs/${job.slug}/`]);
+  assert.deepEqual(urls.slice(3), [`${ACD_SITE_URL}/jobs/${job.slug}/`]);
   assert.ok(urls.every((url) => url.endsWith("/")));
   assert.ok(sitemap.every((entry) => entry.lastModified === undefined));
   assert.ok(!urls.some((url) => url.includes("programme-slug") || url.includes("open-application-slug")));
@@ -184,7 +184,7 @@ test("JobPosting fails closed without required evidence and does not use ACD pub
 
 test("only individual job detail route references the JobPosting component", () => {
   const root = new URL("../../../src/app/", import.meta.url);
-  const routeFiles = ["page.tsx", "programmes/page.tsx", "open-applications/page.tsx"];
+  const routeFiles = ["page.tsx", "other-opportunities/page.tsx", "programmes/[slug]/page.tsx", "open-applications/[slug]/page.tsx"];
 
   for (const route of routeFiles) {
     const source = readFileSync(new URL(route, root), "utf8");
@@ -195,12 +195,11 @@ test("only individual job detail route references the JobPosting component", () 
   assert.match(detailSource, /JobPostingJsonLd/);
 });
 
-test("all existing public routes declare canonicals and sitemap uses live jobs only", () => {
+test("public overviews declare canonicals and sitemap uses live jobs only", () => {
   const appRoot = new URL("../../../src/app/", import.meta.url);
   const staticRoutes = [
     ["page.tsx", 'canonicalPath("/")'],
-    ["programmes/page.tsx", 'canonicalPath("/programmes/")'],
-    ["open-applications/page.tsx", 'canonicalPath("/open-applications/")'],
+    ["other-opportunities/page.tsx", 'canonicalPath("/other-opportunities/")'],
     ["about/page.tsx", 'canonicalPath("/about/")'],
   ];
 
@@ -211,6 +210,19 @@ test("all existing public routes declare canonicals and sitemap uses live jobs o
   }
 
   const sitemapSource = readFileSync(new URL("sitemap.ts", appRoot), "utf8");
-  assert.match(sitemapSource, /buildSitemap\(JOBS\)/);
+  assert.match(sitemapSource, /buildSitemap\(jobsForDiscovery\(\)\)/);
   assert.doesNotMatch(sitemapSource, /OPPORTUNITIES/);
+});
+
+test("open application presentation preserves eligibility and falls back when the source is revised", () => {
+  const id = "ACD-0313";
+  const summary = "Ekuity Capital is based in Tunis. Its careers page accepts expressions of interest. Send an updated CV. The source does not set a deadline.";
+  assert.deepEqual(openApplicationCopy({ id, summary }), {
+    about: ["Ekuity Capital is based in Tunis."],
+    who: ["Its careers page accepts expressions of interest.", "The source does not set a deadline."],
+    how: ["Send an updated CV."],
+  });
+  const updated = "Ekuity Capital is based in Tunis. Follow its updated application instructions.";
+  assert.deepEqual(openApplicationCopy({ id, summary: updated }), { about: [updated], who: [], how: [] });
+  assert.equal(openApplicationType({ company: "NAEEM Holding", title: "NAEEM Holding — Open Application" }), "Open Application");
 });

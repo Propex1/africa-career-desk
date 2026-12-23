@@ -1,0 +1,20 @@
+# Protected multi-account preview
+
+The explicit `multi` mail mode is bound to the existing ACD owner-review branch and its exact Vercel preview origin. The server requires Vercel’s trusted client header for registration, verification, login and recovery. Vercel Authentication must cover the deployment and its aliases. The branch can keep its current owner-only mode until the combined revision, protected access and free capacity have been reviewed.
+
+## Prepare the existing isolated preview
+
+1. Apply [the additive identity migration](../../../tools/acd/backend/preview-multi-identity.sql) as one transaction in the existing `acd_preview` database with its migration administrator. It installs a separate Better Auth schema and a disabled login. The legacy preview identity schema and its stored sessions keep their original scope.
+2. Issue a credential for the dedicated `acd_preview_multi_identity_login` role and place the pinned pooled URL in `ACD_PREVIEW_MULTI_IDENTITY_DATABASE_URL`. Keep this variable Sensitive and scoped to Preview on `acd2/owner-review`. The role uses the new identity schema by default. Reuse the dedicated candidate and lock roles and the existing server secrets. Keep the verified sender and domain-scoped sending key on the same branch scope.
+3. Set `ACD_PREVIEW_CANDIDATE_MAIL_MODE=multi` for the reviewed protected build. The existing owner recipient setting has no bearing on multi-account signup. Keep the established runtime-ready and origin settings scoped to that branch. Reverting the branch configuration to owner mode restores the separate owner-only identity store.
+4. Before the reviewed signup-code build, apply [the signup-code migration](../../../tools/acd/backend/preview-multi-signup-code.sql) in one transaction with the same migration administrator. For a previously prepared multi-account preview, apply only this second migration. It extends the existing outbox and retains accounts, roles, credentials and pending rows.
+
+These steps are release preparation for the existing protected preview. They require the coordinator’s exact-commit visual, functional, cost and protection review and the existing private handoff for credentials. Actual signup and inbox checks belong to Work.
+
+## Acceptance and diagnosis
+
+- Register using two distinct inboxes under the tester’s control and enter the six-digit codes received by email. The original browser retains its chosen password when its signup proof matches. Verification from another browser or a signup pending since the link-based release requires a new password after entry of the correct code. For a pending link-based signup, request a fresh code via resend or retry signup. Verification completes before normal sign-in. Sign in, save distinct preferences and jobs, and verify that the records are separate. Password reset still uses a link. Verify the new login, rejected old login, revoked prior sessions and rejected link reuse.
+- Signup codes expire in ten minutes and allow up to five incorrect submissions. Resend can replace the code after a 60-second cooldown, invalidating the previous challenge. Signup, resend and verification have shared account and client limits. Mail reservations are capped at 20 per UTC day and 120 per UTC month across signup and recovery. A pending message reserves capacity once and can be retried once with the same provider idempotency key. The dispatcher clears its encrypted payload after provider acceptance. Inbox receipt is recorded separately by Work.
+- For a redacted diagnostic, use response status and code, and aggregate counts for the existing identity schema and mail status. Keep addresses, passwords, tokens, cookie values, database URLs and provider response bodies out of logs and GitHub. An accepted form response stays generic for duplicate and recovery requests.
+
+The public runtime remains disabled. The staging mail worker sends verification and reset only. Newsletter subscriptions and live job alerts stay outside this path, and email changes are unavailable in both real-mail preview modes.

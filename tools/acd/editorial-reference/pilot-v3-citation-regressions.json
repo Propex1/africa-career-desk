@@ -1,0 +1,672 @@
+[
+  {
+    "id": "ACD-0018",
+    "originalWire": {
+      "opportunityId": "ACD-0018",
+      "sourceRevision": "4f96ec753790e57835768cdfe8d3f3a415bedae70492e3bd4c2a4e4f0208c2a8",
+      "evidenceRevision": "c52f59e8073b140ad9cec8dfeb989c65a0bb90cfcc50ae9e0ebef466230f0ded",
+      "eligibility": {
+        "decision": "in-scope",
+        "financialWork": "specialist",
+        "reason": "This is a specialist finance role, not a generic admin or commercial post: it is a \"Senior fund-finance leadership role\" with \"end-to-end ownership of the finance function\" and responsibilities for NAV review, capital calls, waterfall calculations, carry modelling, audits, forecasts, controls, and investor reporting.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "Senior fund-finance leadership role at ARM-Harith, reporting to the CEO, with end-to-end ownership of the finance function across GP and fund vehicles in Nigeria and Mauritius."
+          },
+          {
+            "ref": "duty:1",
+            "quote": "Oversee fund accounting and NAV review across all vehicles (Nigeria and Mauritius), ensuring compliance with LPA provisions and investor reporting standards"
+          },
+          {
+            "ref": "duty:3",
+            "quote": "Review and validate capital calls, distributions, and waterfall calculations"
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Produce monthly management accounts and build detailed P&L, balance sheet, and rolling cashflow forecasts"
+          },
+          {
+            "ref": "duty:7",
+            "quote": "Oversee GP commitment tracking, carry modelling, reserves, shareholder loans, and distributions"
+          }
+        ]
+      },
+      "geography": {
+        "finding": "african-location",
+        "reason": "The role is explicitly based in Nigeria, and the finance remit also covers Nigerian vehicles; that is sufficient African location evidence.",
+        "citations": [
+          {
+            "ref": "country",
+            "quote": "Nigeria"
+          },
+          {
+            "ref": "locationDisplay",
+            "quote": "Lagos, Nigeria"
+          },
+          {
+            "ref": "summary",
+            "quote": "...across GP and fund vehicles in Nigeria and Mauritius."
+          }
+        ]
+      },
+      "legal": {
+        "finding": "not-primary-legal",
+        "citations": [
+          {
+            "ref": "duty:12",
+            "quote": "Ensure compliance with all applicable tax and regulatory obligations (LIRS, FIRS/NRS, SEC, FRCN) and interface with legal/compliance on filings"
+          },
+          {
+            "ref": "duty:15",
+            "quote": "Support data room preparation and investor due diligence alongside Investment, Investor Relations, and Legal/Compliance teams"
+          }
+        ]
+      },
+      "classification": {
+        "kind": "mapped",
+        "areaId": "corporate-finance-strategy",
+        "subcategoryId": "fpa-finance-leadership",
+        "jobFunction": "Finance Leadership",
+        "reason": "The primary work is finance leadership: the post is titled Head of Finance and has end-to-end ownership of the finance function, including management accounts, budgeting, forecasting, controls, audit readiness, and board reporting. Although the role includes specialist fund-finance tasks such as NAV review, capital calls, waterfalls, and carry modelling, those duties sit within a finance-leadership remit rather than investment, legal, or advisory work.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "Senior fund-finance leadership role at ARM-Harith, reporting to the CEO, with end-to-end ownership of the finance function across GP and fund vehicles in Nigeria and Mauritius."
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Produce monthly management accounts and build detailed P&L, balance sheet, and rolling cashflow forecasts"
+          },
+          {
+            "ref": "duty:6",
+            "quote": "Monitor firm-level income, expenses, and budgets; ensure compliance with internal controls"
+          },
+          {
+            "ref": "duty:8",
+            "quote": "Develop financial dashboards for Board and Committee reporting"
+          },
+          {
+            "ref": "duty:13",
+            "quote": "Strengthen internal control systems, finance policies, and procedures"
+          },
+          {
+            "ref": "duty:14",
+            "quote": "Maintain audit readiness, support Audit & Risk Committee reporting, and manage the financial risk register"
+          }
+        ]
+      },
+      "uncertainty": []
+    },
+    "reviewedEvidenceIds": {
+      "eligibility": [
+        "summary",
+        "duty:1",
+        "duty:3",
+        "duty:5",
+        "duty:7"
+      ],
+      "geography": [
+        "country",
+        "locationDisplay",
+        "summary"
+      ],
+      "legal": [
+        "duty:12",
+        "duty:15"
+      ],
+      "classification": [
+        "summary",
+        "duty:5",
+        "duty:6",
+        "duty:8",
+        "duty:13",
+        "duty:14"
+      ]
+    },
+    "formattingIssues": {
+      "geography": [
+        "summary"
+      ]
+    }
+  },
+  {
+    "id": "ACD-0037",
+    "originalWire": {
+      "opportunityId": "ACD-0037",
+      "sourceRevision": "44c399b3090f271ea81b26adfcb6f5719c544900da24c61ec038c6e5bd00ab00",
+      "evidenceRevision": "d1bee3af0631b985ce2f7f127a1606fe5e2ba6b76bed4bde626be26c48309592",
+      "eligibility": {
+        "decision": "in-scope",
+        "financialWork": "specialist",
+        "reason": "The role is specialist finance work centered on credit analysis, underwriting support, portfolio risk monitoring, and committee recommendations. It includes independent credit notes, financial model review, stressed-asset analysis, and IFRS 9 model refinement, which are substantive finance responsibilities rather than routine administration.",
+        "citations": [
+          {
+            "ref": "duty:1",
+            "quote": "Conduct thorough credit analysis of new applications and existing portfolio exposures including waivers, amendments and annual reviews"
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Assess financial models and engage counterparties to evaluate credit risk comprehensively"
+          },
+          {
+            "ref": "duty:3",
+            "quote": "Prepare independent credit notes with risk assessments and recommendations for credit committees"
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Monitor the existing portfolio to identify early warning indicators"
+          },
+          {
+            "ref": "duty:9",
+            "quote": "Contribute to credit policy development and IFRS 9 risk model refinement"
+          }
+        ]
+      },
+      "geography": {
+        "finding": "african-mandate",
+        "reason": "The evidence shows a UK base with Nairobi coverage, and the duties reference emerging markets and frontier-market infrastructure credit, which supports a role-level African mandate rather than a non-Africa-only role.",
+        "citations": [
+          {
+            "ref": "locationDisplay",
+            "quote": "London, UK / Nairobi coverage"
+          },
+          {
+            "ref": "summary",
+            "quote": "credit manager role with GuarantCo/PIDG covering project finance, structured facilities, credit notes, portfolio monitoring and frontier-market infrastructure credit."
+          },
+          {
+            "ref": "duty:6",
+            "quote": "Develop geographic risk expertise to inform strategic investment decisions"
+          },
+          {
+            "ref": "duty:7",
+            "quote": "Coach investment teams on credit concepts in emerging markets"
+          }
+        ]
+      },
+      "legal": {
+        "finding": "not-primary-legal",
+        "citations": [
+          {
+            "ref": "duty:4",
+            "quote": "Support transaction progression from application through documentation"
+          }
+        ]
+      },
+      "classification": {
+        "kind": "mapped",
+        "areaId": "development-finance",
+        "subcategoryId": "investment-lending",
+        "jobFunction": "Risk & Underwriting",
+        "reason": "Primary duties are credit underwriting and portfolio risk work for applications, exposures, waivers, amendments, annual reviews, credit notes and policy/model refinement. That fits Development Finance / Investment & Lending, with Risk & Underwriting as the best job function. It is not primarily legal, advisory, trading, or asset-management research.",
+        "citations": [
+          {
+            "ref": "duty:1",
+            "quote": "Conduct thorough credit analysis of new applications and existing portfolio exposures including waivers, amendments and annual reviews"
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Assess financial models and engage counterparties to evaluate credit risk comprehensively"
+          },
+          {
+            "ref": "duty:3",
+            "quote": "Prepare independent credit notes with risk assessments and recommendations for credit committees"
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Monitor the existing portfolio to identify early warning indicators"
+          },
+          {
+            "ref": "duty:9",
+            "quote": "Contribute to credit policy development and IFRS 9 risk model refinement"
+          }
+        ]
+      },
+      "uncertainty": []
+    },
+    "reviewedEvidenceIds": {
+      "eligibility": [
+        "duty:1",
+        "duty:2",
+        "duty:3",
+        "duty:5",
+        "duty:9"
+      ],
+      "geography": [
+        "locationDisplay",
+        "summary",
+        "duty:6",
+        "duty:7"
+      ],
+      "legal": [
+        "duty:4"
+      ],
+      "classification": [
+        "duty:1",
+        "duty:2",
+        "duty:3",
+        "duty:5",
+        "duty:9"
+      ]
+    },
+    "formattingIssues": {
+      "geography": [
+        "summary"
+      ]
+    }
+  },
+  {
+    "id": "ACD-0089",
+    "originalWire": {
+      "opportunityId": "ACD-0089",
+      "sourceRevision": "9f7ddd09ef69dfcd9ae61dd8d5d8970a6e432f1b358b42c15eed418bb45d398e",
+      "evidenceRevision": "7ed6a37b2c06886cf6e1d17a6f2b1b96b7334254a5c2923f025bb9fa00a3b6b3",
+      "eligibility": {
+        "decision": "needs-review",
+        "financialWork": "unclear",
+        "reason": "The evidence suggests an investment-oriented role, but it does not describe the actual duties, work product, or decisions. The available text only says the role is for an “Associate Investment Officer” and that candidates should have “investment, finance and private-sector development experience”; title and experience requirements alone are not enough to confirm specialist finance work.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "IFC associate investment role based in Luanda, suitable for candidates with investment, finance and private-sector development experience."
+          },
+          {
+            "ref": "summary",
+            "quote": "Associate Investment Officer"
+          }
+        ]
+      },
+      "geography": {
+        "finding": "african-location",
+        "reason": "The role is explicitly based in Luanda, Angola, which is an African location.",
+        "citations": [
+          {
+            "ref": "locationDisplay",
+            "quote": "Luanda, Angola"
+          },
+          {
+            "ref": "country",
+            "quote": "Angola"
+          }
+        ]
+      },
+      "legal": {
+        "finding": "not-primary-legal",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "IFC associate investment role based in Luanda, suitable for candidates with investment, finance and private-sector development experience."
+          }
+        ]
+      },
+      "classification": {
+        "kind": "unresolved",
+        "areaId": null,
+        "subcategoryId": null,
+        "jobFunction": null,
+        "reason": "There is not enough duty-level evidence to map the role to a specific finance category. The available excerpts identify an investment title and relevant experience, but they do not describe the primary responsibilities, who uses the outputs, or the decisions affected.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "IFC associate investment role based in Luanda, suitable for candidates with investment, finance and private-sector development experience."
+          },
+          {
+            "ref": "summary",
+            "quote": "Associate Investment Officer"
+          }
+        ]
+      },
+      "uncertainty": [
+        "missing-duties",
+        "no-precise-subcategory",
+        "ambiguous-primary-duty"
+      ]
+    },
+    "reviewedEvidenceIds": {
+      "eligibility": [
+        "summary"
+      ],
+      "geography": [
+        "locationDisplay",
+        "country"
+      ],
+      "legal": [
+        "summary"
+      ],
+      "classification": [
+        "summary"
+      ]
+    },
+    "formattingIssues": {
+      "eligibility": [
+        "summary"
+      ],
+      "classification": [
+        "summary"
+      ]
+    }
+  },
+  {
+    "id": "DRAFT-51760136ae78",
+    "originalWire": {
+      "opportunityId": "DRAFT-51760136ae78",
+      "sourceRevision": "a54ceceb23bf87404b0369058262ea08fb796c5db29cd0889aaa8a7e2f618bba",
+      "evidenceRevision": "1ba2ad88e3b3d274952203411e52bf683c6569fbf6226d2a7b3226ee7e7e5a77",
+      "eligibility": {
+        "decision": "in-scope",
+        "financialWork": "specialist",
+        "reason": "Le rôle comporte des responsabilités financières spécialisées et récurrentes: origination, analyse financière des contreparties, préparation de modèles, analyse de structuration financière, rédaction de notes au comité et suivi/notation de crédit du portefeuille. Cela dépasse une fonction commerciale ou administrative générale et correspond à du travail d’investissement/financement spécialisé.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "Sous la supervision du Directeur Régional PROPARCO et en appui aux chargés d’affaires du bureau, vous contribuerez au développement du portefeuille de clients via l’origination et l’identification de nouvelles opérations ainsi qu’au suivi des projets financés par Proparco en Afrique Centrale."
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Analyse financière des contreparties (retraitement de bilans et comptes de résultats, analyse de business plans, etc.), analyse de leur stratégie, de leur marché et de leur positionnement concurrentiel, analyse des risques inhérents au projet, préparation des modèles financiers, analyse de la structuration financière et juridique du projet (garanties apportées notamment)"
+          },
+          {
+            "ref": "duty:3",
+            "quote": "Rédaction des notes au comité d’identification, première étape du processus interne d’octroi"
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Suivi régulier de l'évolution des projets en portefeuille et de la situation des contreparties, actualisation semestrielle de leur notation de crédit."
+          }
+        ]
+      },
+      "geography": {
+        "finding": "african-location",
+        "reason": "La localisation affichée est Douala, au Cameroun, et le résumé mentionne explicitement un suivi des projets financés en Afrique Centrale; cela établit une implantation africaine du poste.",
+        "citations": [
+          {
+            "ref": "locationDisplay",
+            "quote": "Douala, Cameroon"
+          },
+          {
+            "ref": "summary",
+            "quote": "...ainsi qu’au suivi des projets financés par Proparco en Afrique Centrale."
+          }
+        ]
+      },
+      "legal": {
+        "finding": "possibly-investment-legal",
+        "citations": [
+          {
+            "ref": "duty:2",
+            "quote": "analyse de la structuration financière et juridique du projet (garanties apportées notamment)"
+          },
+          {
+            "ref": "duty:4",
+            "quote": "Appui à la structuration des projets en lien avec les divisions sectorielles du siège"
+          }
+        ]
+      },
+      "classification": {
+        "kind": "mapped",
+        "areaId": "development-finance",
+        "subcategoryId": "investment-lending",
+        "jobFunction": "Investment",
+        "reason": "La fonction principale est l’investissement/lending en finance de développement: origination d’opérations, analyse des contreparties et des risques, structuration du projet, préparation des notes de comité et suivi du portefeuille avec notation de crédit. Cela correspond mieux à Development Finance > Investment & Lending qu’à un rôle d’ESG, de conseil ou de finance d’entreprise générale.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "...vous contribuerez au développement du portefeuille de clients via l’origination et l’identification de nouvelles opérations..."
+          },
+          {
+            "ref": "duty:1",
+            "quote": "Contribuer à l’origination et à l’identification des projets"
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Analyse financière des contreparties (...) analyse des risques inhérents au projet, préparation des modèles financiers, analyse de la structuration financière et juridique du projet"
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Suivi régulier de l'évolution des projets en portefeuille et de la situation des contreparties, actualisation semestrielle de leur notation de crédit."
+          }
+        ]
+      },
+      "uncertainty": []
+    },
+    "reviewedEvidenceIds": {
+      "eligibility": [
+        "summary",
+        "duty:2",
+        "duty:3",
+        "duty:5"
+      ],
+      "geography": [
+        "locationDisplay",
+        "summary"
+      ],
+      "legal": [
+        "duty:2",
+        "duty:4"
+      ],
+      "classification": [
+        "summary",
+        "duty:1",
+        "duty:2",
+        "duty:5"
+      ]
+    },
+    "formattingIssues": {
+      "geography": [
+        "summary"
+      ],
+      "classification": [
+        "summary",
+        "duty:2"
+      ]
+    }
+  },
+  {
+    "id": "DRAFT-f58827920969",
+    "originalWire": {
+      "opportunityId": "DRAFT-f58827920969",
+      "sourceRevision": "1f3ca2c3f9c1379e57c3a2d3a28fc8d14a64d21a4e6151b749f6c4d5b8500057",
+      "evidenceRevision": "995138c3363dcfb2cb4cfea1add5a87b6ed44371d82b308a98336ca552112ca7",
+      "eligibility": {
+        "decision": "in-scope",
+        "financialWork": "specialist",
+        "reason": "A função descreve trabalho financeiro especializado e recorrente em dívida: gerir operações ao longo do ciclo de vida da transacção, estruturar soluções de dívida, construir e validar modelos financeiros e apoiar negociações e contratos. Isso excede trabalho comercial genérico ou mera administração.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "Gerir operações de dívida ao longo de todo o ciclo de vida da transacção, assegurando que as necessidades dos clientes são satisfeitas e que os indicadores-chave de desempenho (KPI) financeiros individuais são alcançados."
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Assumir a responsabilidade e liderar a contrução de modelos financeiros, bem como testar a sua fiabilidade e validade, para estruturar eficazmente as Soluções de Dívida nos sectores da Energia e das Infraestruturas."
+          },
+          {
+            "ref": "duty:1",
+            "quote": "...prestando aconselhamento especializado, apresentando perspectivas relevantes e propondo as melhores soluções de financiamento nos sectores da Energia e das Infraestruturas..."
+          }
+        ]
+      },
+      "geography": {
+        "finding": "african-location",
+        "reason": "O anúncio situa a função em Angola, com localização explícita em Luanda.",
+        "citations": [
+          {
+            "ref": "country",
+            "quote": "Angola"
+          },
+          {
+            "ref": "locationDisplay",
+            "quote": "Luanda, Angola"
+          }
+        ]
+      },
+      "legal": {
+        "finding": "not-primary-legal",
+        "citations": [
+          {
+            "ref": "duty:3",
+            "quote": "Participar nas negociações das transacções, aconselhar os clientes e dar suporte na preparação de contratos de empréstimo e contratos relacionados."
+          }
+        ]
+      },
+      "classification": {
+        "kind": "mapped",
+        "areaId": "banking-structured-finance",
+        "subcategoryId": "project-structured-finance",
+        "jobFunction": "Financing & Origination",
+        "reason": "A actividade principal é estruturar e gerir soluções de dívida para energia e infraestruturas, com construção de modelos financeiros, aconselhamento aos clientes e apoio à execução de transacções. O eixo dominante é financiamento estruturado/project finance, não investimento nem legal.",
+        "citations": [
+          {
+            "ref": "duty:2",
+            "quote": "Assumir a responsabilidade e liderar a contrução de modelos financeiros... para estruturar eficazmente as Soluções de Dívida nos sectores da Energia e das Infraestruturas."
+          },
+          {
+            "ref": "duty:1",
+            "quote": "...prestando aconselhamento especializado, apresentando perspectivas relevantes e propondo as melhores soluções de financiamento nos sectores da Energia e das Infraestruturas, com vista à captação de novos negócios."
+          },
+          {
+            "ref": "summary",
+            "quote": "Gerir operações de dívida ao longo de todo o ciclo de vida da transacção..."
+          }
+        ]
+      },
+      "uncertainty": []
+    },
+    "reviewedEvidenceIds": {
+      "eligibility": [
+        "summary",
+        "duty:2",
+        "duty:1"
+      ],
+      "geography": [
+        "country",
+        "locationDisplay"
+      ],
+      "legal": [
+        "duty:3"
+      ],
+      "classification": [
+        "duty:2",
+        "duty:1",
+        "summary"
+      ]
+    },
+    "formattingIssues": {
+      "eligibility": [
+        "duty:1"
+      ],
+      "classification": [
+        "duty:2",
+        "duty:1",
+        "summary"
+      ]
+    }
+  },
+  {
+    "id": "DRAFT-e770d8631261",
+    "originalWire": {
+      "opportunityId": "DRAFT-e770d8631261",
+      "sourceRevision": "60fa9a6b7be19b6b7c37f73e88c4ce5eb278dc5bdc0d86a2de8c50354e89aa61",
+      "evidenceRevision": "c18b4fe962221f40c3897b06f36c06fc988058f8aac47fe64a85f46386104edf",
+      "eligibility": {
+        "decision": "in-scope",
+        "financialWork": "specialist",
+        "reason": "This role performs substantive finance-related investor relations work: financial analysis, earnings releases, investor disclosures, presentations, and reporting. That is specialist finance support rather than generic administration.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "Support Beltone Holding’s investor-relations function in Egypt through financial analysis, market research and investor reporting."
+          },
+          {
+            "ref": "duty:1",
+            "quote": "Prepare financial analysis and supporting materials for investor disclosures, presentations and reports."
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Analyse financial statements and summarise insights for quarterly earnings releases."
+          }
+        ]
+      },
+      "geography": {
+        "finding": "african-location",
+        "reason": "The vacancy explicitly places the role in Egypt.",
+        "citations": [
+          {
+            "ref": "country",
+            "quote": "Egypt"
+          },
+          {
+            "ref": "locationDisplay",
+            "quote": "Egypt"
+          }
+        ]
+      },
+      "legal": {
+        "finding": "not-primary-legal",
+        "citations": [
+          {
+            "ref": "duty:6",
+            "quote": "Compile internal and external evidence for communications, apply listing and disclosure rules, and contribute to ad-hoc IR projects."
+          },
+          {
+            "ref": "summary",
+            "quote": "...helping turn internal performance data and external market insights into accurate, clear communications for investors and other stakeholders."
+          }
+        ]
+      },
+      "classification": {
+        "kind": "mapped",
+        "areaId": "corporate-finance-strategy",
+        "subcategoryId": "corporate-investor-relations",
+        "jobFunction": "Corporate Investor Relations",
+        "reason": "The primary activity is investor relations: preparing disclosures, earnings releases, presentations, and stakeholder communications grounded in financial analysis and market information. That fits Corporate Finance & Strategy → Corporate Investor Relations.",
+        "citations": [
+          {
+            "ref": "summary",
+            "quote": "Support Beltone Holding’s investor-relations function in Egypt through financial analysis, market research and investor reporting."
+          },
+          {
+            "ref": "duty:1",
+            "quote": "Prepare financial analysis and supporting materials for investor disclosures, presentations and reports."
+          },
+          {
+            "ref": "duty:2",
+            "quote": "Analyse financial statements and summarise insights for quarterly earnings releases."
+          },
+          {
+            "ref": "duty:5",
+            "quote": "Track Beltone-share disclosures and support accurate website updates and quarterly investor presentations."
+          }
+        ]
+      },
+      "uncertainty": []
+    },
+    "reviewedEvidenceIds": {
+      "eligibility": [
+        "summary",
+        "duty:1",
+        "duty:2"
+      ],
+      "geography": [
+        "country",
+        "locationDisplay"
+      ],
+      "legal": [
+        "duty:6",
+        "summary"
+      ],
+      "classification": [
+        "summary",
+        "duty:1",
+        "duty:2",
+        "duty:5"
+      ]
+    },
+    "formattingIssues": {
+      "legal": [
+        "summary"
+      ]
+    }
+  }
+]

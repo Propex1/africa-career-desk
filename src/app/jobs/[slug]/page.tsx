@@ -1,10 +1,15 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { getJobBySlug, JOBS } from "@/data/opportunities";
+import { classifiedPreviewEnabled, jobForDiscovery, jobsForDiscovery } from "@/lib/preview-job-visibility";
 import Link from "next/link";
+import { connection } from "next/server";
+import { cache } from "react";
+import { previewJobsBoard } from "@/lib/preview-candidate-session";
 import LogoContainer from "@/components/LogoContainer";
 import BackButton from "@/components/BackButton";
 import RelatedJobs from "@/components/RelatedJobs";
+import { SaveOpportunity } from "@/app/account/TrackedJobs";
+import { candidateInterfaceEnabled } from "@/lib/candidate-session";
 import ApplyLink from "@/components/analytics/ApplyLink";
 import JobDetailTracker from "@/components/analytics/JobDetailTracker";
 import JobPostingJsonLd from "@/components/seo/JobPostingJsonLd";
@@ -18,23 +23,33 @@ interface Props {
 }
 
 export async function generateStaticParams() {
-  return JOBS.map((j) => ({ slug: j.slug }));
+  return jobsForDiscovery().map((j) => ({ slug: j.slug }));
 }
+
+const selectedJobs = cache(async () => {
+  if (!classifiedPreviewEnabled()) return jobsForDiscovery();
+  await connection();
+  return previewJobsBoard(new Date().toISOString().slice(0, 10));
+});
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const job = getJobBySlug(slug);
+  const job = classifiedPreviewEnabled() ? (await selectedJobs()).find(item => item.slug === slug) : jobForDiscovery(slug);
   if (!job) return { title: "Role not found | Africa Career Desk", robots: NO_INDEX_ROBOTS };
+  if (classifiedPreviewEnabled() && job.id.startsWith("discovery:")) {
+    return { title: `${job.title} at ${job.company} | Africa Career Desk`, robots: NO_INDEX_ROBOTS };
+  }
   return jobPageMetadata(job);
 }
 
 export default async function JobDetailPage({ params }: Props) {
   const { slug } = await params;
-  const job = getJobBySlug(slug);
+  const jobs = await selectedJobs();
+  const job = classifiedPreviewEnabled() ? jobs.find(item => item.slug === slug) : jobForDiscovery(slug);
   if (!job) notFound();
   const categoryPages = getEnabledJobCategoriesForJob(job);
   const countryPages = getEnabledJobCountriesForJob(job);
-  const relatedJobs = getRelatedJobs(job, JOBS, 4);
+  const relatedJobs = getRelatedJobs(job, jobs, 4);
   const needsVerification = job.lifecycleStatus === "needs_verification";
 
   const metaItems = [
@@ -47,7 +62,7 @@ export default async function JobDetailPage({ params }: Props) {
   return (
     <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-9 pb-[72px]">
       <JobDetailTracker job={job} />
-      <JobPostingJsonLd job={job} />
+      {!(classifiedPreviewEnabled() && job.id.startsWith("discovery:")) && <JobPostingJsonLd job={job} />}
 
       <BackButton jobSlug={job.slug} />
 
@@ -288,6 +303,7 @@ export default async function JobDetailPage({ params }: Props) {
                 <path d="M7 17L17 7M9 7h8v8" />
               </svg>
             </ApplyLink>
+            {candidateInterfaceEnabled() && <SaveOpportunity key={job.id} id={job.id} slug={job.slug} title={job.title} />}
 
             <p className="mt-[15px] text-[12.5px] text-acd-dimest text-center leading-snug">
               {job.applyUrl.startsWith("mailto:")

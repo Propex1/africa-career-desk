@@ -1,0 +1,43 @@
+{
+  "reportSha256": "1460bcd018d731325344385a097cab28c1090d6529921382e96aaa5f6dd17509",
+  "day": "2026-12-02",
+  "expectedNewIdentities": 13,
+  "cohort": "private-new",
+  "sources": [
+    {
+      "upstreamSourceId": "standard-bank-smartrecruiters",
+      "registeredSourceId": "standard-bank-smartrecruiters",
+      "expectedListings": 98,
+      "expectedSelectedListings": 9,
+      "investmentLegalRequisitions": []
+    },
+    {
+      "upstreamSourceId": "ebrd-successfactors",
+      "registeredSourceId": "ebrd-successfactors",
+      "expectedListings": 33,
+      "expectedSelectedListings": 2,
+      "investmentLegalRequisitions": []
+    },
+    {
+      "upstreamSourceId": "acumen-greenhouse",
+      "registeredSourceId": "acumen-greenhouse-pilot",
+      "expectedListings": 10,
+      "expectedSelectedListings": 1,
+      "investmentLegalRequisitions": []
+    },
+    {
+      "upstreamSourceId": "crossboundary-jazzhr",
+      "registeredSourceId": "crossboundary-jazzhr",
+      "expectedListings": 22,
+      "expectedSelectedListings": 1,
+      "investmentLegalRequisitions": []
+    },
+    {
+      "upstreamSourceId": "partech-workable",
+      "registeredSourceId": "partech-workable",
+      "expectedListings": 0,
+      "expectedSelectedListings": 0,
+      "investmentLegalRequisitions": []
+    }
+  ]
+}

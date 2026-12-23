@@ -1,0 +1,43 @@
+{
+  "version": "acd-editorial-pilot/1.0.0",
+  "config": {
+    "model": "gpt-5.4-mini-2026-03-17",
+    "budgetUsd": 2,
+    "inputUsdPerMillion": 0.75,
+    "outputUsdPerMillion": 4.5,
+    "maxCases": 28,
+    "maxAttemptsPerCase": 2,
+    "maxOutputTokens": 4096,
+    "timeoutMs": 45000
+  },
+  "cases": [
+    { "id": "ACD-0019", "view": "editorial", "focus": "principal-investment" },
+    { "id": "ACD-0214", "view": "editorial", "focus": "derivatives-structuring" },
+    { "id": "ACD-0244", "view": "editorial", "focus": "portfolio-management" },
+    { "id": "ACD-0310", "view": "editorial", "focus": "client-deal-advisory" },
+    { "id": "DRAFT-0126e362f348", "view": "editorial", "focus": "loan-syndication" },
+    { "id": "DRAFT-1087098186fa", "view": "editorial", "focus": "financing-despite-sales" },
+    { "id": "ACD-0026", "view": "editorial", "focus": "guarantee-origination" },
+    { "id": "ACD-0029", "view": "editorial", "focus": "finance-leadership" },
+    { "id": "ACD-0018", "view": "editorial", "focus": "fund-finance" },
+    { "id": "ACD-0146", "view": "editorial", "focus": "dedicated-investment-esg" },
+    { "id": "ACD-0285", "view": "editorial", "focus": "eligible-without-precise-child" },
+    { "id": "DRAFT-423529c4a0a4", "view": "editorial", "focus": "specialist-product-distribution" },
+    { "id": "ACD-0027", "view": "editorial", "focus": "engineering-diligence" },
+    { "id": "ACD-0037", "view": "editorial", "focus": "conflicting-geography-evidence" },
+    { "id": "DRAFT-b43d108779d4", "view": "editorial", "focus": "commercial-modelling" },
+    { "id": "ACD-0243", "view": "editorial", "focus": "post-close-integration" },
+    { "id": "ACD-0093", "view": "editorial", "focus": "institutional-evaluation-negative" },
+    { "id": "DRAFT-0ded2321a796", "view": "editorial", "focus": "sales-pricing-negative" },
+    { "id": "DRAFT-64faaeb3a173", "view": "editorial", "focus": "payment-consulting-negative" },
+    { "id": "ACD-0063", "view": "editorial", "focus": "training-delivery-negative" },
+    { "id": "ACD-0089", "view": "editorial", "focus": "missing-responsibilities" },
+    { "id": "DRAFT-472a9bebe060", "view": "original", "focus": "french-financing" },
+    { "id": "DRAFT-51760136ae78", "view": "original", "focus": "french-dfi-mandate" },
+    { "id": "DRAFT-e186e2df5fcd", "view": "original", "focus": "french-sme-underwriting" },
+    { "id": "DRAFT-f58827920969", "view": "original", "focus": "portuguese-financing" },
+    { "id": "DRAFT-e770d8631261", "view": "editorial", "focus": "existing-confirmed-control" },
+    { "id": "DRAFT-4142b13c28a8", "view": "editorial", "focus": "transaction-counsel", "investmentLegalReview": true },
+    { "id": "ACD-0250", "view": "editorial", "focus": "fund-legal", "investmentLegalReview": true }
+  ]
+}

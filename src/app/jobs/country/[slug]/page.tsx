@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import JobCard from "@/components/JobCard";
-import { JOBS } from "@/data/opportunities";
+import { jobsForDiscovery } from "@/lib/preview-job-visibility";
 import { ENABLED_JOB_COUNTRY_PAGES } from "@/data/job-countries";
 import { filterJobsForCountry, getEnabledJobCountry, jobCountryMetadata, jobCountryTitle } from "@/lib/job-countries";
 import { NO_INDEX_ROBOTS } from "@/lib/seo";
@@ -29,7 +29,7 @@ export default async function JobCountryPage({ params }: Props) {
   const country = getEnabledJobCountry(slug);
   if (!country) notFound();
 
-  const jobs = filterJobsForCountry(JOBS, country);
+  const jobs = filterJobsForCountry(jobsForDiscovery(), country);
 
   return (
     <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-10 md:py-14">

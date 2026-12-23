@@ -1,0 +1,64 @@
+import { readFile } from "node:fs/promises";
+import { Pool } from "pg";
+import { dailyShadowReport } from "./daily-shadow.ts";
+import { collectHostedGreenhouse, monitoredShadowBatch, recheckHostedGreenhouse, runHostedShadow } from "./hosted-shadow.ts";
+import { localPool } from "./local.ts";
+
+function directPreviewPool() {
+  const value = process.env.ACD_OPS_DIRECT_DATABASE_URL;
+  if (!value) throw new Error("Set the dedicated Preview worker's direct Neon connection in the runner secret store");
+  const url = new URL(value);
+  // Daily shadow uses a session advisory lock. A transaction-mode pooler cannot hold it.
+  if (url.protocol !== "postgresql:" || url.hostname !== "ep-blue-cloud-bcsdhj5c.c-16.us-east-1.aws.neon.tech"
+    || (url.port && url.port !== "5432") || url.pathname !== "/acd_preview" || url.username !== "acd_preview_shadow_login"
+    || !url.password || url.hash || url.searchParams.size !== 2 || url.searchParams.get("sslmode") !== "verify-full"
+    || url.searchParams.get("channel_binding") !== "require") throw new Error("Expected the isolated direct Neon worker endpoint");
+  return new Pool({ connectionString: url.href, enableChannelBinding: true, max: 4, connectionTimeoutMillis: 8000 });
+}
+
+async function main() {
+  const [command, subject, ...extra] = process.argv.slice(2);
+  const local = command === "local-monitor";
+  if (extra.length || !["collect", "monitor", "local-monitor", "evening", "morning"].includes(command)
+    || (command === "collect" ? Boolean(subject) : !subject)) {
+    throw new Error("Usage: hosted-shadow-cli.ts collect | monitor FILE | local-monitor FILE | evening DAY | morning DAY");
+  }
+  if (["evening", "morning"].includes(command) && !/^\d{4}-\d{2}-\d{2}$/.test(subject)) throw new Error("Supply a Zurich observation day");
+  const storage = local ? localPool() : directPreviewPool();
+  try {
+    if (!local) {
+      const { rows: [role] } = await storage.query<{ allowed: boolean }>(`SELECT current_database()='acd_preview'
+        AND current_user='acd_preview_shadow_login' AND pg_has_role(current_user,'acd_preview_shadow_worker','USAGE')
+        AND NOT has_table_privilege(current_user,'acd.active_snapshot','SELECT,INSERT,UPDATE,DELETE')
+        AND NOT has_table_privilege(current_user,'acd.candidate_accounts','SELECT,INSERT,UPDATE,DELETE') AS allowed`);
+      if (!role?.allowed) throw new Error("The connected login exceeds or lacks the Preview worker role");
+    }
+    if (command === "morning") {
+      console.log(JSON.stringify(await recheckHostedGreenhouse(storage, subject)));
+      return;
+    }
+    if (command === "evening") {
+      const report = await dailyShadowReport(storage, subject);
+      console.log(JSON.stringify({ day: report.day, state: report.state, routing: report.routing,
+        internalReview: report.eveningReview.length, blockers: report.blockers }));
+      return;
+    }
+    const { rows: catalogue } = await storage.query<{ id: string; sourceUrl: string; applyUrl: string }>(`
+      SELECT opportunity_id AS id,coalesce(payload->>'sourceUrl','') AS "sourceUrl",
+        coalesce(payload->>'applyUrl','') AS "applyUrl" FROM acd.public_jobs`);
+    const batch = command === "collect" ? await collectHostedGreenhouse(catalogue)
+      : monitoredShadowBatch(await readFile(subject, "utf8"), catalogue, new Date());
+    const { state, report } = await runHostedShadow(storage, batch);
+    console.log(JSON.stringify({ day: batch.day, state, observed: report.observed, routing: report.routing, blockers: report.blockers,
+      checks: report.sourceChecks.map(check => ({ outcome: check.outcome, observations: check.observations })), inference: report.inference }));
+  } finally {
+    await storage.end();
+  }
+}
+
+main().catch(error => {
+  // Do not print connection strings, provider bodies, source evidence or private claims in runner logs.
+  const safe = error instanceof Error && !/postgres|https?:\/\//i.test(error.message) ? error.message : "Operational connection or collection failed";
+  console.error(safe);
+  process.exitCode = 1;
+});

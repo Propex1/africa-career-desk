@@ -1,0 +1,20 @@
+{
+  "jobs": [
+    {
+      "title": "Analyste en investissement",
+      "location": "Abidjan, Côte d’Ivoire",
+      "jobUrl": "https://jobs.ashbyhq.com/acd-fixture/6bc097e2-ee1c-4826-9095-c8c1b5fa62df",
+      "applyUrl": "https://jobs.ashbyhq.com/acd-fixture/6bc097e2-ee1c-4826-9095-c8c1b5fa62df/application?source=fixture",
+      "publishedAt": "2026-11-26T10:00:00.000Z",
+      "employmentType": "FullTime",
+      "descriptionPlain": "Analyser les flux de trésorerie et préparer les notes d’investissement.",
+      "isListed": true
+    },
+    {
+      "title": "Hidden fixture",
+      "jobUrl": "https://jobs.ashbyhq.com/acd-fixture/unlisted",
+      "applyUrl": "https://jobs.ashbyhq.com/acd-fixture/unlisted/application",
+      "isListed": false
+    }
+  ]
+}
