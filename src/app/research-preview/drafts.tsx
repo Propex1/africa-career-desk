@@ -23,7 +23,7 @@ export default function Drafts({ rows, today }: {rows: Draft[]; today: string}) 
       <p className="text-sm text-[#22675d]">{r.area} / {r.sub}</p>
       <p className="my-4 max-w-prose">{r.summary}</p>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <span>{r.method === "form" ? "Application form" : "Application instructions"} · {r.deadline ?
+        <span>{r.method === "form" ? "Application form" : r.method === "entry" ? "Apply link or button · form unconfirmed" : "Application instructions"} · {r.deadline ?
           <strong>{r.deadline < today ? "Deadline passed" : "Deadline"} {r.deadline}</strong> : "Deadline unconfirmed"}</span>
         <a className="font-semibold underline underline-offset-4" target="_blank" rel="noopener noreferrer" href={r.url}>Official listing ↗</a>
       </div>

@@ -17,3 +17,16 @@ test("review rejects conflicting or unsafe evidence", () => {
   }
   assert.equal(readBatch(JSON.stringify({...batch,total:6,drafts:[draft,{...draft,url:draft.url+"/"}]})),null);
 });
+
+test("full reviewer batches accept application entry points and keep size and URL checks", () => {
+  const drafts = Array.from({length: 142}, (_, i) => ({
+    ...draft, url: "https://example.org/job/" + i, method: "entry", summary: "Market research. ".repeat(15),
+  }));
+  const full = {...batch, total: 146, drafts};
+  const data = JSON.stringify(full);
+  assert.ok(data.length > 40000);
+  assert.equal(readBatch(data)?.drafts.length, 142);
+  assert.equal(readBatch(JSON.stringify({...full, extra: "é".repeat(150000)})), null);
+  drafts[141].url += "?token=private";
+  assert.equal(readBatch(JSON.stringify(full)), null);
+});
