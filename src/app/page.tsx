@@ -41,7 +41,7 @@ export default async function JobsPage() {
   const baseline = local || process.env.NEXT_PUBLIC_ACD_CATALOGUE_ONLY === "1";
   const careerPreview = classifiedPreviewEnabled();
   if (careerPreview || baseline) await connection();
-  const today = careerPreview ? new Date().toISOString().slice(0, 10) : localCalendarDay();
+  const today = careerPreview ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date()) : localCalendarDay();
   const jobs = careerPreview ? await previewJobsBoard(today).catch(() => null) : jobsForDiscovery();
 
   if (!jobs) {

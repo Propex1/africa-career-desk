@@ -29,7 +29,7 @@ export async function generateStaticParams() {
 const selectedJobs = cache(async () => {
   if (!classifiedPreviewEnabled()) return jobsForDiscovery();
   await connection();
-  return previewJobsBoard(new Date().toISOString().slice(0, 10));
+  return previewJobsBoard(new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date()));
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

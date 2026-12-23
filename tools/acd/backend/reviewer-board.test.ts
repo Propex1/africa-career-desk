@@ -44,3 +44,39 @@ test("a shared employer page needs an explicit match to a different existing rol
     assert.deepEqual(project(changes), base);
   }
 });
+
+test("carrying a draft forward does not change its last verification day",()=>{
+  const b=JSON.parse(raw());
+  b.drafts[0].checkedDay="2026-12-22";
+  assert.equal(reviewerBoard([],JSON.stringify(b),day)[0].lastChecked,"2026-12-22");
+  b.drafts[0].checkedDay="2026-12-24";
+  assert.equal(reviewerBoard([],JSON.stringify(b),day).length,0);
+});
+
+import {prepareReview} from "./research-handoff.ts";
+test("a verified private review appends once and preserves prior evidence dates",()=>{
+  const now=Date.parse(day+"T12:00:00Z");
+  const parent={...JSON.parse(raw({...draft,url:draft.url+"0",title:"Associate"})),total:2,pending:1,day:"2026-12-22"};
+  const item={id:"a".repeat(64),revision:"b".repeat(64),checked:now-1,due:now+1000,
+    draft:{...draft,method:"entry" as const,checkedDay:day}};
+  const packet={selected:1,waiting:{},ready:[item]};
+  const p=prepareReview(parent,[],packet,now);
+  assert.equal(p.batch.pending,0);
+  assert.equal(p.batch.drafts[0].checkedDay,"2026-12-22");
+  assert.equal(p.batch.drafts.length,2);
+  assert.equal(prepareReview(p.batch,[],packet,now).added.length,0);
+  assert.throws(()=>prepareReview(parent,[],packet,now+1000));
+  assert.throws(()=>prepareReview(parent,[],{...packet,selected:2}));
+  assert.throws(()=>prepareReview(parent,[],{...packet,ready:[{...item,draft:{...item.draft,title:"Associate"}}]},now));
+});
+
+test("held vacancies and the follow-up breakdown reconcile without an additional draft",()=>{
+  const parent={...JSON.parse(raw()),total:5,pending:4};
+  const packet={selected:4,ready:[],waiting:{["a".repeat(64)]:"held",["b".repeat(64)]:"editorial-review",
+    ["c".repeat(64)]:"recover_description",["d".repeat(64)]:"HTTP 429"}};
+  const b=prepareReview(parent,[],packet,Date.parse(day+"T12:00:00Z")).batch;
+  assert.equal(b.held,1);
+  assert.equal(b.pending,3);
+  assert.deepEqual(b.followUp,{editorial:1,description:1,verification:1});
+  assert.equal(prepareReview(b,[],packet,Date.parse(day+"T12:00:00Z")).batch,b);
+});

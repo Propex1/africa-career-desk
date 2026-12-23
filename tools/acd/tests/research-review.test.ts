@@ -30,3 +30,13 @@ test("full reviewer batches accept application entry points and keep size and UR
   drafts[141].url += "?token=private";
   assert.equal(readBatch(JSON.stringify(full)), null);
 });
+
+test("public requisition URLs retain distinct identities without permitting other queries",()=>{
+  const taleo="https://equitybank.taleo.net/careersection/ext_new/jobdetail.ftl?job=26000195&lang=en";
+  const afc="https://career2.successfactors.eu/career?career_job_req_id=446&career_ns=job_listing&company=africafina";
+  const read=(...urls:string[])=>readBatch(JSON.stringify({...batch,total:4+urls.length,drafts:urls.map(url=>({...draft,url}))}));
+  assert.ok(read(taleo,taleo.replace("195","19C"),afc));
+  assert.equal(read(taleo,taleo),null);
+  for(const u of [afc+"&token=x",taleo+"&job=26000195",taleo+"#x",taleo.replace(".net/",".net.example.org/"),
+    afc.replace("africafina","other"),taleo.replace("lang=en","lang=de")])assert.equal(read(u),null);
+});

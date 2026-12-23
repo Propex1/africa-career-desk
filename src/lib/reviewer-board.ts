@@ -15,12 +15,13 @@ const roleTypes: Record<string,RoleType> = {
   "banking-structured-finance":"Investment Banking & Advisory",
 };
 type Details = {
-  locations: OpportunityLocation[]; region?: string; jobFunction: JobFunction;
+  locations: OpportunityLocation[]; aboutRole?: string; region?: string; jobFunction: JobFunction;
   responsibilities: string[]; requirements: string[]; notes: string;
 };
 const nonempty = (v: unknown) => typeof v === "string" && v.trim().length > 0 && v.length <= 600;
 function valid(d: Details) {
   return d && JOB_FUNCTIONS.includes(d.jobFunction) && nonempty(d.notes)
+    && (d.aboutRole === undefined || nonempty(d.aboutRole))
     && (!d.region || nonempty(d.region))
     && [d.responsibilities,d.requirements].every(a=>Array.isArray(a) && a.length>0 && a.every(nonempty))
     && Array.isArray(d.locations) && d.locations.every(l=>l && (l.scope==="city" || l.scope==="country")
@@ -49,7 +50,7 @@ function project(d: Draft, day:string): Opportunity | undefined {
   return {
     id:"review:"+hash,slug:"review-"+hash,boardSection:"Jobs",status:"Active",
     title:d.title,company:d.company,companyInitials:d.company.split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase(),
-    roleType:roleTypes[area.id],careerClassification,summary:d.summary,
+    roleType:roleTypes[area.id],careerClassification,summary:d.summary,aboutRole:detail.aboutRole,
     responsibilities:detail.responsibilities,requirements:detail.requirements,applicationNotes:detail.notes,
     locationDisplay:d.location,locations:detail.locations,region:detail.region,
     country:single && "country" in single ? single.country : undefined,city:single?.scope==="city"?single.city:undefined,
@@ -77,7 +78,7 @@ export function reviewerBoard(base: Opportunity[], raw:string, day:string) {
           matches[0].company !== d.company || key(matches[0].sourceUrl) !== key(d.url) ||
           identity(matches[0], "") === identity(d, "")) continue;
     }
-    const job=project(d,batch.day);
+    const job=project(d,d.checkedDay ?? batch.day);
     if (!job) continue;
     known.add(key(d.url)); known.add(id);
     additions.push(job);
