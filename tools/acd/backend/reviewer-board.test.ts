@@ -80,3 +80,23 @@ test("held vacancies and the follow-up breakdown reconcile without an additional
   assert.deepEqual(b.followUp,{editorial:1,description:1,verification:1});
   assert.equal(prepareReview(b,[],packet,Date.parse(day+"T12:00:00Z")).batch,b);
 });
+
+test("fresh discoveries append once without consuming the existing follow-up queue",()=>{
+  const parent={...JSON.parse(raw()),pending:4,total:5,followUp:{editorial:1,description:1,verification:2}};
+  const now=Date.parse(day+"T12:00:00Z");
+  const item={id:"c".repeat(64),revision:"b".repeat(64),checked:now-1,due:now+5000,
+    draft:{...draft,title:"Associate",url:draft.url+"1",method:"entry" as const,checkedDay:day}};
+  const packet={mode:"discovery" as const,selected:1,ready:[item],waiting:{}};
+  const plan=prepareReview(parent,[],packet,now);
+  assert.equal(plan.batch.total,6);
+  assert.equal(plan.batch.pending,4);
+  assert.deepEqual(plan.batch.followUp,parent.followUp);
+  assert.equal(plan.batch.drafts.length,2);
+  const again=prepareReview(plan.batch,[],packet,now);
+  assert.deepEqual(again.known,[item.id]);
+  assert.equal(again.batch,plan.batch);
+  assert.throws(()=>prepareReview(parent,[],packet,now+6000));
+  const conflict={...item,id:"d".repeat(64),draft:{...item.draft,title:"Director",url:draft.url}};
+  const mixed=prepareReview(parent,[],{...packet,selected:2,ready:[conflict,item]},now);
+  assert.deepEqual(mixed.deferred,[conflict.id]);assert.deepEqual(mixed.added,[item.id]);
+});

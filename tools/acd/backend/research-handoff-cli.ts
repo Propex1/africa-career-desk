@@ -5,7 +5,7 @@ import {appendReview} from "./research-handoff.ts";
 
 async function main(){
   const [parent,file,...rest]=process.argv.slice(2);
-  if(!/^\d+$/.test(parent)||!file||!isAbsolute(file)||resolve(file).startsWith(process.cwd()+"/")||rest.length)
+  if(!/^(?:latest|\d+)$/.test(parent)||!file||!isAbsolute(file)||resolve(file).startsWith(process.cwd()+"/")||rest.length)
     throw Error("Expected parent batch ID and private handoff file");
   const u=new URL(process.env.ACD_PREVIEW_MIGRATOR_URL??"");
   if(u.protocol!=="postgresql:"||u.hostname!=="ep-blue-cloud-bcsdhj5c.c-16.us-east-1.aws.neon.tech"||
