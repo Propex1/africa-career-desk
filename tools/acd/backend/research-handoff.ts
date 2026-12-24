@@ -1,4 +1,5 @@
 // Trusted worker only. No request handler, production write or alert path.
+import {vacancyKey} from "../../../src/lib/vacancy-key.ts";
 import type {Pool} from "pg";
 import {readBatch,type Draft,type Batch} from "../../../src/lib/research-review.ts";
 import {reviewerBoard} from "../../../src/lib/reviewer-board.ts";
@@ -22,7 +23,7 @@ export function prepareReview(parent:Batch,base:Opportunity[],packet:Packet,now=
   const deferred:string[]=[],known:string[]=[];
   const identity=(company:string,title:string,location:string)=>[company,title,location].map(v=>v.trim().toLowerCase().replace(/\s+/g," ")).join("|");
   const existing=new Set(prior.map(j=>identity(j.company,j.title,j.locationDisplay)));
-  const urls=new Set(base.flatMap(j=>[j.sourceUrl,j.applyUrl].filter(Boolean).map(url=>url.replace(/\/$/,""))));
+  const urls=new Set(prior.flatMap(j=>[j.sourceUrl,j.applyUrl].filter(Boolean).map(url=>vacancyKey(url))));
   for(const {id,revision,checked,due,draft} of packet.ready){
     if(!/^[a-f0-9]{64}$/.test(revision)||!Number.isSafeInteger(checked)||!Number.isSafeInteger(due)||
        checked>now || due<=now || day.format(checked)!==draft.checkedDay || draft.sharedListingWith)
@@ -36,7 +37,7 @@ export function prepareReview(parent:Batch,base:Opportunity[],packet:Packet,now=
         else deferred.push(id);
         continue;
       }
-      if(urls.has(draft.url.replace(/\/$/,"")) || existing.has(identity(draft.company,draft.title,draft.location))){
+      if(urls.has(vacancyKey(draft.url)) || existing.has(identity(draft.company,draft.title,draft.location))){
         deferred.push(id);continue;
       }
     }
@@ -48,7 +49,7 @@ export function prepareReview(parent:Batch,base:Opportunity[],packet:Packet,now=
     if(!reviewerBoard([],JSON.stringify({day:today,existing:0,held:0,total:1,pending:0,drafts:[draft]}),today).length)
       {if(discovery){deferred.push(id);continue}throw Error("Invalid draft or classification")}
     existing.add(identity(draft.company,draft.title,draft.location));
-    urls.add(draft.url.replace(/\/$/,""));
+    urls.add(vacancyKey(draft.url));
     drafts.push({...draft,checkedDay:draft.checkedDay!});
     added.push(id);
   }

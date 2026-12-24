@@ -25,6 +25,9 @@ export function approvedListing(u: URL) {
     return /^\?job=[A-Z0-9]{8}&lang=en$/.test(u.search);
   if (u.origin === "https://career2.successfactors.eu" && u.pathname === "/career")
     return /^\?career_job_req_id=[1-9]\d{0,11}&career_ns=job_listing&company=africafina$/.test(u.search);
+  // The public PSG vacancy index embeds a single fixed-size report selector.
+  if (u.origin === "https://myfocus.psg.co.za" && u.pathname === "/CareerFocus/Vacancy/HRF_VACANCY_REPORT.aspx")
+    return /^\?qs=(?:[A-Za-z0-9]|%2B|%2F){64}$/.test(u.search);
   if (u.origin === "https://worldbankgroup.csod.com" && /^\/ux\/ats\/careersite\/1\/home\/requisition\/[1-9]\d{0,10}$/.test(u.pathname))
     return u.search === "?c=worldbankgroup";
   if (u.origin === "https://externalcareers.ninetyone.com" && u.pathname === "/experienced-hires/details.html")
