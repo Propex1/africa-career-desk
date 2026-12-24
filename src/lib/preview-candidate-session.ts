@@ -165,7 +165,15 @@ export async function previewJobsBoard(today: string) {
     const reviewDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Zurich" }).format(new Date());
     return reviewerBoard(base, JSON.stringify(rows[0]?.batch), reviewDay);
   }, true).catch(() => null);
-  return review?.state === "reviewer" ? review.data : base;
+  if (review?.state === "reviewer") return review.data;
+  // The preview role can read only the selected candidate fields, never the research queue.
+  try {
+    const { rows } = await candidate.query("SELECT payload FROM acd.preview_candidate_catalogue_v1");
+    return reviewerBoard(base, JSON.stringify(rows[0]?.payload), today);
+  } catch {
+    console.warn("ACD2 preview additions unavailable");
+    return base;
+  }
 }
 
 export async function previewCandidateService() {

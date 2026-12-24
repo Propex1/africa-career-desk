@@ -63,7 +63,7 @@ export default async function JobDetailPage({ params }: Props) {
   return (
     <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-9 pb-[72px]">
       {draft ? <aside className="mb-5 flex flex-wrap justify-between gap-2 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
-        <strong>Reviewer preview · Unpublished draft</strong>
+        <strong>ACD2 preview · Unpublished draft</strong>
         <Link className="underline" href="/?view=drafts">All research drafts</Link>
       </aside> : <JobDetailTracker job={job} />}
       {!draft && !(classifiedPreviewEnabled() && job.id.startsWith("discovery:")) && <JobPostingJsonLd job={job} />}

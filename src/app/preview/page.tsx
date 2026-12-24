@@ -27,8 +27,8 @@ export default async function PreviewPage() {
       <p className="text-xs font-semibold uppercase tracking-[.17em] text-[#bce3cb]">Africa Career Desk · 2.0</p>
       <h1 className="mt-4 font-serif text-4xl sm:text-5xl">{jobs ? jobs.length+" jobs in your preview" : "Catalogue temporarily unavailable"}</h1>
       {jobs ? <p className="mt-4 max-w-xl text-base leading-7">
-        {drafts ? <>{jobs.length-drafts} candidate listings and {drafts} unpublished drafts. Only reviewers can see the drafts. They are excluded from alerts.</> :
-        <>You’re viewing the candidate catalogue. Use your existing reviewer account to include unpublished drafts.</>}
+        {drafts ? <>{jobs.length-drafts} candidate listings and {drafts} unpublished drafts. Drafts are visible here for testing and excluded from alerts.</> :
+        <>You’re viewing the candidate catalogue. No additional test listings are available.</>}
       </p> : <p className="mt-4">Reload this page to check the job count again.</p>}
       <nav aria-label="Job views" className="mt-7 flex flex-wrap items-center gap-4 text-sm font-semibold">
         <Link prefetch={false} href="/" className="rounded-lg bg-white px-5 py-3 text-[#103d39]">Browse all jobs →</Link>

@@ -567,13 +567,13 @@ export default function JobsBoard({
       </div>
 
       {reviewCount > 0 && !showingMatches && <aside className="my-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-950">
-        <span><strong>Reviewer preview</strong> · {reviewCount} unpublished drafts · Excluded from alerts</span>
+        <span><strong>ACD2 preview</strong> · {reviewCount} unpublished drafts · Excluded from alerts</span>
         <div className="flex items-center gap-4">
           <button type="button" aria-pressed={draftsOnly} className="cursor-pointer font-semibold underline underline-offset-4"
             onClick={() => { clearAll(); setDraftsOnly(!draftsOnly); }}>
             {draftsOnly ? "Show full board" : "Show drafts only"}
           </button>
-          <Link href="/research-preview/" className="underline underline-offset-4">Research review</Link>
+          <Link href="/research-preview/" className="underline underline-offset-4">Reviewer login</Link>
         </div>
       </aside>}
       {personalViews && <div className="jobs-view-tabs" role="tablist" aria-label="Jobs views" onKeyDown={event => {
@@ -587,7 +587,7 @@ export default function JobsBoard({
         </button>
         <button type="button" role="tab" ref={allJobsTab} id="jobs-all-tab" aria-controls="jobs-all"
           aria-selected={!showingMatches} tabIndex={showingMatches ? -1 : 0} onClick={() => selectView(true)}>
-          {draftsOnly ? "Research drafts" : "All Jobs"} <span>{activeJobs.length}</span>
+          {draftsOnly ? "Preview drafts" : "All Jobs"} <span>{activeJobs.length}</span>
         </button>
       </div>}
 
