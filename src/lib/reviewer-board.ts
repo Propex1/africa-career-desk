@@ -1,3 +1,4 @@
+import { employerLogo } from "./employer-logos.ts";
 import { createHash } from "node:crypto";
 import type { Opportunity, RoleType, OpportunityLocation } from "../types/index.ts";
 import { CAREER_AREAS } from "../data/career-taxonomy.ts";
@@ -15,12 +16,14 @@ const roleTypes: Record<string,RoleType> = {
   "banking-structured-finance":"Investment Banking & Advisory",
 };
 type Details = {
+  experienceDisplay?: string;
   locations: OpportunityLocation[]; aboutRole?: string; region?: string; jobFunction: JobFunction;
   responsibilities: string[]; requirements: string[]; notes: string;
 };
 const nonempty = (v: unknown) => typeof v === "string" && v.trim().length > 0 && v.length <= 600;
 function valid(d: Details) {
   return d && JOB_FUNCTIONS.includes(d.jobFunction) && nonempty(d.notes)
+    && (d.experienceDisplay === undefined || nonempty(d.experienceDisplay))
     && (d.aboutRole === undefined || nonempty(d.aboutRole))
     && (!d.region || nonempty(d.region))
     && [d.responsibilities,d.requirements].every(a=>Array.isArray(a) && a.length>0 && a.every(nonempty))
@@ -50,6 +53,8 @@ function project(d: Draft, day:string): Opportunity | undefined {
   return {
     id:"review:"+hash,slug:"review-"+hash,boardSection:"Jobs",status:"Active",
     title:d.title,company:d.company,companyInitials:d.company.split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase(),
+    logoUrl:employerLogo(d.company),experienceDisplay:detail.experienceDisplay,
+    ...(d.applicationUnavailable ? { lifecycleStatus:"needs_verification" as const } : {}),
     roleType:roleTypes[area.id],careerClassification,summary:d.summary,aboutRole:detail.aboutRole,
     responsibilities:detail.responsibilities,requirements:detail.requirements,applicationNotes:detail.notes,
     locationDisplay:d.location,locations:detail.locations,region:detail.region,
@@ -60,7 +65,7 @@ function project(d: Draft, day:string): Opportunity | undefined {
   };
 }
 
-// Read-only projection for a verified reviewer request. Never write drafts to a snapshot.
+// Read-only projection of reviewer or selected preview data. Never write drafts to a live snapshot.
 export function reviewerBoard(base: Opportunity[], raw:string, day:string) {
   const batch=readBatch(raw);
   if (!batch || batch.day>day) return base;

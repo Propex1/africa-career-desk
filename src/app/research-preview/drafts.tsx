@@ -49,9 +49,9 @@ export default function Drafts({ rows, today }: {rows: Draft[]; today: string}) 
           </section>)}
       </details>
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <span>{r.method === "form" ? "Application form" : r.method === "entry" ? "Apply link or button · form unconfirmed" : "Application instructions"} · {r.deadline ?
+        <span>{r.applicationUnavailable ? "Application link unavailable" : r.method === "form" ? "Application form" : r.method === "entry" ? "Apply link or button · form unconfirmed" : "Application instructions"} · {r.deadline ?
           <strong>{r.deadline < today ? "Deadline passed" : "Deadline"} {r.deadline}</strong> : "Deadline unconfirmed"}</span>
-        <a className="font-semibold underline underline-offset-4" target="_blank" rel="noopener noreferrer" href={r.url}>Official listing ↗</a>
+        <a className="font-semibold underline underline-offset-4" target="_blank" rel="noopener noreferrer" href={r.url}>{r.applicationUnavailable ? "Recheck source" : "Official listing"} ↗</a>
       </div>
     </article>)}
   </>;

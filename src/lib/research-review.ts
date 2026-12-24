@@ -4,6 +4,7 @@ export type Draft = {
   // Explicitly reconciled existing role on a multi-vacancy employer page.
   sharedListingWith?: string;
   checkedDay?: string;
+  applicationUnavailable?: boolean;
   company: string; title: string; location: string; summary: string; url: string;
   area: string; sub: string; deadline: string; method: "form" | "instructions" | "entry";
 };
@@ -48,6 +49,7 @@ export function readBatch(raw?: string): Batch | null {
           (d.deadline && (!validDay(d.deadline) || d.deadline < b.day))) return null;
       const area = CAREER_AREAS.find(a => a.label === d.area);
       if (!area?.subcategories.some(s => s.label === d.sub)) return null;
+      if (d.applicationUnavailable !== undefined && typeof d.applicationUnavailable !== "boolean") return null;
       if (d.checkedDay !== undefined && (typeof d.checkedDay !== "string" ||
           !validDay(d.checkedDay) || d.checkedDay > b.day)) return null;
       const u = new URL(d.url);

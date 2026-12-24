@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import { employerLogo } from "../lib/employer-logos";
 import { logoPresentation } from "./logo-presentation";
 
 interface LogoContainerProps {
@@ -13,8 +14,9 @@ interface LogoContainerProps {
 
 export default function LogoContainer({ company, initials, logoUrl, size = "md" }: LogoContainerProps) {
   const [failedSrc, setFailedSrc] = useState<string>();
-  const profile = logoUrl ? logoPresentation[logoUrl] : undefined;
-  const src = profile?.src ?? logoUrl;
+  const path = logoUrl || employerLogo(company);
+  const profile = path ? logoPresentation[path] : undefined;
+  const src = profile?.src ?? path;
   const containerCls = size === "sm"
     ? "[--logo-w:90px] [--logo-h:64px] rounded-[13px]"
     : size === "lg"
@@ -23,6 +25,12 @@ export default function LogoContainer({ company, initials, logoUrl, size = "md" 
   const textCls = size === "sm" ? "text-[19px]" : size === "lg" ? "text-[20px]" : "text-[18px] md:text-[22px]";
   const frameCls = src === "/logos/bii.svg"
     ? "border-transparent bg-transparent"
+    : src === "/logos/coop-bank-kenya.webp"
+    ? "border-[#00563f] bg-[#00563f]"
+    : src === "/logos/coronation.webp"
+    ? "border-[#2c3b96] bg-[#2c3b96]"
+    : src === "/logos/bridge-securities.webp" || src === "/logos/parthian.webp"
+    ? "border-acd-navy bg-acd-navy"
     : src === "/logos/mtn.svg"
     ? "border-[#FFCB05] bg-[#FFCB05]"
     : src === "/logos/visa-wordmark.png"

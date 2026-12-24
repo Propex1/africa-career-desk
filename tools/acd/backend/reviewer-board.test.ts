@@ -100,3 +100,28 @@ test("fresh discoveries append once without consuming the existing follow-up que
   const mixed=prepareReview(parent,[],{...packet,selected:2,ready:[conflict,item]},now);
   assert.deepEqual(mixed.deferred,[conflict.id]);assert.deepEqual(mixed.added,[item.id]);
 });
+
+test("preview cards reuse the employer logo and retain detailed copy without changing matching", () => {
+  const board = { ...draft.board, experienceDisplay:"4–6 years", aboutRole:"Reports to the finance director." };
+  const item = { ...draft, company:"CFG Bank / CFG Finance", board };
+  const [job] = reviewerBoard([], raw(item), day);
+  assert.equal(job.logoUrl, "/logos/cfg-bank.webp");
+  assert.equal(job.experienceDisplay, board.experienceDisplay);
+  assert.equal(job.experienceBucket, undefined);
+  assert.equal(job.aboutRole, board.aboutRole);
+  assert.deepEqual(job.requirements, board.requirements);
+  assert.deepEqual(job.responsibilities, board.responsibilities);
+  assert.equal(job.applicationNotes, board.notes);
+  assert.equal(reviewerBoard([], raw({...item, company:"CFG Bank of Example"}), day)[0].logoUrl, undefined);
+});
+
+test("inactive sources stay identifiable for review without an active application", () => {
+  const item = { ...draft, company:"CIC Insurance Group", applicationUnavailable:true };
+  const [job] = reviewerBoard([], raw(item), day);
+  assert.equal(job.lifecycleStatus, "needs_verification");
+  assert.equal(job.sourceUrl, draft.url);
+  assert.equal(job.logoUrl, "/logos/cic-group.webp");
+  assert.equal(job.slug, reviewerBoard([], raw(), day)[0].slug);
+  const invalid = {...item, applicationUnavailable:"true"};
+  assert.deepEqual(reviewerBoard([],raw(invalid),day),[]);
+});

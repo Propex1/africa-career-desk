@@ -64,6 +64,8 @@ export type Opportunity = {
   /** Explicitly approved secondary relevance; does not replace the primary roleType. */
   discoveryThemes?: DiscoveryTheme[];
   experienceBucket?: string;
+  /** Advert wording for display only. Never a classification or alert filter. */
+  experienceDisplay?: string;
   city?: string;
   country?: string;
   region?: string;

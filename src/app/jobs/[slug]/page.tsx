@@ -53,9 +53,10 @@ export default async function JobDetailPage({ params }: Props) {
   const relatedJobs = getRelatedJobs(job, jobs.filter(j => !j.id.startsWith("review:")), 4);
   const needsVerification = job.lifecycleStatus === "needs_verification";
 
+  const experience = job.experienceDisplay ?? job.experienceBucket;
   const metaItems = [
     { label: "Role type", value: job.roleType },
-    job.experienceBucket ? { label: "Experience", value: job.experienceBucket } : null,
+    experience ? { label: "Experience", value: experience } : null,
     job.language ? { label: "Language", value: job.language } : null,
     job.deadlineDisplay ? { label: "Deadline", value: job.deadlineDisplay } : null,
   ].filter(Boolean) as { label: string; value: string }[];
@@ -288,6 +289,9 @@ export default async function JobDetailPage({ params }: Props) {
               </div>
             </div>
 
+            {draft && needsVerification ? (
+              <p className="mt-5 text-sm text-acd-navy">Application link unavailable. Check the employer’s careers page for updates.</p>
+            ) : <>
             <ApplyLink
               job={job}
               href={job.applyUrl}
@@ -314,6 +318,7 @@ export default async function JobDetailPage({ params }: Props) {
                 ? "Opens your email client to contact the employer."
                 : "Opens the linked application page in a new tab."}
             </p>
+            </>}
           </div>
         </aside>
       </div>
