@@ -21,8 +21,8 @@ const subscribe = () => () => {};
 type Flow = keyof typeof copy;
 type Field = "name" | "email" | "password";
 
-export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode, multiAccountMode, emailChanged, editorialEntry }: {
-  flow: Flow; token?: string; ownerEmailMode: boolean; multiAccountMode: boolean; emailChanged?: boolean; editorialEntry?: boolean;
+export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode, multiAccountMode, emailChanged, editorialEntry, previewEntry }: {
+  flow: Flow; token?: string; ownerEmailMode: boolean; multiAccountMode: boolean; emailChanged?: boolean; editorialEntry?: boolean; previewEntry?: boolean;
 }) {
   const hydrated = useSyncExternalStore(subscribe, () => true, () => false);
   const [flow, setFlow] = useState(initialFlow === "reset" && multiAccountMode ? "recover" : initialFlow);
@@ -201,6 +201,7 @@ export default function AccountEntry({ flow: initialFlow, token, ownerEmailMode,
       const { state, next, onboardingAboutPending, editorialAccess } = await session.json();
       if (state === "setup" || state === "candidate") {
         const destination = state === "setup" || onboardingAboutPending ? setupDestination(next)
+          : previewEntry && editorialAccess === true ? "/preview/"
           : editorialEntry && editorialAccess === true ? "/editorial/" : candidateDestination();
         window.location.assign(destination);
       } else {

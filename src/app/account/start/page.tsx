@@ -31,6 +31,7 @@ export default async function StartPage({ searchParams }: {
         <StartSession />
       </div> : flow === "verify" ? <VerificationCode /> : <AccountEntry key={flow} flow={flow} ownerEmailMode={entryMode === "owner-email"}
         emailChanged={multiAccountMode && flow === "login" && emailChanged === "1"}
+        previewEntry={multiAccountMode && flow === "login" && next === "preview"}
         editorialEntry={multiAccountMode && flow === "login" && next === "editorial"}
         multiAccountMode={multiAccountMode} token={!multiAccountMode && typeof token === "string" ? token : undefined} />}
     </div>
