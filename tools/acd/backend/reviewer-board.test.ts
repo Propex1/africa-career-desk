@@ -125,3 +125,15 @@ test("inactive sources stay identifiable for review without an active applicatio
   const invalid = {...item, applicationUnavailable:"true"};
   assert.deepEqual(reviewerBoard([],raw(invalid),day),[]);
 });
+
+test("a blocked recheck preserves the dated advert and link without claiming fresh verification", () => {
+  const record = {...draft, checkedDay:"2026-12-22", board:{...draft.board, recheck:true}};
+  const [job] = reviewerBoard([],raw(record),day);
+  assert.equal(job.lifecycleStatus,"needs_verification");
+  assert.equal(job.sourceRecheck,true);
+  assert.equal(job.lastChecked,"2026-12-22");
+  assert.equal(job.applyUrl,draft.url);
+  const unavailable = {...record, applicationUnavailable:true};
+  const [offline] = reviewerBoard([],raw(unavailable),day);
+  assert.equal(offline.sourceRecheck,undefined);
+});

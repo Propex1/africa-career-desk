@@ -1,5 +1,6 @@
 // Exact, reviewed aliases only. See docs/employer-logos.md for asset and sizing rules.
 const logos = new Map<string, string>([
+  ["ARM Holdings", "/logos/arm-investments.webp"],
   ["ARM Investment Managers", "/logos/arm-investments.webp"],
   ["ARM Trustees", "/logos/arm-trustees.webp"],
   ["ARM-Harith Infrastructure Investments", "/logos/arm-harith.png"],
@@ -71,6 +72,8 @@ const logos = new Map<string, string>([
   ["Stanbic Bank Botswana", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
   ["Stanbic Bank Ghana", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
   ["Standard Bank Corporate & Investment Banking", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
+  ["Stanbic IBTC", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
+  ["Standard Bank Group", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
   ["Standard Bank Malawi", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
   ["Standard Bank of South Africa", "/logos/standard_bank-logo_brandlogos.net_aqqyw.png"],
   ["The Coca-Cola Company", "/logos/coca-cola-company.webp"],

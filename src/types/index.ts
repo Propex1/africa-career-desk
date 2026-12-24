@@ -66,6 +66,8 @@ export type Opportunity = {
   experienceBucket?: string;
   /** Advert wording for display only. Never a classification or alert filter. */
   experienceDisplay?: string;
+  /** Previous source captured in full, fresh verification pending. */
+  sourceRecheck?: boolean;
   city?: string;
   country?: string;
   region?: string;

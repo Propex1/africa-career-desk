@@ -16,6 +16,7 @@ const roleTypes: Record<string,RoleType> = {
   "banking-structured-finance":"Investment Banking & Advisory",
 };
 type Details = {
+  recheck?: boolean;
   experienceDisplay?: string;
   locations: OpportunityLocation[]; aboutRole?: string; region?: string; jobFunction: JobFunction;
   responsibilities: string[]; requirements: string[]; notes: string;
@@ -54,7 +55,8 @@ function project(d: Draft, day:string): Opportunity | undefined {
     id:"review:"+hash,slug:"review-"+hash,boardSection:"Jobs",status:"Active",
     title:d.title,company:d.company,companyInitials:d.company.split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase(),
     logoUrl:employerLogo(d.company),experienceDisplay:detail.experienceDisplay,
-    ...(d.applicationUnavailable ? { lifecycleStatus:"needs_verification" as const } : {}),
+    ...(detail.recheck === true && !d.applicationUnavailable ? {sourceRecheck:true} : {}),
+    ...(d.applicationUnavailable || detail.recheck === true ? { lifecycleStatus:"needs_verification" as const } : {}),
     roleType:roleTypes[area.id],careerClassification,summary:d.summary,aboutRole:detail.aboutRole,
     responsibilities:detail.responsibilities,requirements:detail.requirements,applicationNotes:detail.notes,
     locationDisplay:d.location,locations:detail.locations,region:detail.region,

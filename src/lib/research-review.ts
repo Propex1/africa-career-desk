@@ -30,13 +30,19 @@ function allowedQuery(u: URL) {
 
 // Reject the entire snapshot on a mismatch. No fallback to live or account data.
 export function readBatch(raw?: string): Batch | null {
-  // The private database includes structured details for the whole reviewer board.
-  if (!raw || raw.length > 320_000 || Buffer.byteLength(raw, "utf8") > 320_000) return null;
+  // Allow room for full descriptions while retaining the existing envelope limit.
+  if (!raw || raw.length > 600_000) return null;
+  const bytes = Buffer.byteLength(raw, "utf8");
+  if (bytes > 600_000) return null;
   try {
     const b: Batch = JSON.parse(raw);
     if (!validDay(b.day) || !Array.isArray(b.drafts) ||
         ![b.total,b.existing,b.pending,b.held].every(n => Number.isSafeInteger(n) && n >= 0) ||
         b.total !== b.existing + b.pending + b.held + b.drafts.length) return null;
+    if (bytes > 320_000) {
+      const drafts = b.drafts.map(d => ({ ...d, board: undefined }));
+      if (Buffer.byteLength(JSON.stringify({ ...b, drafts }), "utf8") > 320_000) return null;
+    }
     if (b.followUp !== undefined) {
       const { verification, editorial, description } = b.followUp;
       if (![verification,editorial,description].every(n => Number.isSafeInteger(n) && n >= 0) ||

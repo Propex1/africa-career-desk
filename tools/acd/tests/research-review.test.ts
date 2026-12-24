@@ -40,3 +40,21 @@ test("public requisition URLs retain distinct identities without permitting othe
   for(const u of [afc+"&token=x",taleo+"&job=26000195",taleo+"#x",taleo.replace(".net/",".net.example.org/"),
     afc.replace("africafina","other"),taleo.replace("lang=en","lang=de")])assert.equal(read(u),null);
 });
+
+test("full editorial copy fits without relaxing the cap on unrelated payloads", () => {
+  const drafts = Array.from({length:104}, (_,i) => ({
+    ...draft, url:"https://example.org/job/"+i,
+    board:{
+      aboutRole:"Employer context. ".repeat(27),
+      responsibilities:Array.from({length:7}, (_,j)=>j+" Review the investment. ".repeat(10)),
+      requirements:Array.from({length:5}, (_,j)=>j+" Relevant experience. ".repeat(10)),
+    },
+  }));
+  const body={...batch,total:108,drafts};
+  const raw=JSON.stringify(body);
+  assert.ok(Buffer.byteLength(raw)>320_000);
+  assert.equal(readBatch(raw)?.drafts.length,104);
+  assert.equal(readBatch(JSON.stringify({...body, extra:"é".repeat(140000)})),null);
+  drafts[0].board.aboutRole="é".repeat(300000);
+  assert.equal(readBatch(JSON.stringify(body)),null);
+});

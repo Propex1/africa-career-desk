@@ -289,7 +289,7 @@ export default async function JobDetailPage({ params }: Props) {
               </div>
             </div>
 
-            {draft && needsVerification ? (
+            {draft && needsVerification && !job.sourceRecheck ? (
               <p className="mt-5 text-sm text-acd-navy">Application link unavailable. Check the employer’s careers page for updates.</p>
             ) : <>
             <ApplyLink
@@ -297,7 +297,7 @@ export default async function JobDetailPage({ params }: Props) {
               href={job.applyUrl}
               className="mt-[22px] w-full inline-flex items-center justify-center gap-[9px] bg-acd-green hover:bg-acd-green-dark text-white border-0 rounded-[12px] py-4 text-[15.5px] font-semibold cursor-pointer font-sans transition-colors duration-150 no-underline"
             >
-              {job.applyButtonText}
+              {job.sourceRecheck ? "Check role on employer site" : job.applyButtonText}
               <svg
                 width="17"
                 height="17"
