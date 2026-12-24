@@ -33,6 +33,7 @@ export default async function ResearchReview() {
     <Link href="/" className="text-sm underline underline-offset-4">← Back to catalogue</Link>
     <h1 className="mt-6 text-3xl font-semibold">Research review</h1>
     <p className="mt-2 text-sm">Review updated {batch.day} · {batch.total} candidates in this group. Drafts are excluded from public listings and alerts.</p>
+    {isOwnerReviewDeployment(process.env) && <Link className="my-4 inline-flex rounded-xl bg-[#14532d] px-5 py-3 font-semibold text-white" href="/research-preview/inventory/">Review all jobs and outstanding candidates →</Link>}
     <div className="my-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
       {[[batch.drafts.length,"Editorial drafts"],[batch.existing,"Already listed"],[batch.pending,"Pending review"],[batch.held,"On hold"]].map(([n,label]) =>
         <div key={label} className="rounded-xl bg-[#edf5f2] p-4 text-sm"><strong className="block text-2xl">{n}</strong>{label}</div>)}

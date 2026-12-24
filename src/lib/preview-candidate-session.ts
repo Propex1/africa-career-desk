@@ -151,13 +151,17 @@ export async function previewCandidateAuthRequest(path: string, { method = "GET"
   }
 }
 
-export async function previewJobsBoard(today: string) {
+export async function previewBaseInventory(today: string) {
   const config = previewRuntimeConfig();
   if (!config) throw new CandidateError("unavailable", "Preview catalogue is not configured");
   const { candidate } = await previewRuntime(config);
   const { snapshotId, jobs } = await readSelectedJobs(candidate);
   if (!snapshotId) throw new CandidateError("unavailable", "No current public catalogue");
-  const base = integratedSnapshotJobs(jobs, today);
+  return { candidate, base: integratedSnapshotJobs(jobs, today) };
+}
+
+export async function previewJobsBoard(today: string) {
+  const { candidate, base } = await previewBaseInventory(today);
   if (!classifiedPreviewEnabled()) return base;
   // Never pass this session-specific list to the matching or alert services.
   const review = await previewReviewerRequest("GET", async (subject, pool) => {
