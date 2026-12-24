@@ -17,17 +17,25 @@ function validDay(day: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(day).toISOString().startsWith(day);
 }
 
-// These public job IDs select the listing. Reject every other query, including
-// duplicated keys, redirect parameters, fragments and opaque session values.
-function allowedQuery(u: URL) {
+// Candidate-facing URLs only. Reject arbitrary tracking, login and redirect parameters.
+export function approvedListing(u: URL) {
+  if (u.protocol !== "https:" || u.username || u.password || u.port || u.hash || u.pathname === "/") return false;
   if (!u.search) return true;
   if (u.origin === "https://equitybank.taleo.net" && u.pathname === "/careersection/ext_new/jobdetail.ftl")
     return /^\?job=[A-Z0-9]{8}&lang=en$/.test(u.search);
   if (u.origin === "https://career2.successfactors.eu" && u.pathname === "/career")
     return /^\?career_job_req_id=[1-9]\d{0,11}&career_ns=job_listing&company=africafina$/.test(u.search);
+  if (u.origin === "https://worldbankgroup.csod.com" && /^\/ux\/ats\/careersite\/1\/home\/requisition\/[1-9]\d{0,10}$/.test(u.pathname))
+    return u.search === "?c=worldbankgroup";
+  if (u.origin === "https://externalcareers.ninetyone.com" && u.pathname === "/experienced-hires/details.html")
+    return /^\?jobId=[1-9]\d{0,9}(&jobTitle=(?:[A-Za-z0-9+._()-]|%20|%2C|%26){1,160})?$/.test(u.search);
+  if (u.origin === "https://candidate.hr-manager.net" && u.pathname === "/ApplicationInit.aspx") {
+    const p = u.searchParams;
+    return p.size === 4 && p.get("cid") === "3045" && /^\?(?:[A-Za-z]+=[0-9]+&){3}[A-Za-z]+=[0-9]+$/.test(u.search)
+      && ["DepartmentId","MediaId","ProjectId"].every(k => /^[1-9]\d{0,10}$/.test(p.get(k) ?? ""));
+  }
   return false;
 }
-
 // Reject the entire snapshot on a mismatch. No fallback to live or account data.
 export function readBatch(raw?: string): Batch | null {
   // Allow room for full descriptions while retaining the existing envelope limit.
@@ -60,7 +68,7 @@ export function readBatch(raw?: string): Batch | null {
           !validDay(d.checkedDay) || d.checkedDay > b.day)) return null;
       const u = new URL(d.url);
       const key = u.origin + u.pathname.replace(/\/$/, "") + u.search;
-      if (u.protocol !== "https:" || u.username || u.password || !allowedQuery(u) || u.hash ||
+      if (u.protocol !== "https:" || u.username || u.password || !approvedListing(u) || u.hash ||
           u.pathname === "/" || seen.has(key)) return null;
       seen.add(key);
     }
